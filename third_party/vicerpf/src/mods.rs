@@ -603,7 +603,9 @@ fn deploy(ctx: &Ctx, game: &Path, st: &mut State, from: Option<(&str, &Path)>) -
         let previous = st.archive_signatures.get(&key).map(String::as_str).unwrap_or("");
         let out = rpf.join(parts.iter().fold(PathBuf::new(), |p, part| p.join(part)));
         let stamp = output_stamp(&out);
-        let reusable = !input.is_empty()
+        // a small one whose game file was copied or moved since is refused by the loader
+        let fits = !matches!(vicerpf_core::thin::Map::of(&out), Ok(Some(m)) if !m.fits(&parts.iter().fold(game.to_path_buf(), |p, part| p.join(part))));
+        let reusable = fits && !input.is_empty()
             && st.deployed.iter().any(|d| d.eq_ignore_ascii_case(&active[&key]))
             && previous.split_once('|').is_some_and(|(old, old_stamp)| old == input && Some(old_stamp) == stamp.as_deref());
         if !reusable {
@@ -1335,7 +1337,7 @@ mod tests {
 
     /// With `--small` the archives and stores hold the game's bytes as holes, and read as the ones written whole do: nested
     /// archives, added files and textures too, after a second mod and after one is removed again. Without it, whole again.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn small_installs_read_as_whole_ones() {
         use std::io::Read;
@@ -1356,8 +1358,9 @@ mod tests {
         let (small, whole) = (dir.join("small"), dir.join("whole"));
         let same = |rels: &[&str]| for rel in rels {
             let (s, w) = (small.join("rpf").join(rel), whole.join("rpf").join(rel));
-            let map = thin::Map::of(&s).unwrap().unwrap_or_else(|| panic!("{rel} is not small"));
-            assert!(rel.starts_with('a') || !map.ranges.is_empty(), "{rel}");
+            // nothing of the tiny one is left to the game's file: elsewhere than on Windows it is a whole one then
+            let holes = thin::Map::of(&s).unwrap().map_or(0, |m| m.ranges.len());
+            assert!(rel.starts_with('a') || holes > 0, "{rel} is not small");
             let mut b = Vec::new();
             thin::Reader::open(&s).unwrap().read_to_end(&mut b).unwrap();
             assert!(b == std::fs::read(&w).unwrap(), "{rel} differs");
@@ -1377,6 +1380,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(whole.join("vicerpf").join("base"));
         uninstall(&ctx, &g, &whole, "m1").unwrap();
         same(&["n.rpf", "a.rpf"]);
+        // the game's files copied, as they were: built again from the new ones
+        ctx.small = true;
+        let was = thin::Map::of(&small.join("rpf").join("n.rpf")).unwrap().unwrap();
+        let bytes = std::fs::read(g.join("n.rpf")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(g.join("n.rpf"), bytes).unwrap();
+        assert!(!was.fits(&g.join("n.rpf")));
+        redeploy(&ctx, &g, &small).unwrap();
+        assert!(thin::Map::of(&small.join("rpf").join("n.rpf")).unwrap().unwrap().fits(&g.join("n.rpf")));
+        same(&["n.rpf"]);
+        ctx.small = false;
         // the choice changed: written whole, never patched into the small one
         redeploy(&ctx, &g, &small).unwrap();
         assert!(thin::Map::of(&small.join("rpf").join("n.rpf")).unwrap().is_none());

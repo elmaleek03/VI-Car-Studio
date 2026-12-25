@@ -237,7 +237,11 @@ async Task ConvertScenario()
     await Shot($"{what}-saved");
     foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.Contains("vcs-sources")).Take(40)) Console.WriteLine($"        {new FileInfo(f).Length,10:N0} {Path.GetRelativePath(folder, f)}");
     Check("what is told fits on the page", page.Result.Message.Split('\n').Length < 5, page.Result.Message);
-    Check("the room it takes is known", Room.Needed(folder) > 80_000_000_000, $"{Room.Needed(folder) / 1e9:0} GB");
+    Check("as whole copies it would take 81 GB, and it isn't installed so", Room.Copied(folder) > 80_000_000_000 && Room.Needed(folder) == 0, $"{Room.Copied(folder) / 1e9:0} GB");
+    // all of it, small
+    var few = Path.Combine(output, "small-mods");
+    Directory.CreateDirectory(few);
+    var smallPut = Task.Run(() => Run("vicerpf.exe", "--exe", App.Settings.GameExe, "--small", "mod", "install", App.Settings.GameFolder, folder, "--mods", few));
     // really installed, but only what goes into the smaller archives (4.8 and 0.5 GB): levels.rpf alone would be written whole, 76 GB
     var (mods, some, archive) = (Path.Combine(output, "real-mods"), Path.Combine(output, "part-of-it"), fresh ? "data.rpf" : "packs.rpf");
     Directory.CreateDirectory(mods);
@@ -289,6 +293,9 @@ async Task ConvertScenario()
     var made = new FileInfo(Path.Combine(mods, "rpf", archive));
     Check($"its {archive} installs", put.Code == 0 && made.Exists && made.Length >= new FileInfo(Path.Combine(App.Settings.GameFolder, archive)).Length, put.Code == 0 ? $"{made.Length:N0} bytes" : put.Out);
     Directory.Delete(mods, true);   // this run made it
+    var done = await smallPut;
+    var takes = done.Code == 0 ? Taken(Path.Combine(few, "rpf")) : 0;
+    Check("all of it installs small", done.Code == 0 && takes is > 0 and < 500_000_000 && File.Exists(Path.Combine(few, "rpf", "levels.rpf")), done.Code == 0 ? $"{takes / 1e6:0} MB" : done.Out);
     if (fresh) return;
 
     // a downloaded pack: only a car's files come out of it, and only into its folder
@@ -302,6 +309,15 @@ async Task ConvertScenario()
     var plate = Plates.Picture(null, "VICE 95", 512);
     Keep("plate", await Pictures.PngAsync(512, 256, plate));
     Check("a license plate is drawn", plate.Length == 512 * 256 * 4 && plate.Chunk(4).Select(c => c[1]).Distinct().Count() > 8);
+}
+
+// the room a folder takes on the disk, holes not counted
+static long Taken(string of)
+{
+    using var du = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("du", new[] { "-s", "--block-size=1", of }) { RedirectStandardOutput = true })!;
+    var said = du.StandardOutput.ReadToEnd();
+    du.WaitForExit();
+    return long.Parse(said.Split('\t')[0]);
 }
 
 async Task Scenario()
@@ -438,6 +454,15 @@ async Task Scenario()
         // from its folder, as a downloaded mod is
         await manager.InstallAsync(EditMod.Folder);
         Check("a mod installs from its folder", manager.Mods.Count == 1 && manager.Status == "Installed.", manager.Status);
+        // small, then whole as Game Setup can have it, and small again
+        async Task<long> Rebuilt(bool whole)
+        {
+            s.FullCopies = whole;
+            var said = await Vicerpf.ModRedeployAsync();
+            return said.Ok ? PengVin.WholeCopies() : -1;
+        }
+        var (kept, copied, back2) = (PengVin.WholeCopies(), await Rebuilt(true), await Rebuilt(false));
+        Check("mods are installed small, and can be rebuilt whole and small again", Vicerpf.Small && kept < 1_000_000 && copied > 100_000_000 && back2 == kept && PengVin.Outdated() == null, $"{kept:N0}, {copied:N0}, {back2:N0} bytes in whole copies");
     }
 
     // another mod

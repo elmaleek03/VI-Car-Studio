@@ -11,13 +11,13 @@ It needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Arch) and an X11 or XWayl
 2. **File Editor**: open a file of the game, change it, *Save*, *Install*. The first time, making the list of files takes a few minutes.
 3. Start the game in PengVIn. *Vice City Studio* has to be on in its Mods tab.
 
-The game's own files are never changed: rebuilt archives go into `vice-city-studio/rpf` in PengVIn's mods folder.
+The game's own files are never changed: rebuilt archives go into `vice-city-studio/rpf` in PengVIn's mods folder. They hold only what a mod changes, some MB for a car, though file managers may show them at full size (`du -sh` tells the room they take). After a game update, press *Rebuild all* in the Mod Manager.
 Mods made on Windows install with *Mod Manager › Install a mod…*. Their scripts and button actions don't run under PengVIn yet.
 **Vehicle Browser** shows every vehicle of the game in 3D, in its paints and with its add-on parts, and exports it as `.glb`. **3D Viewer** opens any `.glb` or `.gltf`, and the models in the Archive Browser. Drag to turn, right-drag to move, wheel to come closer, double click for the whole model. Both need OpenGL 3.0 or newer.
 
-**Car Converter** makes a car model (`.glb`, `.gltf`, `.obj`, `.fbx`, a FiveM or Need for Speed pack, a car of your own Forza Horizon 6) into a mod for one of the game's cars. For `.rar` and `.7z` packs, 7-Zip, unrar or bsdtar has to be installed. A car changes `levels.rpf` and `packs.rpf`, and mods for PengVIn are whole copies of the archives: the first car takes 81 GB, further ones no more. It can also make a new car, but nothing can put one into the game under PengVIn yet.
+**Car Converter** makes a car model (`.glb`, `.gltf`, `.obj`, `.fbx`, a FiveM or Need for Speed pack, a car of your own Forza Horizon 6) into a mod for one of the game's cars. For `.rar` and `.7z` packs, 7-Zip, unrar or bsdtar has to be installed. It can also make a new car, but nothing can put one into the game under PengVIn yet.
 
-**Part Editor** changes the parts, upgrades, lamps, license plates and paint of a car of the game, or of one made with the Car Converter. Click a part and drag its handles, or type the numbers. Keys: G move, R rotate, S scale, Q select, P pieces, F come near, Del remove, Ctrl+D duplicate, Ctrl+Z and Ctrl+Y. [How it works](../../docs/06-parts.md) is written for the Windows app, which has the same tools. It takes as much room as a converted car.
+**Part Editor** changes the parts, upgrades, lamps, license plates and paint of a car of the game, or of one made with the Car Converter. Click a part and drag its handles, or type the numbers. Keys: G move, R rotate, S scale, Q select, P pieces, F come near, Del remove, Ctrl+D duplicate, Ctrl+Z and Ctrl+Y. [How it works](../../docs/06-parts.md) is written for the Windows app, which has the same tools.
 
 The other vehicle tools (liveries, wheels, tuning, sounds), and the character, map, menu and save editors are only in the Windows app so far.
 

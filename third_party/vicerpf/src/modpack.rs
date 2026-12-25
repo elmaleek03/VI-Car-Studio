@@ -698,6 +698,8 @@ pub fn build_with(ctx: &Ctx, game: &Path, files: Vec<(String, PathBuf)>, out: &P
     ensure!(!plan.is_empty(), NOTHING);
     let total = plan.len();
     let small = ctx.small && state.is_some() && !stored && thin::supported(out);
+    // elsewhere than on Windows nothing is written whole that was to be small: a car's archives are 81 GB
+    ensure!(small || !ctx.small || state.is_none() || stored || cfg!(windows), "{}: this drive can't hold small files (exFAT, FAT32 and most network drives can't). Install without --small, which copies the whole archives, or use a mods folder on another drive", out.display());
     let mut built: Vec<Built> = Vec::new();
     let r = (|| -> Result<()> {
         for (number, (_, (archive, rel, files))) in plan.into_iter().enumerate() {

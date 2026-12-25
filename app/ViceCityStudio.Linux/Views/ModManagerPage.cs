@@ -107,6 +107,8 @@ public sealed class ModManagerPage : PageBase
         _status.Text = result.Ok ? "" : "The installed mods could not be read: see the output.";
         if (!result.Ok) Log(result.Combined);
         if (rows.Count > 0 && Vicerpf.BuiltByOlder()) _older.Show(Severity.Warning, "Mods were built for another version", "Rebuild them, so they fit the game and this app.");
+        else if (rows.Count > 0 && PengVin.Outdated() is { } old) _older.Show(Severity.Warning, "The game's files have changed", $"No mods load until they are rebuilt: {old} is not the one they were made from.");
+        else if (rows.Count > 0 && Vicerpf.Small && PengVin.WholeCopies() is > 1L << 30 and var whole) _older.Show(Severity.Warning, $"Installed mods take {whole / 1e9:0} GB", "They are whole copies of the game's archives. Rebuilt, they take only what the mods change.");
         else _older.IsVisible = false;
     }
 
@@ -162,6 +164,7 @@ public sealed class ModManagerPage : PageBase
 
     private async Task RedeployAsync()
     {
+        if (!Vicerpf.Small && App.Settings.FullCopies && !await App.ConfirmAsync("Rebuild as whole copies?", "Whole copies are switched on in Game Setup. Each archive a mod changes is then copied out of the game: 81 GB for a car.", "Rebuild")) return;
         var result = await WhileAsync("Rebuilding every installed mod…", () => Vicerpf.ModRedeployAsync(Log));
         if (!result.Ok) Log(result.Combined);
         await RefreshAsync();

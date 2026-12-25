@@ -1,6 +1,6 @@
 [package]
 name = "vice-city-studio-loader"
-version = "0.1.0"
+version = "0.2.0"
 description = "Vice City Studio's mod loader for PengVIn: the game opens rebuilt archives in place of its own"
 edition = "2024"
 license = "GPL-3.0-only"

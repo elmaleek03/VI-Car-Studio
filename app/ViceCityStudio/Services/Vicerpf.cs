@@ -29,13 +29,14 @@ public static class Vicerpf
     /// <summary>
     /// Whether mods are installed small: the archives in the mods folder hold only what is not in the game's own, and the mod loader reads
     /// the two as one (modloader/small.cpp). Not with a loader that can't (one of another program, or an old one the running game holds),
-    /// nor on a drive without sparse files. No loader yet: the one that comes will be this app's.
+    /// nor on a drive without sparse files. PengVIn's loader does the same (pengvin/loader/src/small.rs). No loader yet: the one that comes will be this app's.
     /// </summary>
     public static bool Small
     {
         get
         {
-            if (S.FullCopies || S.ModsFolderError != null || S.Host == RuntimeHost.PengVIn) return false;
+            if (S.FullCopies || S.ModsFolderError != null) return false;
+            if (S.Host == RuntimeHost.PengVIn) return PengVin.Small;
             try
             {
                 var loader = Path.Combine(S.ModsFolder, LoaderDll);
@@ -353,6 +354,8 @@ public static class Vicerpf
 
             var package = Path.Combine(S.ModsFolder, "vicerpf", "packages", name);
             if (!Directory.Exists(package)) return false;
+            // whole copies from before small installs: installed again they give their room back
+            if (S.Host == RuntimeHost.PengVIn && Small && PengVin.WholeCopies() > 1L << 30) return false;
             if (!DeployedFilesPresent(state)) return false;
             foreach (var file in manifest!["files"]?.AsArray().Select(x => x?.GetValue<string>()).Where(x => x != null) ?? Enumerable.Empty<string>())
             {

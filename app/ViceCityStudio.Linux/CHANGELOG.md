@@ -1,5 +1,18 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.3 (2026-12-26)
+
+- **Installed mods are small.** Only what a mod changes is stored, and the mod loader reads the rest from the game's own archives. The test car takes 21 MB, where it took 81 GB.
+- Mods installed before: the Mod Manager offers to rebuild them, which gives the room back.
+- Game Setup can switch back to whole copies.
+- `vcs-pengvin` installs small too; `--whole` doesn't.
+
+Known limits:
+
+- Tested with PengVIn's own file code, not yet in the running game.
+- The mods folder has to be on ext4, Btrfs, XFS or a similar drive. On exFAT it still takes whole copies, and the app asks first.
+- After a game update no mod loads until *Rebuild all* is pressed.
+
 ## 0.7.0-linux.2 (2026-12-26)
 
 - **Part Editor**, under Vehicle Tools: moves, turns, resizes, takes off, copies and mirrors the parts of a car, with handles in the 3D view or by numbers, and undoes all of it.

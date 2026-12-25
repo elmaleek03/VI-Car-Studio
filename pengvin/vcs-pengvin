@@ -5,12 +5,12 @@ set -euo pipefail
 ID=vice-city-studio
 here=$(dirname -- "$(readlink -f -- "$0")")
 config=${XDG_CONFIG_HOME:-$HOME/.config}/PengVIn/config.toml
-game=${VCS_GAME:-} mods=${VCS_MODS:-}
+game=${VCS_GAME:-} mods=${VCS_MODS:-} small=--small
 
 die() { printf 'vcs-pengvin: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'TEXT'
-vcs-pengvin [--game DIR] [--mods DIR] COMMAND
+vcs-pengvin [--game DIR] [--mods DIR] [--whole] COMMAND
 
   setup             put the loader into PengVIn's mods folder (again after an update)
   install FOLDER    install a mod, or a newer version of it
@@ -22,7 +22,8 @@ vcs-pengvin [--game DIR] [--mods DIR] COMMAND
   status            what is found where
 
 --game: the folder of game_scarlett_master.exe. --mods: PengVIn's mods folder.
-Without them, both are read from PengVIn's config.toml; the mods folder is else PengVIn's own,
+--whole: with install or uninstall, write whole archives (a car takes 81 GB), not only what changed.
+Without --game and --mods, both are read from PengVIn's config.toml; the mods folder is else PengVIn's own,
 ~/.local/share/PengVIn/mods. Close the game first.
 TEXT
 }
@@ -51,6 +52,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --game) [ $# -gt 1 ] || die "--game needs a folder"; game=$2; shift 2 ;;
         --mods) [ $# -gt 1 ] || die "--mods needs a folder"; mods=$2; shift 2 ;;
+        --whole) small=; shift ;;
         -h|--help) usage; exit ;;
         -*) die "unknown option $1" ;;
         *) break ;;
@@ -79,6 +81,10 @@ not_running() {
         case $(readlink -- "$fd" 2>/dev/null || true) in *"/$ID/rpf/"*) die "the game is running with these mods: close it first" ;; esac
     done
 }
+# An older loader would give the game holes for what is only in its own files.
+current() {
+    [ -z "$small" ] || grep -q user.vcsmap "$package/libvice_city_studio.so" || die "the loader is an older one: run vcs-pengvin setup"
+}
 arg() { [ $# -eq 2 ] && [ -n "$2" ] || die "$1"; }
 vicerpf() {
     local bin names
@@ -100,8 +106,8 @@ case $command in
         cp -- "$manifest" "$package/mod.toml"
         echo "The loader is in $package."
         echo "Check that Vice City Studio is on in PengVIn's Mods page." ;;
-    install)   arg "install needs a mod's folder" "$@"; need_game; need_setup; not_running; vicerpf mod install "$game" "$1" --mods "$package" ;;
-    uninstall) arg "uninstall needs a mod's name" "$@"; need_game; need_setup; not_running; vicerpf mod uninstall "$game" "$1" --mods "$package" ;;
+    install)   arg "install needs a mod's folder" "$@"; need_game; need_setup; not_running; current; vicerpf $small mod install "$game" "$1" --mods "$package" ;;
+    uninstall) arg "uninstall needs a mod's name" "$@"; need_game; need_setup; not_running; current; vicerpf $small mod uninstall "$game" "$1" --mods "$package" ;;
     list)      need_setup; vicerpf mod list --mods "$package" ;;
     check)     arg "check needs a mod's folder" "$@"; need_game; vicerpf mod check "$game" "$1" ;;
     new)       [ $# -eq 2 ] || die "new needs a folder and a name"; need_game; vicerpf mod init "$1" --name "$2" --game "$game" ;;
@@ -114,7 +120,7 @@ case $command in
         printf '\n# vcs-test\n' >> "$work/common.rpf/data/version.txt"
         cp -- "$here/test/magenta.png" "$work/data/ttdb/ui/platform.ttpf/a55e8be9366fb118.png"
         vicerpf mod init "$work" --name vcs-test --game "$game"
-        vicerpf mod install "$game" "$work" --mods "$package"
+        current; vicerpf $small mod install "$game" "$work" --mods "$package"
         echo "Start the game. If it starts, changed archives load; if the controller in the controls menu is magenta, textures do."
         echo "Then: vcs-pengvin uninstall vcs-test" ;;
     status)

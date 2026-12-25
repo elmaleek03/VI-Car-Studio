@@ -5,6 +5,8 @@
 //! own (`files.overlay`) and turns off the check of archive signatures in memory, which a rebuilt archive
 //! cannot pass. Both happen before the game starts; nothing in the game's folder is changed.
 
+mod small;
+
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -97,6 +99,23 @@ impl NativeMod for Loader {
         if files.is_empty() {
             host.log(LogLevel::Info, "no mods installed");
             return Ok(Self);
+        }
+
+        // Small ones hold only what the game's own files don't: PengVIn's reads of them are completed here.
+        // First of all, so that nothing is shown that would be read with holes in it.
+        let mut few = Vec::new();
+        for file in &files {
+            let path = rpf.join(file);
+            match small::Small::open(&path) {
+                Ok(Some(s)) => few.push(s),
+                Ok(None) => {}
+                Err(why) => return Err(format!("{file}: {why}; no mods are loaded")),
+            }
+        }
+        if !few.is_empty() {
+            let count = few.len();
+            small::serve(few)?;
+            host.log(LogLevel::Info, &format!("{count} of {} rebuilt files are small ones, read together with the game's own", files.len()));
         }
 
         // Only archives are signed; texture stores (.ttpf) are not.

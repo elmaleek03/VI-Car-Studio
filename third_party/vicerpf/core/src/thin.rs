@@ -8,6 +8,10 @@
 //! page-aligned (unbuffered) stays so. That takes no layout of its own: entries of the game's archives lie
 //! on a page or inside one, and a rebuild keeps that.
 //!
+//! Elsewhere than on Windows there are no streams: the map lies in the file itself, in the longest of its holes, which
+//! every reader fills from the game's file, and the attribute `user.vcsmap` says where ("<at> <length>"). It goes with
+//! the file when it is renamed, too. There the time is in nanoseconds since 1970. `pengvin/loader/src/small.rs` reads it.
+//!
 //! The map: `VCSTHIN1`, the file's length, the game file's length and time (FILETIME), the number of
 //! ranges and the length of the game file's path, each a u64; the ranges { at, from, length }, u64 each,
 //! by `at`; the path (UTF-8); the FNV-1a 64 of all before it.
@@ -53,6 +57,11 @@ fn fnv(b: &[u8]) -> u64 {
 }
 
 impl Map {
+    /// Whether the file is still completed from `game` as it is now: not when that was moved, copied or updated since.
+    pub fn fits(&self, game: &Path) -> bool {
+        std::path::absolute(game).is_ok_and(|g| g == self.game) && File::open(game).ok().and_then(|f| state_of(&f).ok()) == Some((self.game_len, self.game_time))
+    }
+
     fn to_bytes(&self) -> Result<Vec<u8>> {
         let path = self.game.to_str().context("the game's path is not text")?.as_bytes();
         let mut b = MAGIC.to_vec();
@@ -82,10 +91,9 @@ impl Map {
 
     /// The map of the file at `path`; none when it is an ordinary one.
     pub fn of(path: &Path) -> Result<Option<Map>> {
-        if !cfg!(windows) { return Ok(None); }
-        match std::fs::read(stream(path)) {
-            Ok(b) => Map::from_bytes(&b).map(Some).with_context(|| format!("{}", path.display())),
-            Err(_) => Ok(None),
+        match sys::read_map(path) {
+            Some(b) => b.map_err(anyhow::Error::from).and_then(|b| Map::from_bytes(&b)).map(Some).with_context(|| format!("{}", path.display())),
+            None => Ok(None),
         }
     }
 
@@ -97,19 +105,13 @@ impl Map {
     }
 }
 
-fn stream(path: &Path) -> PathBuf {
-    let mut s = path.as_os_str().to_owned();
-    s.push(":vcsmap");
-    s.into()
-}
-
-/// A file's length and the time it was last written (FILETIME).
+/// A file's length and the time it was last written (FILETIME; elsewhere than on Windows nanoseconds since 1970).
 fn state_of(f: &File) -> Result<(u64, u64)> {
     let m = f.metadata()?;
     #[cfg(windows)]
     let time = std::os::windows::fs::MetadataExt::last_write_time(&m);
     #[cfg(not(windows))]
-    let time = 0;
+    let time = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
     Ok((m.len(), time))
 }
 
@@ -128,6 +130,17 @@ mod sys {
         let ok = unsafe { DeviceIoControl(f.as_raw_handle(), 0x900C4, std::ptr::null(), 0, std::ptr::null_mut(), 0, &mut got, std::ptr::null_mut()) };
         if ok == 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
     }
+    fn stream(path: &std::path::Path) -> std::path::PathBuf {
+        let mut s = path.as_os_str().to_owned();
+        s.push(":vcsmap");
+        s.into()
+    }
+    pub fn read_map(path: &std::path::Path) -> Option<std::io::Result<Vec<u8>>> {
+        std::fs::read(stream(path)).ok().map(Ok)
+    }
+    pub fn write_map(path: &std::path::Path, map: &[u8], _room: Option<super::Range>) -> std::io::Result<()> {
+        std::fs::write(stream(path), map)
+    }
     pub fn supported(dir: &std::path::Path) -> bool {
         let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
         let (mut root, mut flags) = (vec![0u16; 1024], 0u32);
@@ -138,12 +151,68 @@ mod sys {
     }
 }
 
-/// Whether the drive of the folder `dir` can hold small files (NTFS and ReFS can, exFAT and FAT32 cannot).
+#[cfg(target_os = "linux")]
+mod sys {
+    use std::{ffi::{c_char, c_int, c_void, CString}, fs::File, io, os::{fd::AsRawFd, unix::{ffi::OsStrExt, fs::{FileExt, MetadataExt}}}, path::Path};
+    extern "C" {
+        fn getxattr(path: *const c_char, name: *const c_char, value: *mut c_void, size: usize) -> isize;
+        fn fsetxattr(fd: c_int, name: *const c_char, value: *const c_void, size: usize, flags: c_int) -> c_int;
+    }
+    const NAME: *const c_char = c"user.vcsmap".as_ptr();
+
+    /// A new file is sparse by itself.
+    pub fn make_sparse(_: &File) -> io::Result<()> { Ok(()) }
+
+    fn point(f: &File, says: &str) -> io::Result<()> {
+        // SAFETY: a name that ends in 0 and a value of the length given, on a file that is open
+        if unsafe { fsetxattr(f.as_raw_fd(), NAME, says.as_ptr().cast(), says.len(), 0) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+    pub fn read_map(path: &Path) -> Option<io::Result<Vec<u8>>> {
+        let name = CString::new(path.as_os_str().as_bytes()).ok()?;
+        let mut b = [0u8; 64];
+        // SAFETY: strings that end in 0, and room of the length given
+        let n = unsafe { getxattr(name.as_ptr(), NAME, b.as_mut_ptr().cast(), b.len()) };
+        if n < 0 { return None; }
+        Some((|| {
+            let bad = || io::Error::new(io::ErrorKind::InvalidData, "the mark of a small file is damaged");
+            let (at, len) = std::str::from_utf8(&b[..n as usize]).ok().and_then(|s| s.split_once(' ')).ok_or_else(bad)?;
+            let (at, len): (u64, u64) = (at.parse().map_err(|_| bad())?, len.parse().map_err(|_| bad())?);
+            let f = File::open(path)?;
+            if at.checked_add(len).is_none_or(|end| end > f.metadata().map_or(0, |m| m.len())) { return Err(bad()); }
+            let mut map = vec![0; len as usize];
+            f.read_exact_at(&mut map, at)?;
+            Ok(map)
+        })())
+    }
+    pub fn write_map(path: &Path, map: &[u8], room: Option<super::Range>) -> io::Result<()> {
+        let room = room.filter(|r| r.len >= map.len() as u64).ok_or_else(|| io::Error::other("no room for the map"))?;
+        let f = File::options().write(true).open(path)?;
+        f.write_all_at(map, room.at)?;
+        point(&f, &format!("{} {}", room.at, map.len()))?;
+        f.sync_all()
+    }
+    /// Found out with a file: 1 MiB of nothing that takes no room, and has an attribute.
+    pub fn supported(dir: &Path) -> bool {
+        let Some(dir) = dir.ancestors().find(|d| d.is_dir()) else { return false };
+        let p = dir.join(format!(".vcs-small-{}.partial", std::process::id()));
+        let ok = File::create(&p).and_then(|f| { f.set_len(1 << 20)?; f.write_all_at(b"x", 0)?; f.sync_all()?; point(&f, "0 0")?; Ok(f.metadata()?.blocks() * 512 <= 1 << 18) }).unwrap_or(false);
+        let _ = std::fs::remove_file(&p);
+        ok
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+mod sys {
+    use std::{io, path::Path};
+    pub fn make_sparse(_: &std::fs::File) -> io::Result<()> { Err(io::ErrorKind::Unsupported.into()) }
+    pub fn read_map(_: &Path) -> Option<io::Result<Vec<u8>>> { None }
+    pub fn write_map(_: &Path, _: &[u8], _: Option<super::Range>) -> io::Result<()> { Err(io::ErrorKind::Unsupported.into()) }
+    pub fn supported(_: &Path) -> bool { false }
+}
+
+/// Whether the drive of the folder `dir` can hold small files (NTFS and ReFS can, exFAT and FAT32 cannot; ext4, Btrfs, XFS and F2FS can).
 pub fn supported(dir: &Path) -> bool {
-    #[cfg(windows)]
-    return sys::supported(dir);
-    #[cfg(not(windows))]
-    { let _ = dir; false }
+    sys::supported(dir)
 }
 
 /// Writes `pieces` one after another as the small file `dest`, of the game's file `game`. Returns the bytes it holds itself.
@@ -152,10 +221,7 @@ pub fn write(dest: &Path, game: &Path, pieces: &[Piece]) -> Result<u64> {
     let mut from = File::open(&game).with_context(|| format!("opening {}", game.display()))?;
     let (game_len, game_time) = state_of(&from)?;
     let mut out = File::create(dest).with_context(|| format!("creating {}", dest.display()))?;
-    #[cfg(windows)]
     sys::make_sparse(&out).with_context(|| format!("{}: this drive has no sparse files", dest.display()))?;
-    #[cfg(not(windows))]
-    bail!("small files need Windows");
     let len: u64 = pieces.iter().map(Piece::len).sum();
     out.set_len(len)?;
 
@@ -217,10 +283,18 @@ pub fn write(dest: &Path, game: &Path, pieces: &[Piece]) -> Result<u64> {
         own += copy(r.at, r.from, first - r.at)? + copy(last, r.from + (last - r.at), end - last)?;
         ranges.push(Range { at: first, from: r.from + (first - r.at), len: last - first });
     }
+    let mut map = Map { len, game_len, game_time, ranges, game: game.clone() };
+    let mut bytes = map.to_bytes()?;
+    let room = map.ranges.iter().copied().max_by_key(|r| r.len);
+    if !cfg!(windows) && room.is_none_or(|r| r.len < bytes.len() as u64) {
+        // the map has no hole to lie in: so little is the game's that the file is as well a whole one
+        for r in std::mem::take(&mut map.ranges) { own += copy(r.at, r.from, r.len)?; }
+        bytes.clear();
+    }
     out.sync_all()?;
     drop(out);
-    let map = Map { len, game_len, game_time, ranges, game };
-    std::fs::write(stream(dest), map.to_bytes()?).with_context(|| format!("writing the map of {}", dest.display()))?;
+    if bytes.is_empty() { return Ok(own); }
+    sys::write_map(dest, &bytes, room).with_context(|| format!("writing the map of {}", dest.display()))?;
     ensure!(Map::of(dest)?.as_ref() == Some(&map), "{}: its map does not read back", dest.display());
     Ok(own)
 }

@@ -27,14 +27,19 @@ the glibc of the system they were built on, or a later one (2.39 when built on U
 
 ## How it works
 
-- `vicerpf` rebuilds each archive a mod changes into `<mods folder>/vice-city-studio/rpf`. These are whole
-  archives: changing one file of `levels.rpf` takes 76 GB.
+- `vicerpf` rebuilds each archive a mod changes into `<mods folder>/vice-city-studio/rpf`. Only what
+  changed is stored: the file has the archive's full size, with holes where the game's own bytes go. `ls` shows
+  76 GB for `levels.rpf`, `du` what it takes (some MB for a car). The drive needs sparse files and extended
+  attributes: ext4, Btrfs, XFS and F2FS have both. `--whole` writes whole archives. When copying the mods folder,
+  use `cp -a` or `rsync -aSX`; or install the mods again.
 - `loader/` is a PengVIn mod. Before the game starts it shows those files in place of the game's own
   (`files.overlay`) and turns off the check of archive signatures in memory. If anything of that fails, no
   mod is loaded. The game's folder is never written to.
+- `loader/src/small.rs` fills the holes: PengVIn's own calls of `pread64` and `read` go through it, and get the
+  bytes from the game's file. When that has changed since the install (a game update), no mod is loaded until they
+  are installed again.
 
 ## Not there yet
 
 - Lua scripts, the menu editor's buttons, and what scripts can do in the game (`modloader/scripts.cpp`, `gamelink/`).
-- Small installs (`--small`), which need the Windows loader.
 - Changes to `shaders.rpf` may not show: PengVIn prepares its shaders from the game's own file.

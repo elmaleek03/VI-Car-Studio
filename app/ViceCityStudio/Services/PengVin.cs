@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace GTA6TechStudio.Services;
 
 /// <summary>
@@ -88,6 +90,85 @@ public static class PengVin
         if (!LoaderInstalled || !File.Exists(ToolRunner.ToolPath(Loader))) return;
         if (new[] { Loader, Manifest }.All(n => File.ReadAllBytes(ToolRunner.ToolPath(n)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Package, n))))) return;
         App.Log($"mod loader updated: {InstallLoader()}");
+    }
+
+    /// <summary>The mark of a small file (third_party/vicerpf/core/src/thin.rs). It is also in the loaders that can read one.</summary>
+    private const string Mark = "user.vcsmap";
+
+    [DllImport("libc", EntryPoint = "getxattr", SetLastError = true)]
+    private static extern nint GetMark([MarshalAs(UnmanagedType.LPUTF8Str)] string path, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, byte[] value, nint size);
+
+    [DllImport("libc", EntryPoint = "setxattr", SetLastError = true)]
+    private static extern int SetMark([MarshalAs(UnmanagedType.LPUTF8Str)] string path, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, byte[] value, nint size, int flags);
+
+    [DllImport("libc", EntryPoint = "lseek64", SetLastError = true)]
+    private static extern long Seek(Microsoft.Win32.SafeHandles.SafeFileHandle file, long offset, int whence);
+
+    /// <summary>Whether mods can be installed small here: by the loader, and by the drive of the mods folder.</summary>
+    public static bool Small
+    {
+        get
+        {
+            var loader = Path.Combine(Package, Loader);
+            if (!OperatingSystem.IsLinux() || File.Exists(loader) && File.ReadAllBytes(loader).AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(Mark)) < 0) return false;
+            return TakesSmall(Package);
+        }
+    }
+
+    private static readonly Dictionary<string, bool> Drives = new();
+
+    /// <summary>Found out with a file, as vicerpf does: one with a hole in it, and an attribute. exFAT has neither.</summary>
+    private static bool TakesSmall(string folder)
+    {
+        while (!Directory.Exists(folder)) folder = Path.GetDirectoryName(folder)!;
+        lock (Drives)
+        {
+            if (Drives.TryGetValue(folder, out var known)) return known;
+            var file = Path.Combine(folder, $".vcs-small-{Guid.NewGuid():N}");
+            try
+            {
+                bool hole;
+                using (var f = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite))
+                {
+                    f.SetLength(1 << 20);
+                    f.WriteByte(1);
+                    f.Flush(true);
+                    const int seekHole = 4;
+                    hole = Seek(f.SafeFileHandle, 0, seekHole) is >= 0 and < 1 << 20;
+                }
+                return Drives[folder] = hole && SetMark(file, Mark, new byte[1], 1, 0) == 0;
+            }
+            finally { File.Delete(file); }
+        }
+    }
+
+    /// <summary>How many bytes of the installed archives are in whole copies.</summary>
+    public static long WholeCopies()
+    {
+        var rpf = Path.Combine(Package, "rpf");
+        if (!OperatingSystem.IsLinux() || !Directory.Exists(rpf)) return 0;
+        return new DirectoryInfo(rpf).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => GetMark(f.FullName, Mark, new byte[64], 64) < 0).Sum(f => f.Length);
+    }
+
+    /// <summary>The game's file an installed small archive was made from, when that has changed since: the loader then loads no mods.</summary>
+    public static string? Outdated()
+    {
+        var rpf = Path.Combine(Package, "rpf");
+        if (!OperatingSystem.IsLinux() || !Directory.Exists(rpf)) return null;
+        foreach (var file in Directory.EnumerateFiles(rpf, "*", SearchOption.AllDirectories))
+        {
+            var mark = new byte[64];
+            int n = (int)GetMark(file, Mark, mark, 64);
+            if (n < 0 || System.Text.Encoding.ASCII.GetString(mark, 0, n).Split(' ') is not [var at, var size]) continue;
+            // the map: a mark, then length, the game's length and time, how many holes, how long the path (thin.rs)
+            var map = new byte[int.Parse(size)];
+            using (var f = File.OpenRead(file)) RandomAccess.Read(f.SafeFileHandle, map, long.Parse(at));
+            long Word(int k) => BitConverter.ToInt64(map, 8 + 8 * k);
+            var game = System.Text.Encoding.UTF8.GetString(map, 48 + 24 * (int)Word(3), (int)Word(4));
+            // .NET keeps times in steps of 100 ns
+            if (new FileInfo(game) is not { Exists: true } now || now.Length != Word(1) || (now.LastWriteTimeUtc - DateTime.UnixEpoch).Ticks != Word(2) / 100) return game;
+        }
+        return null;
     }
 
     /// <summary>Whether a running game has rebuilt archives open. Changing them then would give it files of two installs at once.</summary>
