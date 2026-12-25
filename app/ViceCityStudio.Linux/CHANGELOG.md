@@ -1,5 +1,10 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.5 (2026-12-26)
+
+- Fixed: the packages of linux.3 and linux.4 held older tools than the app. Assetto Corsa cars stopped with *unknown command kn5-cars*, and mods were still installed as whole copies (81 GB for a car).
+- After updating: press *Install mod loader* in Game Setup, then *Rebuild all* in the Mod Manager. That gives the room back.
+
 ## 0.7.0-linux.4 (2026-12-26)
 
 - **Assetto Corsa cars** in the Car Converter: a `.kn5`, or the mod as downloaded (`.zip`, `.rar`, `.7z`). Doors, hood, trunk, steering wheel, wheels, lamps and glass are found by the names the game wants. One of the car's skins can be printed on it.
