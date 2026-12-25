@@ -15,7 +15,7 @@ The game's own files are never changed: rebuilt archives go into `vice-city-stud
 Mods made on Windows install with *Mod Manager › Install a mod…*. Their scripts and button actions don't run under PengVIn yet.
 **Vehicle Browser** shows every vehicle of the game in 3D, in its paints and with its add-on parts, and exports it as `.glb`. **3D Viewer** opens any `.glb` or `.gltf`, and the models in the Archive Browser. Drag to turn, right-drag to move, wheel to come closer, double click for the whole model. Both need OpenGL 3.0 or newer.
 
-**Car Converter** makes a car model (`.glb`, `.gltf`, `.obj`, `.fbx`, a FiveM or Need for Speed pack, a car of your own Forza Horizon 6) into a mod for one of the game's cars. For `.rar` and `.7z` packs, 7-Zip, unrar or bsdtar has to be installed. It can also make a new car, but nothing can put one into the game under PengVIn yet.
+**Car Converter** makes a car model (`.glb`, `.gltf`, `.obj`, `.fbx`, a FiveM, Assetto Corsa (`.kn5`) or Need for Speed pack, a car of your own Forza Horizon 6) into a mod for one of the game's cars. For `.rar` and `.7z` packs, 7-Zip, unrar or bsdtar has to be installed. It can also make a new car, but nothing can put one into the game under PengVIn yet.
 
 **Part Editor** changes the parts, upgrades, lamps, license plates and paint of a car of the game, or of one made with the Car Converter. Click a part and drag its handles, or type the numbers. Keys: G move, R rotate, S scale, Q select, P pieces, F come near, Del remove, Ctrl+D duplicate, Ctrl+Z and Ctrl+Y. [How it works](../../docs/06-parts.md) is written for the Windows app, which has the same tools.
 

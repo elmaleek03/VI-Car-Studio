@@ -155,9 +155,9 @@ fn picture(r: &Res, t: u64) -> Result<Pixels> {
 }
 
 /// What a texture gives a material: its colour on the whole, and a picture where it isn't the same all over.
-struct Look {
-    colour: [f32; 3],
-    picture: Option<Picture>,
+pub(crate) struct Look {
+    pub(crate) colour: [f32; 3],
+    pub(crate) picture: Option<Picture>,
 }
 
 fn linear(v: f32) -> f32 {
@@ -166,7 +166,7 @@ fn linear(v: f32) -> f32 {
 
 /// The texture, its longest side at most `most`; without its alpha unless it is a livery's (most keep something else
 /// there).
-fn look_of((w, h, mut rgba): Pixels, most: u32, livery: bool) -> Result<Look> {
+pub(crate) fn look_of((w, h, mut rgba): Pixels, most: u32, livery: bool) -> Result<Look> {
     let (mut lo, mut hi, mut sum) = ([255u8; 3], [0u8; 3], [0u64; 3]);
     for p in rgba.chunks_exact_mut(4) {
         for k in 0..3 {
@@ -515,7 +515,7 @@ fn look(s: &Shader, bone: &str, along: f32) -> Option<&'static str> {
     })
 }
 
-fn colour(look: &str, paint: [f32; 3]) -> [f32; 4] {
+pub(crate) fn colour(look: &str, paint: [f32; 3]) -> [f32; 4] {
     match look {
         "Paint" | "Paint second" => [paint[0], paint[1], paint[2], 1.0],
         "Glass" | "Siren glass" => [0.1, 0.12, 0.14, 0.45],

@@ -35,6 +35,9 @@ public static class Fivem
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
             case ".rar" or ".7z" or ".yft": return true;
+#if LINUX
+            case ".kn5": return true;
+#endif
             case ".zip": return ModelFile.Once(path, "fivem", () => IsZipPack(path));
             default: return false;
         }
@@ -45,7 +48,11 @@ public static class Fivem
         try
         {
             using var zip = ZipFile.OpenRead(path);
-            return zip.Entries.Any(x => Path.GetExtension(x.FullName).ToLowerInvariant() is ".yft" or ".rpf");
+            return zip.Entries.Any(x => Path.GetExtension(x.FullName).ToLowerInvariant() is ".yft" or ".rpf"
+#if LINUX
+                or ".kn5"
+#endif
+                );
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return false; }
     }
@@ -53,7 +60,7 @@ public static class Fivem
     /// <summary>Opens a pack and lists its cars; a .yft is read where it is.</summary>
     public static async Task<FivemPack> OpenAsync(string path)
     {
-        if (Path.GetExtension(path).Equals(".yft", StringComparison.OrdinalIgnoreCase)) return new(path, Path.GetDirectoryName(path)!, false, await CarsAsync(path));
+        if (Path.GetExtension(path).ToLowerInvariant() is ".yft" or ".kn5") return new(path, Path.GetDirectoryName(path)!, false, await CarsAsync(path));
         var folder = Path.Combine(Root, "unpacked", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var pack = new FivemPack(path, folder, true, new());
@@ -85,13 +92,20 @@ public static class Fivem
 
     private static async Task<List<FivemCar>> CarsAsync(string path)
     {
-        var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Vehicles.Core, new[] { "fivem-cars", path }), $"Reading {Path.GetFileName(path)}");
+        // a pack of Assetto Corsa has cars of the same kind to choose from: a file each, and skins
+        bool corsa = IsCorsa(path) || Directory.Exists(path) && !Files(path, "*.yft").Any() && Files(path, "*.kn5").Any();
+        var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Vehicles.Core, new[] { corsa ? "kn5-cars" : "fivem-cars", path }), $"Reading {Path.GetFileName(path)}");
         var cars = (node["cars"]?.AsArray() ?? new()).OfType<JsonObject>()
             .Select(c => new FivemCar((string)c["name"]!, (string)c["file"]!, (int)c["liveries"]!, (string?)c["problem"])).ToList();
         if (cars.Count == 0) throw new InvalidDataException("There is no car with wheels in it.");
         if (cars.All(c => c.Problem != null)) throw new InvalidDataException(cars[0].Problem);
         return cars;
     }
+
+    /// <summary>Whether a car is one of Assetto Corsa (gta6ts-core kn5-car).</summary>
+    public static bool IsCorsa(string file) => Path.GetExtension(file).Equals(".kn5", StringComparison.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> Files(string folder, string named) => Directory.EnumerateFiles(folder, named, new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive });
 
     /// <summary>A car as a glTF in the work folder. <paramref name="livery"/>: which one to print on it, from 1; 0 for none.</summary>
     public static async Task<string> ToGlbAsync(FivemPack pack, FivemCar car, int livery)
@@ -100,11 +114,11 @@ public static class Fivem
         if (File.Exists(glb)) return glb;
         Directory.CreateDirectory(Path.GetDirectoryName(glb)!);
         var part = glb + ".part";
-        var args = new List<string> { "fivem-car", car.File, "--out", part };
+        var args = new List<string> { IsCorsa(car.File) ? "kn5-car" : "fivem-car", car.File, "--out", part };
         if (livery > 0) args.AddRange(new[] { "--livery", livery.ToString() });
         var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Vehicles.Core, args), $"Reading {car.Name}");
         foreach (var skipped in node["skipped"]?.AsArray() ?? new()) App.Log($"fivem: {car.Name}: {skipped}");
-        await Task.Run(() => KeepSounds(pack, SoundsOf(glb)));
+        if (!IsCorsa(car.File)) await Task.Run(() => KeepSounds(pack, SoundsOf(glb)));
         File.Move(part, glb, overwrite: true);
         return glb;
     }

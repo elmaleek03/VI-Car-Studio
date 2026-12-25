@@ -112,6 +112,7 @@ mod parts;
 mod motion;
 mod navmesh;
 mod obj_glb;
+mod kn5;
 mod nfs;
 mod people;
 mod presets;
@@ -741,6 +742,9 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             let livery = args.opts.get("livery").map(|v| v.parse()).transpose().context("--livery")?;
             fivem::car(Path::new(args.word(0, "car.yft")?), livery, &args.path("out")?)?
         }
+        // Assetto Corsa cars (kn5.rs): the ones in a folder or the one in a file, and one as a glTF
+        "kn5-cars" => kn5::cars(Path::new(args.word(0, "folder or car.kn5")?))?,
+        "kn5-car" => kn5::car(Path::new(args.word(0, "car.kn5")?), args.opts.get("livery").map(|v| v.parse()).transpose().context("--livery")?, &args.path("out")?)?,
         // Need for Speed Unbound cars (nfs.rs): the ones in a pack of exported models, and one as a glTF
         "nfs-cars" => nfs::cars(Path::new(args.word(0, "pack.zip")?))?,
         "nfs-car" => nfs::car(Path::new(args.word(0, "pack.zip")?), args.word(1, "car")?, &args.path("out")?)?,

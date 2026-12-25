@@ -130,7 +130,7 @@ fn beside(from: &Path, name: &str) -> Option<PathBuf> {
 /// A picture file as PNG bytes, no larger than [`LARGEST`] a side, and the share of it its alpha leaves solid.
 fn picture(file: &Path) -> Result<(Picture, f32)> {
     let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
-    let mut img = if bytes.starts_with(b"DDS ") { dds(&bytes)? } else { image::load_from_memory(&bytes)?.to_rgba8() };
+    let mut img = open_picture(&bytes)?;
     // an alpha no one wrote (all of it nought) is no cut-out
     if img.pixels().all(|p| p[3] < 8) {
         img.pixels_mut().for_each(|p| p[3] = 255);
@@ -144,6 +144,11 @@ fn picture(file: &Path) -> Result<(Picture, f32)> {
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)?;
     Ok((Arc::new(png), solid))
+}
+
+/// The picture in a DDS, PNG, JPEG, TGA or BMP file.
+pub(crate) fn open_picture(bytes: &[u8]) -> Result<image::RgbaImage> {
+    if bytes.starts_with(b"DDS ") { dds(bytes) } else { Ok(image::load_from_memory(bytes)?.to_rgba8()) }
 }
 
 /// The largest picture of a DDS file: block compressed (BC1 to BC7) or 8 bits a channel.

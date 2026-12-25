@@ -1,5 +1,15 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.4 (2026-12-26)
+
+- **Assetto Corsa cars** in the Car Converter: a `.kn5`, or the mod as downloaded (`.zip`, `.rar`, `.7z`). Doors, hood, trunk, steering wheel, wheels, lamps and glass are found by the names the game wants. One of the car's skins can be printed on it.
+
+Known limits:
+
+- Tried with a car written in that format, not yet with a downloaded mod. Paint and trim are told by names, so check the Materials step.
+- Cars locked by their maker can't be read.
+- Brake discs and suspension stay the game car's. Sounds aren't taken over.
+
 ## 0.7.0-linux.3 (2026-12-26)
 
 - **Installed mods are small.** Only what a mod changes is stored, and the mod loader reads the rest from the game's own archives. The test car takes 21 MB, where it took 81 GB.

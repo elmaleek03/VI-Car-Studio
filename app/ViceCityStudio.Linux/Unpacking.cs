@@ -5,8 +5,12 @@ namespace GTA6TechStudio.Services;
 /// <summary>Packs of cars as they are downloaded. A .zip is read here; .7z and .rar need one of the programs that Linux has for them.</summary>
 internal static class Unpacking
 {
-    private static bool Wanted(string name) => Path.GetExtension(name).ToLowerInvariant() is ".yft" or ".ytd" or ".awc"
+    private static bool Wanted(string name) => Path.GetExtension(name).ToLowerInvariant() is ".yft" or ".ytd" or ".awc" or ".kn5"
+        || IsSkin(name.Replace('\\', '/'))
         || Path.GetExtension(name).Equals(".meta", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(name).Contains("carvariations", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A picture of an Assetto Corsa car's skin: cars/NAME/skins/SKIN/NAME.dds.</summary>
+    private static bool IsSkin(string path) => Path.GetExtension(path).ToLowerInvariant() is ".dds" or ".png" or ".jpg" && path.Contains("/skins/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The program and what it is told to unpack all of a pack into a folder.</summary>
     private static readonly (string Program, Func<string, string, string[]> Args)[] Programs =
@@ -40,13 +44,13 @@ internal static class Unpacking
             {
                 foreach (var t in tried) App.Log($"unpacking {pack}: {t}");
                 throw new InvalidDataException(tried.Count == 0
-                    ? $"Nothing on this computer unpacks {Path.GetExtension(pack)} files. Install 7-Zip (the package 7zip or p7zip), or unpack it yourself and choose the car's .yft file."
-                    : "It could not be unpacked. Unpack it yourself and choose the car's .yft file.");
+                    ? $"Nothing on this computer unpacks {Path.GetExtension(pack)} files. Install 7-Zip (the package 7zip or p7zip), or unpack it yourself and choose the car's .yft or .kn5 file."
+                    : "It could not be unpacked. Unpack it yourself and choose the car's .yft or .kn5 file.");
             }
             inner = await Task.Run(() => Tidy(folder));
         }
-        if (!Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(f => f.EndsWith(".yft", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException(inner ? "Its car is inside an .rpf, for GTA V's story mode. Use the FiveM version of the car, which has .yft and .ytd files." : "There is no car (.yft) in it.");
+        if (!Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(f => Path.GetExtension(f).ToLowerInvariant() is ".yft" or ".kn5"))
+            throw new InvalidDataException(inner ? "Its car is inside an .rpf, for GTA V's story mode. Use the FiveM version of the car, which has .yft and .ytd files." : "There is no car (.yft or .kn5) in it.");
     }
 
     /// <summary>Whether there is an .rpf in it.</summary>
@@ -73,7 +77,7 @@ internal static class Unpacking
         {
             if (f.LinkTarget != null) f.Delete();
             else if (f is DirectoryInfo d) inner |= Tidy(d.FullName);
-            else if (!Wanted(f.Name)) { inner |= f.Extension.Equals(".rpf", StringComparison.OrdinalIgnoreCase); f.Delete(); }
+            else if (!Wanted(f.FullName)) { inner |= f.Extension.Equals(".rpf", StringComparison.OrdinalIgnoreCase); f.Delete(); }
         }
         return inner;
     }

@@ -14,7 +14,7 @@ namespace GTA6TechStudio.Views;
 public sealed class CarConverterPage : PageBase
 {
     private static readonly string[] StepNames = { "1  Import", "2  Configure", "3  Materials", "4  Build" };
-    private static readonly string[] Types = { ".glb", ".gltf", ".obj", ".zip", ".rar", ".7z", ".yft", ".fbx" };
+    private static readonly string[] Types = { ".glb", ".gltf", ".obj", ".zip", ".rar", ".7z", ".yft", ".fbx", ".kn5" };
     private static readonly string[] Fits = { "wheels", "uniform", "bounds", "none" };
 
     private static readonly Dictionary<string, string> FinishNames = new()
@@ -86,8 +86,9 @@ public sealed class CarConverterPage : PageBase
 
         _cards[0].Children.AddRange(new Control[]
         {
-            Card("Your car model", Ui.Columns("*,8,Auto", _file, new Panel(), Ui.Button("Browse…", BrowseAsync)), Ui.Wrap(Ui.Button("Forza Horizon 6…", async () => { if (await Choose.ForzaAsync() is { } car) await ImportAsync(car); })),
-                Ui.Text("Best: a .glb with doors, hood and trunk as separate objects. Also: FiveM cars as downloaded (.zip, .rar, .7z) or the car's .yft, and packs of Need for Speed cars.", 12, muted: true), _warning),
+            Card("Your car model", Ui.Columns("*,8,Auto", _file, new Panel(), Ui.Button("Browse…", () => BrowseAsync())), Ui.Wrap(Ui.Button("Forza Horizon 6…", async () => { if (await Choose.ForzaAsync() is { } car) await ImportAsync(car); }),
+                    Ui.Button("Assetto Corsa…", () => BrowseAsync("A car of Assetto Corsa: its .kn5, or the pack as downloaded", ".kn5", ".zip", ".rar", ".7z"))),
+                Ui.Text("Best: a .glb with doors, hood and trunk as separate objects. Also: FiveM cars as downloaded (.zip, .rar, .7z) or the car's .yft, Assetto Corsa cars the same way or by their .kn5, and packs of Need for Speed cars.", 12, muted: true), _warning),
             Card("Saved conversions", _saved, _savedText, Ui.Wrap(_openSaved))
         });
         _engineBoxes = Ui.Column(8, Labelled("Engine", _engine), Labelled("Exhaust", _exhaust));
@@ -218,11 +219,11 @@ public sealed class CarConverterPage : PageBase
 
     // ---- 1: the model ----
 
-    private async Task BrowseAsync()
+    private async Task BrowseAsync(string title = "A car model", params string[] types)
     {
         var found = await App.MainWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "A car model", FileTypeFilter = new[] { new FilePickerFileType("Car models") { Patterns = Types.SelectMany(t => new[] { "*" + t, "*" + t.ToUpperInvariant() }).ToList() }, FilePickerFileTypes.All }
+            Title = title, FileTypeFilter = new[] { new FilePickerFileType("Car models") { Patterns = (types.Length > 0 ? types : Types).SelectMany(t => new[] { "*" + t, "*" + t.ToUpperInvariant() }).ToList() }, FilePickerFileTypes.All }
         });
         if (found.Count > 0 && found[0].TryGetLocalPath() is { } file) await ImportAsync(file);
     }
@@ -240,9 +241,9 @@ public sealed class CarConverterPage : PageBase
                 {
                     livery = 0;
                     if (c.Liveries == 0) return null;
-                    var box = new ComboBox { ItemsSource = Enumerable.Range(0, c.Liveries + 1).Select(i => i == 0 ? "No livery" : $"Livery {i}").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+                    var box = new ComboBox { ItemsSource = Enumerable.Range(0, c.Liveries + 1).Select(i => i == 0 ? (Fivem.IsCorsa(c.File) ? "No skin, plain paint" : "No livery") : Fivem.IsCorsa(c.File) ? $"Skin {i}" : $"Livery {i}").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
                     box.SelectionChanged += (_, _) => livery = Math.Max(0, box.SelectedIndex);
-                    return Labelled("Livery", box);
+                    return Labelled(Fivem.IsCorsa(c.File) ? "Skin" : "Livery", box);
                 });
             return car == null ? null : await Fivem.ToGlbAsync(pack, car, livery);
         }

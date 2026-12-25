@@ -195,6 +195,14 @@ async Task ConvertScenario()
     Console.WriteLine($"        {source.Title} ({source.Name}) on {akane.Title} ({akane.Name})");
     var model = Path.Combine(output, "cheetah95.glb");
     File.Copy((await Vehicles.SceneAsync(source)).Glb, model);
+    if (what == "kn5")
+    {
+        // the same car as an Assetto Corsa mod is downloaded
+        var known = await Vehicles.MaterialsAsync(model, 0);
+        model = Path.Combine(output, "test_cheetah.zip");
+        Corsa.Pack(Path.Combine(output, "cheetah95.glb"), known.Materials.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First().Guess), model);
+        Check("a pack of Assetto Corsa is known", Fivem.IsPack(model));
+    }
 
     var page = (CarConverterPage)App.MainWindow.Navigate("Car Converter");
     await page.ImportAsync(model);
@@ -235,6 +243,7 @@ async Task ConvertScenario()
     Check("it is saved", page.Result.Title == "Saved", $"{page.Result.Title}: {page.Result.Message}");
     if (bench.Folder is not { } folder) return;
     await Shot($"{what}-saved");
+    if (what == "kn5") return;
     foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.Contains("vcs-sources")).Take(40)) Console.WriteLine($"        {new FileInfo(f).Length,10:N0} {Path.GetRelativePath(folder, f)}");
     Check("what is told fits on the page", page.Result.Message.Split('\n').Length < 5, page.Result.Message);
     Check("as whole copies it would take 81 GB, and it isn't installed so", Room.Copied(folder) > 80_000_000_000 && Room.Needed(folder) == 0, $"{Room.Copied(folder) / 1e9:0} GB");
@@ -491,7 +500,7 @@ return (what == "window" ? app.UsePlatformDetect().With(new X11PlatformOptions
 }) : app.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })).WithInterFont().AfterSetup(_ =>
     Dispatcher.UIThread.Post(async () =>
     {
-        try { await (what == "files" ? Scenario() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" ? ConvertScenario() : VehicleScenario()); }
+        try { await (what == "files" ? Scenario() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
         catch (Exception ex) { Check("the run goes to its end", false, ex.ToString()); }
         var log = File.Exists(App.LogPath) ? File.ReadAllLines(App.LogPath).Where(l => l.Contains("UI error")).ToList() : new();
         Check("no errors in the window", log.Count == 0, string.Join("\n", log));
