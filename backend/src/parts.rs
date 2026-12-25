@@ -547,6 +547,8 @@ struct ScenePiece {
     uv: Vec<[f32; 2]>,
     /// the surface each point has, on the body's shader
     surface: Vec<u8>,
+    /// the colour of the glass each point of a lamp has (the first byte of stream 25, see `lens_tint`)
+    lens: Vec<u8>,
     idx: Vec<u32>,
     textured: bool,
 }
@@ -568,6 +570,7 @@ pub fn scene(reader: &Reader, game: &Path, entry: &str, from: Option<&Path>, glb
     // the body's shader draws paint, plastic, leather and metal alike, by a number in the points, which vicerpf's glTF lacks: from the model,
     // whose points it has in their order
     let bodies: Vec<Mesh> = m.level(0).into_iter().filter(|g| BODY.contains(&g.1)).filter_map(|g| m.mesh(g.0).ok()).filter(|x| !x.pos.is_empty() && colours_of(x, 0).is_some()).collect();
+    let lamps: Vec<Mesh> = m.level(0).into_iter().filter(|g| g.1 == LAMP_GLASS).filter_map(|g| m.mesh(g.0).ok()).filter(|x| !x.pos.is_empty() && lens_of(x, 0).is_some()).collect();
 
     let mut pieces: BTreeMap<String, BTreeMap<usize, ScenePiece>> = BTreeMap::new();
     for node in doc.nodes() {
@@ -586,14 +589,16 @@ pub fn scene(reader: &Reader, game: &Path, entry: &str, from: Option<&Path>, glb
             let js: Option<Vec<[u16; 4]>> = r.read_joints(0).map(|j| j.into_u16().collect());
             let ws: Option<Vec<[f32; 4]>> = r.read_weights(0).map(|w| w.into_f32().collect());
             let vertex_piece = |v: usize| bones.name(&joints, drawable, &pos, js.as_deref(), ws.as_deref(), v);
-            let body = (!bones.is_wheel(drawable)).then(|| {
+            let of = |all: &'_ [Mesh]| -> Option<usize> {
                 let same = |x: &Mesh, v: usize| {
                     let p = cc::to_game(pos[v]);
                     (0..3).all(|k| (x.pos[v][k] - p[k]).abs() < 1e-3)
                 };
-                bodies.iter().find(|x| x.pos.len() == pos.len() && [0, pos.len() / 2, pos.len() - 1].into_iter().all(|v| same(x, v)))
-            });
-            let body = body.flatten();
+                all.iter().position(|x| x.pos.len() == pos.len() && !pos.is_empty() && [0, pos.len() / 2, pos.len() - 1].into_iter().all(|v| same(x, v)))
+            };
+            let wheel = bones.is_wheel(drawable);
+            let body = (!wheel).then(|| of(&bodies)).flatten().map(|i| &bodies[i]);
+            let lamp = (!wheel && body.is_none()).then(|| of(&lamps)).flatten().map(|i| &lamps[i]);
             // a primitive without joints is one piece: asked once
             let whole = (js.is_none() || bones.is_wheel(drawable)).then(|| vertex_piece(0));
             let mut to: HashMap<(String, u32), u32> = HashMap::new();
@@ -608,6 +613,9 @@ pub fn scene(reader: &Reader, game: &Path, entry: &str, from: Option<&Path>, glb
                         piece.uv.push(uv.as_ref().map_or([0.0; 2], |t| t[v as usize]));
                         if let Some(c) = body.and_then(|x| colours_of(x, v as usize)) {
                             piece.surface.push(c[3]);
+                        }
+                        if let Some(c) = lamp.and_then(|x| lens_of(x, v as usize)) {
+                            piece.lens.push(c);
                         }
                         (piece.pos.len() - 1) as u32
                     });
@@ -645,6 +653,8 @@ pub fn scene(reader: &Reader, game: &Path, entry: &str, from: Option<&Path>, glb
             // all of them, or it isn't known which is whose
             if p.surface.len() == p.pos.len() {
                 prim["extras"] = json!({ "surfaces": out.bytes(&p.surface) });
+            } else if p.lens.len() == p.pos.len() {
+                prim["extras"] = json!({ "lens": out.bytes(&p.lens) });
             }
             prims.push(prim);
         }
@@ -2810,6 +2820,11 @@ fn holds(m: &Mesh, bone: Option<u16>) -> bool {
 pub(crate) fn colours_of(m: &Mesh, v: usize) -> Option<[u8; 4]> {
     let s = m.stream(24).filter(|s| s.size == 4)?;
     s.data.get(4 * v..4 * v + 4)?.try_into().ok()
+}
+
+/// The colour of a lamp's glass at a point: the first byte of stream 25.
+fn lens_of(m: &Mesh, v: usize) -> Option<u8> {
+    m.stream(25).filter(|s| s.size == 4)?.data.get(4 * v).copied()
 }
 
 /// As many of the triangles `idx` as go into room for `vertices` and `triangles`: the corners they use, the triangles

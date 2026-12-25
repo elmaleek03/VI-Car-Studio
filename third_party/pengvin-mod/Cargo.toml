@@ -1,0 +1,10 @@
+# PengVIn's mod interface (MIT), from crates/pengvin-mod of PengVIn 0.3.2, commit d3d6687
+# (rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b). Only this file differs: its workspace settings are written out.
+[package]
+name = "pengvin-mod"
+description = "Native mod ABI for PengVIn"
+version = "0.3.2"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false

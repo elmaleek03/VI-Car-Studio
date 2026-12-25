@@ -1,0 +1,40 @@
+# Vice City Studio for PengVIn (Linux)
+
+Installs Vice City Studio mods (folders with a `vicerpf-mod.json`) for [PengVIn](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b)
+0.3.2 or later. The desktop app itself still runs on Windows only.
+
+**Not yet tried in the running game.** It has been checked with PengVIn's own mod host and file calls against
+the executable and archives of Xbox 1.0.2.1 (`check/`). Story mode only.
+
+## Use
+
+1. In PengVIn, choose the game's folder. Mods go to its own mods folder (`~/.local/share/PengVIn/mods`), or the one
+   you chose on the **Mods** page.
+2. `./vcs-pengvin setup`, then see that **Vice City Studio** is on in the Mods page.
+3. `./vcs-pengvin install <mod folder>`, and start the game.
+
+`./vcs-pengvin --help` lists the other commands. If PengVIn's settings aren't found, give `--game` and `--mods`.
+
+To see whether it works, run `./vcs-pengvin test` and start the game. That it starts shows that changed archives
+load; the controller in the controls menu is plain magenta when textures do. `./vcs-pengvin uninstall vcs-test`
+puts it back. PengVIn writes what the loader did to
+`<mods folder>/.pengvin/logs/vice-city-studio.log`.
+
+## Build
+
+`./build.sh`, with Rust and a C compiler. `./package.sh` packs what it built. In a package the tools are in `bin/` already; they need
+the glibc of the system they were built on, or a later one (2.39 when built on Ubuntu 24.04).
+
+## How it works
+
+- `vicerpf` rebuilds each archive a mod changes into `<mods folder>/vice-city-studio/rpf`. These are whole
+  archives: changing one file of `levels.rpf` takes 76 GB.
+- `loader/` is a PengVIn mod. Before the game starts it shows those files in place of the game's own
+  (`files.overlay`) and turns off the check of archive signatures in memory. If anything of that fails, no
+  mod is loaded. The game's folder is never written to.
+
+## Not there yet
+
+- Lua scripts, the menu editor's buttons, and what scripts can do in the game (`modloader/scripts.cpp`, `gamelink/`).
+- Small installs (`--small`), which need the Windows loader.
+- Changes to `shaders.rpf` may not show: PengVIn prepares its shaders from the game's own file.

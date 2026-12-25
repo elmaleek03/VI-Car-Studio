@@ -1,0 +1,7 @@
+name = "Vice City Studio"
+version = "0.1.0"
+author = "Vice City Studio"
+description = "Loads the mods installed with Vice City Studio. The game's own files are never changed."
+library = "libvice_city_studio.so"
+enabled = true
+abi = "1.8"

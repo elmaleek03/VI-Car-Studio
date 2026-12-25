@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+#if !LINUX
 using Windows.Graphics.Imaging;
+#endif
 
 namespace GTA6TechStudio.Services;
 
@@ -422,6 +424,10 @@ public static class StickerPictures
         return (width, height, px, seen.Select(n => n > px.Length / 4 / 2000).ToArray());
     }
 
+#if LINUX
+    private static Task<(int Width, int Height, byte[] Px)> ReadAsync(string file, int most) => Task.Run(() => Pictures.Read(file, most));
+    private static Task<(int Width, int Height, byte[] Px)> ReadAsync(string file, int width, int height) => Task.Run(() => Pictures.Read(file, width, height));
+#else
     private static async Task<(int Width, int Height, byte[] Px)> ReadAsync(string file, int most, BitmapTransform? to = null, ColorManagementMode colours = ColorManagementMode.DoNotColorManage)
     {
         using var s = File.OpenRead(file).AsRandomAccessStream();
@@ -431,6 +437,10 @@ public static class StickerPictures
         var data = await d.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, to, ExifOrientationMode.IgnoreExifOrientation, colours);
         return ((int)to.ScaledWidth, (int)to.ScaledHeight, data.DetachPixelData());
     }
+
+    private static Task<(int Width, int Height, byte[] Px)> ReadAsync(string file, int width, int height) =>
+        ReadAsync(file, 0, new BitmapTransform { ScaledWidth = (uint)width, ScaledHeight = (uint)height, InterpolationMode = BitmapInterpolationMode.Fant }, ColorManagementMode.ColorManageToSRgb);
+#endif
 
     /// <summary>
     /// An own picture laid into the sticker's: that is <paramref name="width"/> by <paramref name="height"/> pixels, and <paramref name="aspect"/> on the glass.
@@ -447,7 +457,7 @@ public static class StickerPictures
             if (shape > place) h = Math.Max(1, (int)Math.Round(half * place / shape));
             else w = Math.Max(1, (int)Math.Round(width * shape / place));
         }
-        var (_, _, px) = await ReadAsync(file, 0, new BitmapTransform { ScaledWidth = (uint)w, ScaledHeight = (uint)h, InterpolationMode = BitmapInterpolationMode.Fant }, ColorManagementMode.ColorManageToSRgb);
+        var (_, _, px) = await ReadAsync(file, w, h);
         var to = new byte[4 * width * height];
         int x0 = (width - w) / 2, y0 = (half - h) / 2;
         for (int y = 0; y < h; y++) Array.Copy(px, 4 * w * y, to, 4 * (width * (y0 + y) + x0), 4 * w);

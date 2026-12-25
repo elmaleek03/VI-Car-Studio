@@ -1,0 +1,29 @@
+# Vice City Studio for Linux
+
+Makes and installs mods for GTA VI on [PengVIn](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b).
+
+    tar xf vice-city-studio-*-x64.tar.gz
+    ./vice-city-studio/vice-city-studio
+
+It needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Arch) and an X11 or XWayland desktop.
+
+1. **Game Setup**: the game and PengVIn's mods folder are read from PengVIn's settings. Press *Install mod loader*.
+2. **File Editor**: open a file of the game, change it, *Save*, *Install*. The first time, making the list of files takes a few minutes.
+3. Start the game in PengVIn. *Vice City Studio* has to be on in its Mods tab.
+
+The game's own files are never changed: rebuilt archives go into `vice-city-studio/rpf` in PengVIn's mods folder.
+Mods made on Windows install with *Mod Manager › Install a mod…*. Their scripts and button actions don't run under PengVIn yet.
+**Vehicle Browser** shows every vehicle of the game in 3D, in its paints and with its add-on parts, and exports it as `.glb`. **3D Viewer** opens any `.glb` or `.gltf`, and the models in the Archive Browser. Drag to turn, right-drag to move, wheel to come closer, double click for the whole model. Both need OpenGL 3.0 or newer.
+
+**Car Converter** makes a car model (`.glb`, `.gltf`, `.obj`, `.fbx`, a FiveM or Need for Speed pack, a car of your own Forza Horizon 6) into a mod for one of the game's cars. For `.rar` and `.7z` packs, 7-Zip, unrar or bsdtar has to be installed. A car changes `levels.rpf` and `packs.rpf`, and mods for PengVIn are whole copies of the archives: the first car takes 81 GB, further ones no more. It can also make a new car, but nothing can put one into the game under PengVIn yet.
+
+The other vehicle tools (parts, liveries, wheels, tuning, sounds), and the character, map, menu and save editors are only in the Windows app so far.
+
+The log is `app.log` in the app's data folder (`~/.local/share/Vice City Studio`); the loader's is `.pengvin/logs/vice-city-studio.log` in PengVIn's mods folder.
+
+## Building
+
+    pengvin/build.sh                      # Rust and a C compiler
+    app/ViceCityStudio.Linux/package.sh   # .NET 8 SDK
+
+The pages are Avalonia; the services are the Windows app's own files. `../ViceCityStudio.Linux.Check/run.sh <game> <empty folder>` drives the real window without a display.

@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Installs Vice City Studio mods for PengVIn. See pengvin/README.md.
+set -euo pipefail
+
+ID=vice-city-studio
+here=$(dirname -- "$(readlink -f -- "$0")")
+config=${XDG_CONFIG_HOME:-$HOME/.config}/PengVIn/config.toml
+game=${VCS_GAME:-} mods=${VCS_MODS:-}
+
+die() { printf 'vcs-pengvin: %s\n' "$*" >&2; exit 1; }
+usage() {
+    cat <<'TEXT'
+vcs-pengvin [--game DIR] [--mods DIR] COMMAND
+
+  setup             put the loader into PengVIn's mods folder (again after an update)
+  install FOLDER    install a mod, or a newer version of it
+  uninstall NAME    remove a mod
+  list              the installed mods, in load order
+  check FOLDER      look for problems in a mod without installing it
+  new FOLDER NAME   write the manifest of a mod you are making
+  test              install a test mod: the controller in the controls menu turns magenta
+  status            what is found where
+
+--game: the folder of game_scarlett_master.exe. --mods: PengVIn's mods folder.
+Without them, both are read from PengVIn's config.toml; the mods folder is else PengVIn's own,
+~/.local/share/PengVIn/mods. Close the game first.
+TEXT
+}
+
+# setting SECTION KEY: a plain string of PengVIn's config.toml ("" for the keys before any section).
+setting() {
+    [ -f "$config" ] || return 0
+    awk -v want="$1" -v key="$2" '
+        /^[ \t]*\[/ { s = $0; gsub(/^[ \t]*\[[ \t]*|[ \t]*\].*$/, "", s); section = s; next }
+        section == want && $0 ~ "^[ \t]*" key "[ \t]*=" {
+            sub(/^[^=]*=[ \t]*/, ""); q = substr($0, 1, 1)
+            if (q != "\"" && q != "\047") next
+            rest = substr($0, 2); print substr(rest, 1, index(rest, q) - 1); exit
+        }' "$config"
+}
+
+tool() {
+    local t
+    for t in "$here/bin/$1" "$here/../third_party/vicerpf/target/release/$1" "$here/loader/target/release/$1"; do
+        [ -f "$t" ] && { printf '%s\n' "$t"; return; }
+    done
+    die "$1 is missing: run pengvin/build.sh first"
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --game) [ $# -gt 1 ] || die "--game needs a folder"; game=$2; shift 2 ;;
+        --mods) [ $# -gt 1 ] || die "--mods needs a folder"; mods=$2; shift 2 ;;
+        -h|--help) usage; exit ;;
+        -*) die "unknown option $1" ;;
+        *) break ;;
+    esac
+done
+[ $# -gt 0 ] || { usage; exit 2; }
+command=$1; shift
+[ -n "$game" ] || game=$(setting "" game)
+[ -n "$mods" ] || mods=$(setting title mods)
+# As PengVIn does when its settings name no folder.
+[ -n "$mods" ] || mods=${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn/mods
+case $game in "~/"*) game=$HOME/${game#"~/"} ;; esac
+case $mods in "~/"*) mods=$HOME/${mods#"~/"} ;; esac
+package=$mods/$ID
+
+need_game() {
+    [ -n "$game" ] || die "the game's folder is not known: give --game"
+    [ -f "$game/game_scarlett_master.exe" ] || die "no game_scarlett_master.exe in $game"
+}
+need_mods() { [ -d "$mods" ] || die "there is no mods folder at $mods: start PengVIn once, or give --mods"; }
+need_setup() { need_mods; [ -f "$package/libvice_city_studio.so" ] || die "the loader is not in $mods: run vcs-pengvin setup"; }
+# A running game keeps the archives it has open, and would meet new ones beside them.
+not_running() {
+    local fd
+    for fd in /proc/[0-9]*/fd/*; do
+        case $(readlink -- "$fd" 2>/dev/null || true) in *"/$ID/rpf/"*) die "the game is running with these mods: close it first" ;; esac
+    done
+}
+arg() { [ $# -eq 2 ] && [ -n "$2" ] || die "$1"; }
+vicerpf() {
+    local bin names
+    bin=$(tool vicerpf)
+    for names in "$here/bin/names.txt" "$here/../data/names.txt"; do
+        [ -f "$names" ] && { VICERPF_NAMES=${VICERPF_NAMES:-$names} "$bin" "$@"; return; }
+    done
+    "$bin" "$@"
+}
+
+case $command in
+    setup)
+        need_mods
+        lib=$(tool libvice_city_studio.so)
+        manifest=$here/loader/mod.toml; [ -f "$manifest" ] || manifest=$here/bin/mod.toml
+        mkdir -p "$package"
+        # A new file, renamed: a library a running game has open is not written into.
+        cp -- "$lib" "$package/.new.so"; mv -f -- "$package/.new.so" "$package/libvice_city_studio.so"
+        cp -- "$manifest" "$package/mod.toml"
+        echo "The loader is in $package."
+        echo "Check that Vice City Studio is on in PengVIn's Mods page." ;;
+    install)   arg "install needs a mod's folder" "$@"; need_game; need_setup; not_running; vicerpf mod install "$game" "$1" --mods "$package" ;;
+    uninstall) arg "uninstall needs a mod's name" "$@"; need_game; need_setup; not_running; vicerpf mod uninstall "$game" "$1" --mods "$package" ;;
+    list)      need_setup; vicerpf mod list --mods "$package" ;;
+    check)     arg "check needs a mod's folder" "$@"; need_game; vicerpf mod check "$game" "$1" ;;
+    new)       [ $# -eq 2 ] || die "new needs a folder and a name"; need_game; vicerpf mod init "$1" --name "$2" --game "$game" ;;
+    test)
+        need_game; need_setup; not_running
+        work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
+        # A texture store, and an archive (whose signature then no longer matches), from this game's own files.
+        mkdir -p "$work/common.rpf/data" "$work/data/ttdb/ui/platform.ttpf"
+        vicerpf cat "$game/common.rpf/data/version.txt" > "$work/common.rpf/data/version.txt"
+        printf '\n# vcs-test\n' >> "$work/common.rpf/data/version.txt"
+        cp -- "$here/test/magenta.png" "$work/data/ttdb/ui/platform.ttpf/a55e8be9366fb118.png"
+        vicerpf mod init "$work" --name vcs-test --game "$game"
+        vicerpf mod install "$game" "$work" --mods "$package"
+        echo "Start the game. If it starts, changed archives load; if the controller in the controls menu is magenta, textures do."
+        echo "Then: vcs-pengvin uninstall vcs-test" ;;
+    status)
+        echo "config:  $config$([ -f "$config" ] || echo ' (not there)')"
+        echo "game:    ${game:-not known}"
+        echo "mods:    $mods$([ -d "$mods" ] || echo ' (not there)')"
+        [ -f "$package/libvice_city_studio.so" ] && echo "loader:  $package" || echo "loader:  not set up" ;;
+    *) usage; die "unknown command $command" ;;
+esac

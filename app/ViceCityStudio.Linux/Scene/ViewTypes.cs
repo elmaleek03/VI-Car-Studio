@@ -1,0 +1,119 @@
+// The few 3D types of the Windows app's libraries that its shared services name (SceneBuilder and what reads its scenes): the same
+// names and members, so that those files are compiled as they are. Nothing here draws; Renderer does.
+using System.Runtime.InteropServices;
+
+namespace SharpDX
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public record struct Vector2(float X, float Y)
+    {
+        public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.X - b.X, a.Y - b.Y);
+        public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.X + b.X, a.Y + b.Y);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public record struct Vector3(float X, float Y, float Z)
+    {
+        public static readonly Vector3 UnitX = new(1, 0, 0), UnitY = new(0, 1, 0), UnitZ = new(0, 0, 1);
+        public readonly float this[int i] => i == 0 ? X : i == 1 ? Y : Z;
+        public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static Vector3 operator -(Vector3 a) => new(-a.X, -a.Y, -a.Z);
+        public static Vector3 operator *(Vector3 a, float k) => new(a.X * k, a.Y * k, a.Z * k);
+        public static float Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        public static Vector3 Cross(Vector3 a, Vector3 b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+        public readonly float LengthSquared() => Dot(this, this);
+        public void Normalize()
+        {
+            float l = MathF.Sqrt(LengthSquared());
+            if (l > 1e-12f) this *= 1 / l;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public record struct Color4(float Red, float Green, float Blue, float Alpha);
+
+    public record struct BoundingBox(Vector3 Minimum, Vector3 Maximum);
+}
+
+namespace HelixToolkit.SharpDX.Core
+{
+    using global::SharpDX;
+
+    public sealed class Vector3Collection : List<Vector3> { public Vector3Collection() { } public Vector3Collection(int room) : base(room) { } }
+    public sealed class Vector2Collection : List<Vector2> { public Vector2Collection() { } public Vector2Collection(int room) : base(room) { } }
+    public sealed class Color4Collection : List<Color4> { public Color4Collection() { } public Color4Collection(int room) : base(room) { } }
+    public sealed class IntCollection : List<int> { public IntCollection() { } public IntCollection(int room) : base(room) { } }
+
+    public sealed class MeshGeometry3D
+    {
+        public Vector3Collection Positions { get; set; } = null!;
+        public IntCollection TriangleIndices { get; set; } = null!;
+        public IntCollection Indices => TriangleIndices;
+        public Vector3Collection Normals { get; set; } = null!;
+        public Vector2Collection? TextureCoordinates { get; set; }
+        public Vector3Collection? Tangents { get; set; }
+        public Vector3Collection? BiTangents { get; set; }
+        public Color4Collection? Colors { get; set; }
+        public BoundingBox Bound { get; private set; }
+
+        public void UpdateBounds()
+        {
+            if (Positions.Count == 0) { Bound = default; return; }
+            var (a, b) = (Positions[0], Positions[0]);
+            foreach (var p in Positions)
+            {
+                a = new(MathF.Min(a.X, p.X), MathF.Min(a.Y, p.Y), MathF.Min(a.Z, p.Z));
+                b = new(MathF.Max(b.X, p.X), MathF.Max(b.Y, p.Y), MathF.Max(b.Z, p.Z));
+            }
+            Bound = new(a, b);
+        }
+
+        public Vector3Collection CalculateNormals()
+        {
+            var n = new Vector3[Positions.Count];
+            for (int i = 0; i + 2 < TriangleIndices.Count; i += 3)
+            {
+                var (a, b, c) = (TriangleIndices[i], TriangleIndices[i + 1], TriangleIndices[i + 2]);
+                var way = Vector3.Cross(Positions[b] - Positions[a], Positions[c] - Positions[a]);
+                (n[a], n[b], n[c]) = (n[a] + way, n[b] + way, n[c] + way);
+            }
+            var all = new Vector3Collection(n.Length);
+            foreach (var v in n) { var u = v; u.Normalize(); all.Add(u); }
+            return all;
+        }
+    }
+
+    public sealed record TextureModel(Stream Stream, bool AutoCloseStream = false)
+    {
+        public TextureModel(MemoryStream stream, bool autoCloseStream) : this((Stream)stream, autoCloseStream) { }
+    }
+}
+
+namespace HelixToolkit.WinUI
+{
+    using global::SharpDX;
+    using HelixToolkit.SharpDX.Core;
+
+    /// <summary>What SceneBuilder makes for the Windows viewport; unused here.</summary>
+    public sealed class PhongMaterial
+    {
+        public Color4 DiffuseColor { get; set; }
+        public Color4 AmbientColor { get; set; }
+        public Color4 SpecularColor { get; set; }
+        public float SpecularShininess { get; set; }
+        public double VertexColorBlendingFactor { get; set; }
+        public TextureModel? DiffuseMap { get; set; }
+        public TextureModel? NormalMap { get; set; }
+    }
+
+    public sealed class PBRMaterial { }
+}
+
+namespace GTA6TechStudio.Services
+{
+    internal static class Studio
+    {
+        public static HelixToolkit.WinUI.PBRMaterial Material(SharpDX.Color4 colour, float rough, float metal, float coat) => new();
+    }
+}

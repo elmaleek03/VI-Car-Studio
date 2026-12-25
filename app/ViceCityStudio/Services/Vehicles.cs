@@ -196,13 +196,14 @@ public static class Vehicles
     }
 
     /// <summary>The vehicle's most detailed model in pieces, kept in the work folder; <paramref name="car"/>: a converted
-    /// car saved on the vehicle, in place of the game's own; <paramref name="look"/>: its changed wheels and the upgrades it has on.</summary>
-    public static async Task<VehicleScene> SceneAsync(VehicleInfo vehicle, string? paint = null, SavedPartsMod? car = null, CarLook? look = null)
+    /// car saved on the vehicle, in place of the game's own; <paramref name="look"/>: its changed wheels and the upgrades it has on;
+    /// <paramref name="model"/>: a less detailed one of its models.</summary>
+    public static async Task<VehicleScene> SceneAsync(VehicleInfo vehicle, string? paint = null, SavedPartsMod? car = null, CarLook? look = null, string? model = null)
     {
         await Making.WaitAsync();
         try
         {
-            var scene = await MakeSceneAsync(vehicle, paint, car, look?.Wheels);
+            var scene = await MakeSceneAsync(vehicle, paint, car, look?.Wheels, model);
             if (look?.Upgrades is not { } on) return scene;
             var stem = Path.ChangeExtension(scene.Glb, null);
             var glb = $"{stem}~{on.Key()}.glb";
@@ -211,7 +212,7 @@ public static class Vehicles
             {
                 // of what a car had on only the last is kept
                 foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(stem)!, Path.GetFileName(stem) + "~*")) try { File.Delete(old); } catch (IOException) { }
-                glb = await DressAsync(scene.Glb, vehicle, vehicle.Models.First(), car, on, glb);
+                glb = await DressAsync(scene.Glb, vehicle, model ?? vehicle.Models.First(), car, on, glb);
             }
             scene.Glb = glb;
             return scene;
@@ -219,11 +220,11 @@ public static class Vehicles
         finally { Making.Release(); }
     }
 
-    private static async Task<VehicleScene> MakeSceneAsync(VehicleInfo vehicle, string? paint, SavedPartsMod? car, ShownWheels? wheels)
+    private static async Task<VehicleScene> MakeSceneAsync(VehicleInfo vehicle, string? paint, SavedPartsMod? car, ShownWheels? wheels, string? model)
     {
-        var entry = vehicle.Models.First();
+        var entry = model ?? vehicle.Models.First();
         paint ??= car?.Paint;
-        var name = $"{vehicle.Name}{(car == null ? "" : "@" + car.Name)}";
+        var name = $"{vehicle.Name}{(entry == vehicle.Models.First() ? "" : "=" + Path.GetFileNameWithoutExtension(entry))}{(car == null ? "" : "@" + car.Name)}";
         var glb = Path.Combine(S.WorkFolder, "vehicles", "pieces", $"{name}{(paint == null ? "" : "-" + paint)}{(wheels == null ? "" : "+" + wheels.Key)}.glb");
         var report = glb + ".json";
         // a mod's file can come back older than the one before it: told by what it is, not by being newer

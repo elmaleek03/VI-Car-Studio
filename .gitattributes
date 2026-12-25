@@ -6,3 +6,9 @@
 /savetool/** -text
 /third_party/** -text linguist-vendored
 /savetool/** linguist-vendored
+
+# run on Linux
+/pengvin/** text eol=lf
+/app/ViceCityStudio.Linux/** text eol=lf
+/app/ViceCityStudio.Linux.Check/** text eol=lf
+/pengvin/**/*.png -text

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Drives the app's real window without a display, over a real game folder. See run.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ViceCityStudio.Linux/ViceCityStudio.Linux.csproj" />
+    <PackageReference Include="Avalonia.Headless" Version="11.3.24" />
+  </ItemGroup>
+</Project>

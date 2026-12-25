@@ -59,6 +59,9 @@ public static class Fivem
         var pack = new FivemPack(path, folder, true, new());
         try
         {
+#if LINUX
+            await Unpacking.CarAsync(path, folder);
+#else
             // Windows' own tar reads .zip, .7z and .rar; it doesn't write outside the folder
             var tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
             var found = await ToolRunner.RunAsync(tar, new[] { "-xf", path, "-C", folder, "--include", "*.[yY][fF][tT]", "--include", "*.[yY][tT][dD]", "--include", "*.[aA][wW][cC]", "--include", "*[cC]ar[vV]ariations*.[mM][eE][tT][aA]" });
@@ -70,6 +73,7 @@ public static class Fivem
                     : list.StdOut.Contains(".rpf", StringComparison.OrdinalIgnoreCase) ? "Its car is inside an .rpf, for GTA V's story mode. Use the FiveM version of the car, which has .yft and .ytd files."
                     : "There is no car (.yft) in it.");
             }
+#endif
             return pack with { Cars = await CarsAsync(folder) };
         }
         catch

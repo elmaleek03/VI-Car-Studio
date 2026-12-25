@@ -1,0 +1,22 @@
+[package]
+name = "vice-city-studio-loader"
+version = "0.1.0"
+description = "Vice City Studio's mod loader for PengVIn: the game opens rebuilt archives in place of its own"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "vice_city_studio"
+crate-type = ["cdylib"]
+
+[dependencies]
+pengvin-mod = { path = "../../third_party/pengvin-mod" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+strip = true
+
+[workspace]

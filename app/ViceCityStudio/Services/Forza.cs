@@ -27,7 +27,7 @@ public sealed class ForzaGarment
 /// <summary>Cars out of Forza Horizon 6. The game's files are only read; gta6ts-core forza-car makes a glTF of one.</summary>
 public static partial class Forza
 {
-    private const string CarsInGame = @"media\Cars";
+    private static readonly string CarsInGame = Path.Combine("media", "Cars");
 
     /// <summary>Raised whenever the converter changes, so cars it made before are made again.</summary>
     private const int Version = 13;
@@ -87,9 +87,15 @@ public static partial class Forza
     public static string? FindCars()
     {
         var roots = new List<string>();
+#if LINUX
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (var steam in new[] { Path.Combine(home, ".local", "share", "Steam"), Path.Combine(home, ".steam", "steam"), Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam") }.Where(Directory.Exists))
+        {
+#else
         foreach (var (key, name) in new[] { (@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath"), (@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath") })
         {
             if (Registry.GetValue(key, name, null) is not string steam) continue;
+#endif
             roots.Add(steam);
             try
             {

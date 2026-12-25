@@ -9,7 +9,9 @@ public enum RuntimeHost
     Victory,
     Custom,
     /// <summary>The VODKA port: its mods folder is beside the vodka.exe picked in Game Setup (or found).</summary>
-    Vodka
+    Vodka,
+    /// <summary>The PengVIn port (Linux): mods go into the package of the studio's own loader in its mods folder (<see cref="PengVin"/>).</summary>
+    PengVIn
 }
 
 /// <summary>The app's settings, kept as JSON in %LOCALAPPDATA%\Vice City Studio\settings.json.</summary>
@@ -34,13 +36,16 @@ public sealed class AppSettings
     /// <summary>The folder holding game_scarlett_master.exe and the .rpf archives.</summary>
     public string GameFolder { get; set; } = "";
 
-    public RuntimeHost Host { get; set; } = RuntimeHost.Darner;
+    public RuntimeHost Host { get; set; } = OperatingSystem.IsWindows() ? RuntimeHost.Darner : RuntimeHost.PengVIn;
 
     /// <summary>Only used when <see cref="Host"/> is Custom.</summary>
     public string CustomModsFolder { get; set; } = "";
 
     /// <summary>The VODKA folder holding vodka.exe; its mods folder is beside that runner.</summary>
     public string VodkaFolder { get; set; } = "";
+
+    /// <summary>PengVIn's mods folder, when it isn't the one its settings name.</summary>
+    public string PengVinModsFolder { get; set; } = "";
 
     /// <summary>Scans, previews and exports (never inside the game folder).</summary>
     public string WorkFolder { get; set; } = Path.Combine(DataFolder, "work");
@@ -91,6 +96,7 @@ public sealed class AppSettings
         RuntimeHost.Darner => Path.Combine(DarnerHome(), "mods"),
         RuntimeHost.Victory => Path.Combine(VictoryHome(), "mods"),
         RuntimeHost.Vodka => Path.Combine(VodkaHome(), "mods"),
+        RuntimeHost.PengVIn => PengVin.Package,
         _ => CustomModsFolder
     };
 

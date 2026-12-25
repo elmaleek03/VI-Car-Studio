@@ -35,7 +35,7 @@ public static class Vicerpf
     {
         get
         {
-            if (S.FullCopies || S.ModsFolderError != null) return false;
+            if (S.FullCopies || S.ModsFolderError != null || S.Host == RuntimeHost.PengVIn) return false;
             try
             {
                 var loader = Path.Combine(S.ModsFolder, LoaderDll);
@@ -271,6 +271,8 @@ public static class Vicerpf
 
     private static async Task<ToolResult> ChangeAsync(List<string> args, string folder, Action<string>? error, Action<string>? output)
     {
+        // vicerpf sees that itself on Windows only
+        if (S.Host == RuntimeHost.PengVIn && await Task.Run(PengVin.GameHasMods)) return new ToolResult(1, "", "Error: the game is running with these mods. Close it first; nothing was changed.");
         Interlocked.Increment(ref _changing);
         try { return await ToolRunner.RunAsync(Exe, args, folder, error, output); }
         finally { Interlocked.Decrement(ref _changing); }
@@ -426,7 +428,8 @@ public static class Vicerpf
     private static Action<string>? Tidy(Action<string>? log) =>
         log == null ? null : line =>
         {
-            if (!line.Contains(PartProject.FileName, StringComparison.OrdinalIgnoreCase) && !(line.Contains("left out") && (line.Contains($"\\{World.MapEdits.FileName}:") || line.Contains($"\\{World.LayerEdits.FileName}:"))) && !(line.Contains("left out") && line.Contains($"\\{ModActions.Folder}\\"))) log(line);
+            var said = line.Replace('/', '\\');
+            if (!said.Contains(PartProject.FileName, StringComparison.OrdinalIgnoreCase) && !(said.Contains("left out") && (said.Contains($"\\{World.MapEdits.FileName}:") || said.Contains($"\\{World.LayerEdits.FileName}:"))) && !(said.Contains("left out") && said.Contains($"\\{ModActions.Folder}\\"))) log(line);
         };
 
     public static async Task<ToolResult> ModUninstallAsync(string name, Action<string>? log = null)
@@ -455,6 +458,7 @@ public static class Vicerpf
     public static string InstallLoader()
     {
         if (S.ModsFolderError is { } error) throw new ToolException(error);
+        if (S.Host == RuntimeHost.PengVIn) return PengVin.InstallLoader();
         var source = ToolRunner.ToolPath(LoaderDll);
         if (!File.Exists(source)) throw new ToolException($"{LoaderDll} is missing from {ToolRunner.ToolsFolder}.");
         Directory.CreateDirectory(S.ModsFolder);
@@ -478,7 +482,7 @@ public static class Vicerpf
 
     public static string DarnerStarterPath => Path.Combine(S.GameFolder, DarnerStarter);
 
-    public static bool LoaderInstalled =>
+    public static bool LoaderInstalled => S.Host == RuntimeHost.PengVIn ? PengVin.LoaderInstalled :
         (S.Host != RuntimeHost.Vodka || S.VodkaFolderValid) &&
         File.Exists(Path.Combine(S.ModsFolder, LoaderDll)) && (S.Host != RuntimeHost.Darner || File.Exists(DarnerStarterPath));
 
@@ -491,6 +495,7 @@ public static class Vicerpf
         if (S.ModsFolderError != null) return;
         try
         {
+            if (S.Host == RuntimeHost.PengVIn) { PengVin.RefreshLoader(); return; }
             string source = ToolRunner.ToolPath(LoaderDll), target = Path.Combine(S.ModsFolder, LoaderDll);
             if (!File.Exists(source) || !File.Exists(target)) return;
             byte[] ours = File.ReadAllBytes(source), there = File.ReadAllBytes(target);
@@ -513,5 +518,5 @@ public static class Vicerpf
         File.Copy(source, target, overwrite: true);
     }
 
-    public static string LoaderLog => Path.Combine(S.ModsFolder, "vicerpf_mods.log");
+    public static string LoaderLog => S.Host == RuntimeHost.PengVIn ? PengVin.LoaderLog : Path.Combine(S.ModsFolder, "vicerpf_mods.log");
 }

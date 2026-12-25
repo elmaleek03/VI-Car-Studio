@@ -10,6 +10,7 @@ public static class GameDetection
 
     public static string? FindInstall()
     {
+        if (!OperatingSystem.IsWindows()) return PengVin.GameFolder is { } known && IsInstall(known) ? known : null;
         foreach (var drive in DriveInfo.GetDrives())
         {
             if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) || !drive.IsReady) continue;

@@ -19,7 +19,9 @@ public static class ToolRunner
 {
     public static string ToolsFolder => Path.Combine(AppContext.BaseDirectory, "tools");
 
-    public static string ToolPath(string exe) => Path.Combine(ToolsFolder, exe);
+    /// <summary>A tool by its name on Windows; elsewhere programs have no .exe.</summary>
+    public static string ToolPath(string exe) =>
+        Path.Combine(ToolsFolder, !OperatingSystem.IsWindows() && exe.EndsWith(".exe") ? exe[..^4] : exe);
 
     public static bool Exists(string exe) => File.Exists(ToolPath(exe));
 

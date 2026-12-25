@@ -60,4 +60,6 @@ An archive that is a file of its own is rebuilt with 1 MiB of room after its TOC
 
 An install, uninstall or redeploy stops before it builds anything when a running game has one of the archives open. See `in_the_way` in `src/mods.rs`.
 
+The warning that the mod loader is missing knows PengVIn's loader (`pengvin/loader`) too. See `PENGVIN_LOADER` in `src/mods.rs`.
+
 Its `.github` folder is left out.

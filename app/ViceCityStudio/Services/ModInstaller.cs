@@ -155,6 +155,15 @@ public static class ModInstaller
         }
     }
 
+    /// <summary>The drive a folder is on, which need not be there yet. Elsewhere than on Windows that is no part of its path.</summary>
+    private static DriveInfo DriveOf(string folder)
+    {
+        var at = Path.GetFullPath(folder);
+        if (OperatingSystem.IsWindows()) return new DriveInfo(Path.GetPathRoot(at)!);
+        while (!Directory.Exists(at)) at = Path.GetDirectoryName(at)!;
+        return new DriveInfo(at);
+    }
+
     /// <summary>A changed archive is written anew, whole, into the mods folder the first time; one already there is
     /// patched in place (vicerpf writes only what changed, at its end), so only archives not there yet count.
     /// A <paramref name="small"/> install takes about what the mod's own files do. What to say when they don't fit.</summary>
@@ -169,7 +178,7 @@ public static class ModInstaller
                 .Select(n => new FileInfo(Path.Combine(App.Settings.GameFolder, n!))).Where(f => f.Exists).Sum(f => f.Length);
             // what an install that was cut off left there goes when the next one starts
             if (!small && need > 0 && Directory.Exists(rpf)) need -= new DirectoryInfo(rpf).EnumerateFiles("*.partial", SearchOption.AllDirectories).Sum(f => f.Length);
-            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(App.Settings.ModsFolder))!);
+            var drive = DriveOf(App.Settings.ModsFolder);
             if (need <= 0 || drive.AvailableFreeSpace > need + (1L << 30)) return null;
             return $"Error: {drive.Name} needs {Math.Ceiling(need / 1e9) + 1:0} GB of free space, and has {drive.AvailableFreeSpace / 1e9:0}.{(small ? "" : " The game's archives with changes in them are copied there.")}";
         }

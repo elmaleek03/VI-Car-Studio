@@ -54,13 +54,15 @@ pub fn game_build(game: &Path) -> Result<String> {
 /// A warning when the mod loader is not in `root`: without its signature switch the game stops on
 /// the first rebuilt archive it opens (an assertion in System Init).
 pub fn loader_missing(root: &Path) -> Option<String> {
-    (!root.join(LOADER).is_file()).then(|| {
+    // Vice City Studio: under PengVIn its own loader (pengvin/loader) is there instead
+    (!root.join(LOADER).is_file() && !root.join(PENGVIN_LOADER).is_file()).then(|| {
         let fix = if loader_beside().is_some() { format!("`vicerpf mod loader --mods \"{}\"` copies it from beside the program.", root.display()) } else { "It is not beside the program: it comes in the Windows x64 release zip (0.3.0 and later), or build it from tools/modloader.".into() };
         format!("the mod loader ({LOADER}) is not in {}: without it the game stops on a rebuilt archive (its signature no longer matches). {fix}", root.display())
     })
 }
 
 const LOADER: &str = "vicerpf_mods.dll";
+const PENGVIN_LOADER: &str = "libvice_city_studio.so";
 
 /// The loader lying beside the running program, where a release zip puts it.
 pub fn loader_beside() -> Option<PathBuf> {
