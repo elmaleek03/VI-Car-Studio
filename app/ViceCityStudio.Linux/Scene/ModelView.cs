@@ -1,3 +1,4 @@
+using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -14,7 +15,8 @@ public sealed class ModelView : UserControl
     private readonly Surface _surface;
     private readonly TextBlock _text = Ui.Text(muted: true), _info = Ui.Text(size: 12, muted: true, wrap: false);
     private readonly ProgressBar _busy = new() { IsIndeterminate = true, IsVisible = false, Height = 3, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
-    private Point _last;
+    private Point _last, _pressed;
+    private bool _moved, _held;
     private int _asked;
     private Scene3D? _scene;
 
@@ -27,21 +29,78 @@ public sealed class ModelView : UserControl
         (_info.VerticalAlignment, _info.Margin, _info.IsHitTestVisible) = (Avalonia.Layout.VerticalAlignment.Bottom, new Thickness(12, 8), false);
         // the surface itself takes no pointer
         var over = new Border { Background = Brushes.Transparent, Child = new Panel { Children = { _text, _info, _busy } } };
-        over.PointerPressed += (_, e) => { _last = e.GetPosition(this); e.Pointer.Capture(over); if (e.ClickCount == 2) Reset(); };
+        over.PointerPressed += (_, e) =>
+        {
+            _last = _pressed = e.GetPosition(this);
+            (_moved, _held) = (false, false);
+            e.Pointer.Capture(over);
+            bool left = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+            if (Clicked != null) { Pressed?.Invoke(); _held = left && _scene != null && Grab?.Invoke(At(_last)) == true; }
+            // where a click picks something, two of them pick what is behind it
+            else if (e.ClickCount == 2) Reset();
+        };
         over.PointerMoved += (_, e) =>
         {
             var p = e.GetCurrentPoint(this);
             var (dx, dy) = ((float)(p.Position.X - _last.X), (float)(p.Position.Y - _last.Y));
             _last = p.Position;
             if (_scene == null) return;
-            if (p.Properties.IsRightButtonPressed || p.Properties.IsMiddleButtonPressed) Camera.Pan(dx / (float)Math.Max(Bounds.Height, 1), dy / (float)Math.Max(Bounds.Height, 1));
-            else if (p.Properties.IsLeftButtonPressed) Camera.Orbit(dx * 0.008f, dy * 0.008f);
-            else return;
+            bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            if (_held) { Dragged?.Invoke(At(p.Position), e.KeyModifiers.HasFlag(KeyModifiers.Control)); return; }
+            bool left = p.Properties.IsLeftButtonPressed, other = p.Properties.IsRightButtonPressed || p.Properties.IsMiddleButtonPressed;
+            if (!left && !other) { Hovered?.Invoke(At(p.Position)); return; }
+            // a hand isn't still while it clicks
+            if (!_moved && Clicked != null && Math.Abs(p.Position.X - _pressed.X) + Math.Abs(p.Position.Y - _pressed.Y) < 5) { _last = _pressed; return; }
+            _moved = true;
+            if (other || shift) Camera.Pan(dx / (float)Math.Max(Bounds.Height, 1), dy / (float)Math.Max(Bounds.Height, 1));
+            else Camera.Orbit(dx * 0.008f, dy * 0.008f);
             Redraw();
         };
+        over.PointerReleased += (_, e) =>
+        {
+            if (_held) { _held = false; Dropped?.Invoke(); }
+            else if (!_moved && _scene != null && e.InitialPressMouseButton == MouseButton.Left) Clicked?.Invoke(At(_pressed), e.KeyModifiers.HasFlag(KeyModifiers.Control));
+        };
+        over.PointerCaptureLost += (_, _) => { if (_held) { _held = false; Dropped?.Invoke(); } };
         over.PointerWheelChanged += (_, e) => { if (_scene == null) return; Camera.Zoom((float)e.Delta.Y); e.Handled = true; Redraw(); };
         Content = new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Background = Brush.Parse("#202021"), Child = new Panel { Children = { _surface, over } } };
         Say("");
+    }
+
+    // ---- for a page that picks and moves things in it; points are from the view's upper left corner ----
+
+    /// <summary>The left button goes down: true takes the drag for a handle there.</summary>
+    internal Func<Vector2, bool>? Grab;
+    /// <summary>The handle is dragged; with Ctrl it goes in steps.</summary>
+    internal Action<Vector2, bool>? Dragged;
+    internal Action? Dropped, Pressed;
+    /// <summary>A click that turned nothing; true: with Ctrl.</summary>
+    internal Action<Vector2, bool>? Clicked;
+    internal Action<Vector2>? Hovered;
+    /// <summary>Draws over the scene, each time anew.</summary>
+    internal Action<Overlay>? Paint;
+
+    private static Vector2 At(Point p) => new((float)p.X, (float)p.Y);
+    internal ViewCamera Eyes => new(Camera, Bounds.Width, Bounds.Height);
+
+    internal Overlay? Painted(ViewCamera eyes)
+    {
+        if (Paint == null || _scene == null) return null;
+        var over = new Overlay(eyes);
+        Paint(over);
+        return over;
+    }
+
+    /// <summary>Shows a scene at once, seen from where the one before was.</summary>
+    internal void ShowNow(Scene3D scene, bool fit = false)
+    {
+        _asked++;
+        bool first = _scene == null;
+        _scene = scene;
+        if (fit || first) Camera.Fit(scene.Min, scene.Max);
+        _info.Text = $"{scene.Triangles:N0} triangles";
+        if (first) { Say(Problem ?? ""); _ = WatchAsync(); }
+        Redraw();
     }
 
     internal Scene3D? Scene => _scene;
@@ -104,7 +163,7 @@ public sealed class ModelView : UserControl
         Failed("there is no OpenGL. Check that the graphics driver is installed.");
     }
 
-    private void Redraw() => _surface.RequestNextFrameRendering();
+    internal void Redraw() => _surface.RequestNextFrameRendering();
 
     private void Failed(string what)
     {
@@ -168,6 +227,7 @@ public sealed class ModelView : UserControl
             try
             {
                 r.Show(_view._scene);
+                r.Over = _view.Painted(_view.Eyes);
                 r.Draw(_view.Camera, fb, w, h);
                 Drawn = _view._scene != null;
                 if (r.Waiting > 0) RequestNextFrameRendering();

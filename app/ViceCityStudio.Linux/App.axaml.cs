@@ -57,7 +57,7 @@ public sealed class App : Application
     internal static (string Title, string Text)? Closing()
     {
         if (Vicerpf.Installing) return ("A mod is being installed", "Closing now leaves the install unfinished.");
-        var open = EditMod.Open.Values.Select(o => o()).OfType<string>().ToList();
+        var open = EditMod.Open.Values.Select(o => o()).OfType<string>().Concat(MainWindow.Unsaved()).ToList();
         return open.Count == 0 ? null : ("Close without saving?", $"These changes are not saved:\n{string.Join("\n", open)}");
     }
 

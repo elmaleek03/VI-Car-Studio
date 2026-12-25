@@ -46,6 +46,16 @@ public sealed class Camera
         Target += (-right * dx + Vector3.Cross(Back, right) * dy) * size;
     }
 
+    /// <summary>As near as it takes to see this, without turning.</summary>
+    public void GoTo(Vector3 min, Vector3 max)
+    {
+        float radius = Radius;
+        Fit(min, max, turn: false);
+        // the way out again is as long as before
+        Radius = radius;
+        Distance = MathF.Max(Distance * 1.6f, radius * 0.03f);
+    }
+
     public Matrix4x4 View(float aspect) => Matrix4x4.CreateLookAt(Eye, Target, Vector3.UnitY)
         * Matrix4x4.CreatePerspectiveFieldOfView(Angle, aspect, MathF.Max(Distance - Radius * 4, Distance * 0.01f), Distance + Radius * 12);
 }
@@ -54,13 +64,16 @@ public sealed class Camera
 public sealed class Renderer : IDisposable
 {
     private readonly Gl _gl;
-    private readonly int _model, _ground, _copy, _nothing, _maxTexture, _maxSamples;
-    private readonly List<(int Vao, int Vbo, int Ibo, Mesh3D Mesh)> _meshes = new();
-    private readonly Dictionary<int, (int Id, bool Cut, bool Bumps)> _textures = new();
+    private readonly int _model, _ground, _copy, _plain, _nothing, _maxTexture, _maxSamples, _overVao, _overVbo;
+    // by what they are made of: scenes of one family share it
+    private readonly Dictionary<float[], int> _points = new();
+    private readonly Dictionary<(float[], int[]), (int Vao, int Ibo)> _shapes = new();
+    private readonly Dictionary<byte[], (int Id, bool Cut, bool Bumps)> _textures = new();
+    private readonly HashSet<byte[]> _asked = new();
     private Scene3D? _scene;
     private int _fbo, _colour, _depth, _flat, _picture, _width, _height;
 
-    private sealed record Decoded(int Image, int Width, int Height, byte[] Pixels, bool Cut, bool Bumps);
+    private sealed record Decoded(byte[] File, bool Colour, int Width, int Height, byte[] Pixels, bool Cut, bool Bumps);
     private ConcurrentQueue<Decoded> _ready = new();
     private CancellationTokenSource _reading = new();
     private int _waiting;
@@ -68,6 +81,8 @@ public sealed class Renderer : IDisposable
     /// <summary>Pictures that are not on the model yet.</summary>
     public int Waiting => _waiting;
     public string Driver => $"{_gl.Renderer}, {_gl.VersionText}";
+    /// <summary>What is drawn over the scene next: handles, lamps and beams.</summary>
+    public Overlay? Over { get; set; }
     /// <summary>A picture was read, and the scene should be drawn again. Any thread.</summary>
     public event Action? Changed;
 
@@ -77,7 +92,14 @@ public sealed class Renderer : IDisposable
         _model = gl.Program(ModelVertex, ModelFragment, "place", "normal", "tangent", "uv", "colour");
         _ground = gl.Program(GroundVertex, GroundFragment);
         _copy = gl.Program(CopyVertex, CopyFragment);
+        _plain = gl.Program(PlainVertex, PlainFragment, "place", "colour");
         _nothing = gl.GenVertexArray();
+        (_overVao, _overVbo) = (gl.GenVertexArray(), gl.GenBuffer());
+        gl.BindVertexArray(_overVao);
+        gl.BindBuffer(Gl.ArrayBuffer, _overVbo);
+        gl.Attribute(0, 3, Overlay.Stride * 4, 0);
+        gl.Attribute(1, 4, Overlay.Stride * 4, 12);
+        gl.BindVertexArray(0);
         _maxTexture = Math.Min(gl.Get(Gl.MaxTextureSize), 4096);
         _maxSamples = Math.Min(gl.Get(Gl.MaxSamples), 4);
     }
@@ -86,37 +108,46 @@ public sealed class Renderer : IDisposable
     public void Show(Scene3D? scene)
     {
         if (scene == _scene) return;
-        Clear();
+        // of the same family only what is new is given to the card
+        if (scene?.Family == null || scene.Family != _scene?.Family) Clear();
         _scene = scene;
         if (scene == null) return;
         foreach (var m in scene.Meshes)
         {
-            int vao = _gl.GenVertexArray(), vbo = _gl.GenBuffer(), ibo = _gl.GenBuffer();
+            if (_shapes.ContainsKey((m.Vertices, m.Indices))) continue;
+            int vao = _gl.GenVertexArray(), ibo = _gl.GenBuffer();
             _gl.BindVertexArray(vao);
-            _gl.BindBuffer(Gl.ArrayBuffer, vbo);
-            _gl.BufferData(Gl.ArrayBuffer, m.Vertices);
+            if (_points.TryGetValue(m.Vertices, out int vbo)) _gl.BindBuffer(Gl.ArrayBuffer, vbo);
+            else
+            {
+                _gl.BindBuffer(Gl.ArrayBuffer, _points[m.Vertices] = vbo = _gl.GenBuffer());
+                _gl.BufferData(Gl.ArrayBuffer, m.Vertices);
+            }
             _gl.BindBuffer(Gl.ElementArrayBuffer, ibo);
             _gl.BufferData(Gl.ElementArrayBuffer, m.Indices);
             int at = 0, n = 0;
             foreach (int size in new[] { 3, 3, 4, 2, 4 }) { _gl.Attribute(n++, size, Mesh3D.Stride * 4, at * 4); at += size; }
-            _meshes.Add((vao, vbo, ibo, m));
+            _shapes[(m.Vertices, m.Indices)] = (vao, ibo);
         }
         _gl.BindVertexArray(0);
+        Spare(scene);
 
-        var (queue, stop, images) = (_ready = new(), (_reading = new()).Token, scene.Images.ToList());
-        _waiting = images.Count;
+        var (queue, stop) = (_ready, _reading.Token);
+        var images = scene.Images.Where(i => _asked.Add(i.Value)).Select(i => (File: i.Value, Colour: scene.Colours.Contains(i.Key))).ToList();
+        if (images.Count == 0) return;
+        _waiting += images.Count;
         // a few at a time: each is large while it is read
         _ = Task.Run(() => Parallel.ForEach(images, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) }, (image, state) =>
         {
             // not many of them wait for the card at once
             while (queue.Count > 6 && !stop.IsCancellationRequested) Thread.Sleep(5);
             if (stop.IsCancellationRequested) { state.Stop(); return; }
-            queue.Enqueue(Read(image.Key, image.Value));
+            queue.Enqueue(Read(image.File, image.Colour));
             Changed?.Invoke();
         }));
     }
 
-    private Decoded Read(int image, byte[] file)
+    private Decoded Read(byte[] file, bool colour)
     {
         try
         {
@@ -133,12 +164,12 @@ public sealed class Renderer : IDisposable
                         var px = (small ?? map).Bytes;
                         bool cut = false;
                         for (int i = 3; i < px.Length && !cut; i += 4) cut = px[i] == 0;
-                        return new(image, (small ?? map).Width, (small ?? map).Height, px, cut, IsBumps(px));
+                        return new(file, colour, (small ?? map).Width, (small ?? map).Height, px, cut, IsBumps(px));
                     }
             }
         }
-        catch (Exception ex) { App.Log($"3D view: picture {image}: {ex.Message}"); }
-        return new(image, 0, 0, Array.Empty<byte>(), false, false);
+        catch (Exception ex) { App.Log($"3D view: a picture: {ex.Message}"); }
+        return new(file, colour, 0, 0, Array.Empty<byte>(), false, false);
     }
 
     /// <summary>Some of the game's materials have only a bump map, and vicerpf's glTF gives it as their picture: red and green around the middle, no blue.</summary>
@@ -160,13 +191,13 @@ public sealed class Renderer : IDisposable
             _gl.ActiveTexture(0);
             _gl.BindTexture(id);
             _gl.PixelStore(Gl.UnpackAlignment, 4);
-            _gl.TexImage(_scene!.Colours.Contains(d.Image) ? Gl.Srgb8Alpha8 : Gl.Rgba8, d.Width, d.Height, d.Pixels);
+            _gl.TexImage(d.Colour ? Gl.Srgb8Alpha8 : Gl.Rgba8, d.Width, d.Height, d.Pixels);
             _gl.GenerateMipmap();
             _gl.TexParameter(Gl.MinFilter, Gl.LinearMipmapLinear);
             _gl.TexParameter(Gl.MagFilter, Gl.Linear);
             _gl.TexParameter(Gl.WrapS, Gl.Repeat);
             _gl.TexParameter(Gl.WrapT, Gl.Repeat);
-            _textures[d.Image] = (id, d.Cut, d.Bumps);
+            _textures[d.File] = (id, d.Cut, d.Bumps);
         }
     }
 
@@ -210,7 +241,7 @@ public sealed class Renderer : IDisposable
         _gl.Enable(Gl.DepthTest);
         _gl.DepthFunc(Gl.LessEqual);
         _gl.DepthMask(true);
-        _gl.ClearColor(0.125f, 0.125f, 0.13f, 1);
+        if (_scene?.Night != null) _gl.ClearColor(0.027f, 0.031f, 0.043f, 1); else _gl.ClearColor(0.125f, 0.125f, 0.13f, 1);
         _gl.Clear(Gl.ColorBit | Gl.DepthBit);
         if (_scene != null)
         {
@@ -219,20 +250,39 @@ public sealed class Renderer : IDisposable
             _gl.Set(_model, "view", view);
             _gl.Set(_model, "eye", new Vector4(camera.Eye, 0));
             for (int i = 0; i < 3; i++) _gl.Set(_model, new[] { "baseMap", "normalMap", "roughMap" }[i], i);
-            foreach (var m in _meshes) if (_scene.Materials[m.Mesh.Material].Alpha != "BLEND") Draw(m);
+            SetNight(_scene.Night);
+            foreach (var m in _scene.Meshes) if (_scene.Materials[m.Material].Alpha != "BLEND") Draw(m);
 
             _gl.Enable(Gl.Blend);
             _gl.BlendFunc(Gl.One, Gl.OneMinusSrcAlpha);
             _gl.DepthMask(false);
-            _gl.UseProgram(_ground);
-            _gl.Set(_ground, "view", view);
-            _gl.Set(_ground, "at", new Vector4(camera.Target.X, _scene.Min.Y - camera.Radius * 0.002f, camera.Target.Z, camera.Radius * 5));
-            _gl.BindVertexArray(_nothing);
-            _gl.DrawArrays(6);
+            if (_scene.Night == null)
+            {
+                _gl.UseProgram(_ground);
+                _gl.Set(_ground, "view", view);
+                _gl.Set(_ground, "at", new Vector4(camera.Target.X, _scene.Min.Y - camera.Radius * 0.002f, camera.Target.Z, camera.Radius * 5));
+                _gl.BindVertexArray(_nothing);
+                _gl.DrawArrays(6);
+            }
 
             _gl.UseProgram(_model);
             var eye = camera.Eye;
-            foreach (var m in _meshes.Where(m => _scene.Materials[m.Mesh.Material].Alpha == "BLEND").OrderByDescending(m => Vector3.DistanceSquared(m.Mesh.Centre, eye))) Draw(m);
+            foreach (var m in _scene.Meshes.Where(m => _scene.Materials[m.Material].Alpha == "BLEND").OrderByDescending(m => Vector3.DistanceSquared(m.Centre, eye))) Draw(m);
+            if (Over is { } over)
+            {
+                _gl.UseProgram(_plain);
+                _gl.Set(_plain, "view", view);
+                _gl.BindVertexArray(_overVao);
+                _gl.BindBuffer(Gl.ArrayBuffer, _overVbo);
+                foreach (var (points, within) in new[] { (over.Within, true), (over.Above, false) })
+                {
+                    if (points.Count == 0) continue;
+                    if (!within) _gl.Disable(Gl.DepthTest);
+                    _gl.BufferData(Gl.ArrayBuffer, points.ToArray());
+                    _gl.DrawArrays(points.Count / Overlay.Stride);
+                }
+                _gl.Enable(Gl.DepthTest);
+            }
             _gl.DepthMask(true);
             _gl.Disable(Gl.Blend);
         }
@@ -253,16 +303,40 @@ public sealed class Renderer : IDisposable
         _gl.UseProgram(0);
     }
 
-    private void Draw((int Vao, int Vbo, int Ibo, Mesh3D Mesh) m)
+    private const int MostSpots = 8;
+
+    private void SetNight(IReadOnlyList<Spot3D>? spots)
     {
-        var material = _scene!.Materials[m.Mesh.Material];
+        _gl.Set(_model, "night", new Vector4(spots != null ? 1 : 0, Math.Min(spots?.Count ?? 0, MostSpots), 0, 0));
+        for (int i = 0; i < Math.Min(spots?.Count ?? 0, MostSpots); i++)
+        {
+            var s = spots![i];
+            _gl.Set(_model, $"spotAt[{i}]", new Vector4(s.At, s.Reach));
+            _gl.Set(_model, $"spotWay[{i}]", new Vector4(s.Way, MathF.Cos(MathF.Min(s.Outer, 89) * MathF.PI / 180)));
+            _gl.Set(_model, $"spotColour[{i}]", new Vector4(s.Colour, s.Power));
+        }
+    }
+
+    /// <summary>The last picture of each thing that shines by itself: it stays until the next one is read.</summary>
+    private readonly Dictionary<string, byte[]> _shown = new();
+
+    private void Draw(Mesh3D m)
+    {
+        var material = _scene!.Materials[m.Material];
+        byte[]? instead = null;
+        if (material is { Unlit: true, Alpha: "BLEND" } && _scene.Images.TryGetValue(material.Base, out var its))
+        {
+            if (_textures.ContainsKey(its)) _shown[material.Name] = its;
+            else if (!_shown.TryGetValue(material.Name, out instead) || !_textures.ContainsKey(instead)) return;
+        }
         var has = Vector4.Zero;
         bool cut = false;
         int unit = 0;
         foreach (int image in new[] { material.Base, material.Normal, material.Rough })
         {
             _gl.ActiveTexture(unit);
-            bool there = _textures.TryGetValue(image, out var t);
+            (int Id, bool Cut, bool Bumps) t = default;
+            bool there = (_scene.Images.TryGetValue(image, out var file) && (file = instead ?? file) != null) && _textures.TryGetValue(file, out t);
             _gl.BindTexture(there ? t.Id : 0);
             if (there) has[unit] = 1;
             // an opaque material's picture with fully clear spots cuts out a grille or a badge
@@ -275,8 +349,14 @@ public sealed class Renderer : IDisposable
         _gl.Set(_model, "factor", has.W > 0 && material.Colour == Vector4.One ? new Vector4(0.25f, 0.25f, 0.26f, 1) : material.Colour);
         _gl.Set(_model, "has", has);
         _gl.Set(_model, "surface", new Vector4(material.Roughness, material.Metal, blend ? 1 : 0, material.Alpha == "MASK" ? material.Cutoff : !blend && cut ? 0.01f : 0));
-        _gl.BindVertexArray(m.Vao);
-        _gl.DrawElements(m.Mesh.Indices.Length);
+        if (!Matrix4x4.Invert(m.Place, out var back)) back = Matrix4x4.Identity;
+        _gl.Set(_model, "stand", m.Place);
+        _gl.Set(_model, "turn", Matrix4x4.Transpose(back));
+        _gl.Set(_model, "mark", m.Mark);
+        // mirrored, front is back
+        _gl.Set(_model, "look", new Vector4(material.Unlit ? 1 : 0, m.Place.GetDeterminant() < 0 ? -1 : 1, 0, 0));
+        _gl.BindVertexArray(_shapes[(m.Vertices, m.Indices)].Vao);
+        _gl.DrawElements(m.Indices.Length);
     }
 
     /// <summary>What was drawn last, as a PNG.</summary>
@@ -293,15 +373,39 @@ public sealed class Renderer : IDisposable
 
     public int Error() => _gl.Error();
 
+    /// <summary>How many shapes and pictures the graphics card holds.</summary>
+    internal (int Shapes, int Pictures) Held => (_shapes.Count, _textures.Count);
+
+    /// <summary>What earlier scenes of the family had and this one hasn't is kept for a while, as a part that was taken off may be put back; but not all of it for ever.</summary>
+    private void Spare(Scene3D scene)
+    {
+        if (_shapes.Count > scene.Meshes.Count + 400)
+        {
+            var now = scene.Meshes.Select(m => (m.Vertices, m.Indices)).ToHashSet();
+            foreach (var (key, s) in _shapes.Where(s => !now.Contains(s.Key)).ToList()) { _gl.DeleteVertexArray(s.Vao); _gl.DeleteBuffer(s.Ibo); _shapes.Remove(key); }
+            var points = _shapes.Keys.Select(k => k.Item1).ToHashSet();
+            foreach (var (key, id) in _points.Where(p => !points.Contains(p.Key)).ToList()) { _gl.DeleteBuffer(id); _points.Remove(key); }
+        }
+        if (_textures.Count > scene.Images.Count + 12)
+        {
+            var now = scene.Images.Values.ToHashSet();
+            foreach (var (key, t) in _textures.Where(t => !now.Contains(t.Key)).ToList()) { _gl.DeleteTexture(t.Id); _textures.Remove(key); _asked.Remove(key); }
+        }
+    }
+
     private void Clear()
     {
         _reading.Cancel();
         // what is still being read is of the scene before
-        (_ready, _waiting) = (new(), 0);
-        foreach (var m in _meshes) { _gl.DeleteVertexArray(m.Vao); _gl.DeleteBuffer(m.Vbo); _gl.DeleteBuffer(m.Ibo); }
+        (_ready, _waiting, _reading) = (new(), 0, new());
+        foreach (var s in _shapes.Values) { _gl.DeleteVertexArray(s.Vao); _gl.DeleteBuffer(s.Ibo); }
+        foreach (int p in _points.Values) _gl.DeleteBuffer(p);
         foreach (var t in _textures.Values) _gl.DeleteTexture(t.Id);
-        _meshes.Clear();
+        _shapes.Clear();
+        _points.Clear();
+        _asked.Clear();
         _textures.Clear();
+        _shown.Clear();
     }
 
     private void DropBuffers()
@@ -315,21 +419,42 @@ public sealed class Renderer : IDisposable
         Clear();
         DropBuffers();
         _gl.DeleteVertexArray(_nothing);
-        foreach (int p in new[] { _model, _ground, _copy }) _gl.DeleteProgram(p);
+        _gl.DeleteVertexArray(_overVao);
+        _gl.DeleteBuffer(_overVbo);
+        foreach (int p in new[] { _model, _ground, _copy, _plain }) _gl.DeleteProgram(p);
     }
 
     // ---- shaders ----
 
     private const string ModelVertex = @"
 in vec3 place; in vec3 normal; in vec4 tangent; in vec2 uv; in vec4 colour;
-uniform mat4 view;
+uniform mat4 view; uniform mat4 stand; uniform mat4 turn; uniform vec4 look;
 out vec3 P; out vec3 N; out vec4 T; out vec2 U; out vec4 C;
-void main() { P = place; N = normal; T = tangent; U = uv; C = colour; gl_Position = view * vec4(place, 1.0); }";
+void main() {
+    vec4 at = stand * vec4(place, 1.0);
+    P = at.xyz; N = normalize(mat3(turn) * normal); T = vec4(mat3(stand) * tangent.xyz, tangent.w * look.y); U = uv; C = colour;
+    gl_Position = view * at;
+}";
+
+    private const string PlainVertex = @"
+in vec3 place; in vec4 colour;
+uniform mat4 view;
+out vec4 C;
+void main() { C = colour; gl_Position = view * vec4(place, 1.0); }";
+
+    private const string PlainFragment = @"
+in vec4 C;
+out vec4 result;
+void main() { result = vec4(C.rgb * C.a, C.a); }";
 
     private const string ModelFragment = @"
 in vec3 P; in vec3 N; in vec4 T; in vec2 U; in vec4 C;
 uniform vec4 eye; uniform vec4 factor; uniform vec4 has;
 uniform vec4 surface; // roughness, metal, blended, cut below
+uniform vec4 mark; // a colour over it, and how much
+uniform vec4 look; // unlit, which side is the front
+uniform vec4 night; // it is, how many lamps shine on the car
+uniform vec4 spotAt[8]; uniform vec4 spotWay[8]; uniform vec4 spotColour[8];
 uniform sampler2D baseMap; uniform sampler2D normalMap; uniform sampler2D roughMap;
 out vec4 result;
 
@@ -358,6 +483,7 @@ void main() {
     if (has.x > 0.5) c *= texture(baseMap, U);
     else if (has.w > 0.5) c.a *= texture(baseMap, U).a;
     if (surface.w > 0.0 && c.a < surface.w) discard;
+    if (look.x > 0.5) { float a = surface.z > 0.5 ? c.a : 1.0; result = vec4(pow(clamp(c.rgb, 0.0, 1.0), vec3(1.0 / 2.2)) * a, a); return; }
     vec3 n = normalize(N);
     vec3 v = normalize(eye.xyz - P);
     if (has.y > 0.5) {
@@ -366,7 +492,7 @@ void main() {
         vec3 b = cross(n, t) * T.w;
         n = normalize(t * xy.x + b * xy.y + n * sqrt(max(1.0 - dot(xy, xy), 0.01)));
     }
-    if (dot(n, v) < 0.0) n = gl_FrontFacing ? normalize(n - v * dot(n, v) * 1.02) : -n;
+    if (dot(n, v) < 0.0) n = gl_FrontFacing == (look.y > 0.0) ? normalize(n - v * dot(n, v) * 1.02) : -n;
     float rough = surface.x, metal = surface.y;
     if (has.z > 0.5) { vec4 r = texture(roughMap, U); rough *= r.g; metal *= r.b; }
     rough = clamp(rough, 0.06, 1.0); metal = clamp(metal, 0.0, 1.0);
@@ -378,10 +504,22 @@ void main() {
     float nv = max(dot(n, v), 0.0);
     vec3 F = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
     shine += room(reflect(-v, n), rough) * F;
+    if (night.x > 0.5) {
+        body *= vec3(0.10, 0.11, 0.14); shine *= vec3(0.05, 0.055, 0.07);
+        for (int i = 0; i < 8; i++) {
+            if (float(i) >= night.y) break;
+            vec3 to = spotAt[i].xyz - P;
+            float far = length(to);
+            to /= max(far, 0.001);
+            float cone = smoothstep(spotWay[i].w - 0.12, spotWay[i].w + 0.05, dot(-to, spotWay[i].xyz));
+            body += diffuse * spotColour[i].rgb * max(dot(n, to), 0.0) * cone * max(1.0 - far / max(spotAt[i].w, 0.01), 0.0) / (0.6 + far * far / max(spotColour[i].w, 0.001));
+        }
+    }
     // light that shines off glass is seen however clear the glass is
     float alpha = surface.z > 0.5 ? c.a : 1.0;
     vec3 o = body * alpha + shine;
     if (surface.z > 0.5) alpha = clamp(alpha + max(shine.r, max(shine.g, shine.b)) * 0.5, 0.0, 1.0);
+    if (mark.a > 0.0) { o = mix(o, mark.rgb * (0.35 + 0.65 * max(dot(n, v), 0.0)), mark.a); alpha = max(alpha, mark.a); }
     o = o / (1.0 + max(max(o.r, max(o.g, o.b)) - 0.8, 0.0));
     result = vec4(pow(clamp(o, 0.0, 1.0), vec3(1.0 / 2.2)), alpha);
 }";

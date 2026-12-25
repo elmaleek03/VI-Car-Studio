@@ -40,6 +40,8 @@ public sealed class CarBench
     private readonly Dictionary<string, Shape> _shapes = new();
     private readonly Dictionary<string, Matrix4x4> _ways = new();
     private VehicleLamps? _lamps;
+    /// <summary>What the game hangs on the lamps, once <see cref="LampsAsync"/> read it.</summary>
+    internal VehicleLamps? Lamps => _lamps;
 
     private CarBench(VehicleInfo vehicle, VehicleScene scene, ViewScene view, IReadOnlyList<CarOption> options, string? paint)
     {
@@ -82,9 +84,15 @@ public sealed class CarBench
     // ---- shapes ----
 
     private static string StockKey(string piece) => "\n" + piece;
+    /// <summary>What the shape of a part goes by: parts of one model have the same.</summary>
+    internal static string ShapeKey(PartState p) => p.IsStock ? StockKey(p.Bone) : KeyOf(p.Source!);
+    /// <summary>The shape of one of the vehicle's own pieces.</summary>
+    internal Shape? StockShape(string piece) => _shapes.GetValueOrDefault(StockKey(piece));
+    /// <summary>A copy of a part of the vehicle is made of the same model.</summary>
+    internal void Know(PartSource source, Shape shape) => _shapes[KeyOf(source)] = shape;
     private static string KeyOf(PartSource s) => s.From + "\n" + string.Join("\n", s.Pieces);
 
-    private static Shape? MakeShape(ViewScene scene, IEnumerable<ViewMesh> meshes)
+    internal static Shape? MakeShape(ViewScene scene, IEnumerable<ViewMesh> meshes)
     {
         var list = meshes.Where(m => m.Triangles > 0).ToList();
         if (list.Count == 0) return null;
@@ -149,7 +157,8 @@ public sealed class CarBench
             var vehicle = (await Vehicles.AllAsync()).FirstOrDefault(v => v.Models.Contains(s.From)) ?? throw new ToolException($"{s.From} is not in the game.");
             glb = (await Vehicles.SceneAsync(vehicle)).Glb;
         }
-        var scene = glb == Scene.Glb ? View : await Task.Run(() => SceneBuilder.Build(GltfDocument.Load(glb)));
+        // a piece of another vehicle has its trim apart from its paint, as this one has
+        var scene = glb == Scene.Glb ? View : await Task.Run(() => SceneBuilder.Build(GltfDocument.Load(glb)) is var made && s.FromGame ? CarSurface.InColours(made) : made);
         return _shapes[KeyOf(s)] = MakeShape(scene, s.Pieces.Count == 0 ? scene.Meshes : scene.Meshes.Where(m => s.Pieces.Contains(m.Piece))) ?? throw new ToolException($"{s.Label} has no geometry.");
     }
 
@@ -334,8 +343,8 @@ public sealed class CarBench
 
     // ---- its lamps ----
 
-    private static bool IsPlace(PartState p) => p.Light && VehicleLamps.KindOf(p.Bone).IsPlace;
-    private static bool IsPlate(PartState p) => p.Light && VehicleLamps.KindOf(p.Bone).Id == "plate";
+    internal static bool IsPlace(PartState p) => p.Light && VehicleLamps.KindOf(p.Bone).IsPlace;
+    internal static bool IsPlate(PartState p) => p.Light && VehicleLamps.KindOf(p.Bone).Id == "plate";
 
     /// <summary>What the game hangs on the vehicle's lamps, or null when that can't be read.</summary>
     public async Task<VehicleLamps?> LampsAsync()

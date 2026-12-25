@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# run.sh <game folder> <empty folder> [files|vehicles|window|convert|newcar]: everything is written to the second one; the game folder is only read.
+# run.sh <game folder> <empty folder> [files|vehicles|window|convert|newcar|parts|pieces]: everything is written to the second one; the game folder is only read.
 # files: the editors and mods; vehicles: the vehicles, drawn without a display; window: the same in a real window.
 # convert: a car model made into a mod for a car of the game; newcar: the same as a new car. Convert copies packs.rpf (4.8 GB) and deletes it again.
+# parts: the Part Editor used on a car of the game, saved and read back; pieces: a model of one's own cut up, the doors, and the lamps at night.
 # LIST=<list.txt of an earlier run's studio/work/files> saves making the list of files again.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)

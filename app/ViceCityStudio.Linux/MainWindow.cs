@@ -22,6 +22,7 @@ public sealed class MainWindow : Window
         new("Vehicle Tools", "car", null),
         new("Vehicle Browser", "search", () => new VehiclesPage(), true),
         new("Car Converter", "car", () => new CarConverterPage(), true),
+        new("Part Editor", "parts", () => new PartsPage(), true),
         new("Mod Tools", "tool", null),
         new("File Editor", "edit", () => new FileEditorPage(), true),
         new("Mod Manager", "mods", () => new ModManagerPage(), true),
@@ -71,6 +72,10 @@ public sealed class MainWindow : Window
         _nav.SelectedItem = Places.First(p => p.Name == name);
         return _pages[name];
     }
+
+    /// <summary>The page in view.</summary>
+    internal PageBase? Page => _page.Content as PageBase;
+    internal IEnumerable<string> Unsaved() => _pages.Values.Select(p => p.Unsaved).OfType<string>();
 
     private void Show(Place place)
     {

@@ -157,6 +157,29 @@ async Task VehicleScenario()
     Check("the 3D Viewer opens a model of the game", viewer.View.Scene is { Triangles: > 0 });
     await viewer.OpenEntryAsync("common.rpf/content.xml");
     Check("what is no model is told", viewer.View.Scene == null);
+    if (window)
+    {
+        // the Part Editor in a real view: a part is moved by its handle, and the lamps at night
+        var parts = (PartsPage)App.MainWindow.Navigate("Part Editor");
+        await parts.OpenAsync(page.All.First(v => v.Title.Contains("Akane")));
+        await Until(() => parts.Now != null && !parts.Busy && parts.FitReady && (parts.View.Drawn || parts.View.Problem != null), "the car in the Part Editor", 90);
+        var desk = parts.Now!;
+        desk.Select(desk.Project.Parts.First(p => p.IsStock && p.Bone == "door_dside_f").Id);
+        var still = await parts.View.SnapshotAsync();
+        var eyes = parts.View.Eyes;
+        parts.View.Painted(eyes);
+        var centre = eyes.Project(desk.Bench.Pivot(desk.Primary!))!.Value;
+        var spot = Enumerable.Range(0, 1440).Select(i => centre + (24 + i / 72 * 6) * new System.Numerics.Vector2(MathF.Cos(i * 5 * MathF.PI / 180), MathF.Sin(i * 5 * MathF.PI / 180))).Cast<System.Numerics.Vector2?>().FirstOrDefault(at => desk.Gizmo.HandleAt(at!.Value, eyes) != default);
+        Check("a handle can be taken", spot != null && parts.View.Grab!(spot.Value));
+        for (int i = 1; i <= 20 && spot != null; i++) { parts.View.Dragged!(spot.Value + new System.Numerics.Vector2(3 * i, -3 * i), false); await Task.Delay(16); }
+        parts.View.Dropped!();
+        var moved = await parts.View.SnapshotAsync();
+        Check("the part moves in the window", desk.Project.IsChanged && !moved.AsSpan().SequenceEqual(still) && OffScreen.Seen(moved).Part > 0.03);
+        desk.Go(PartTab.Lights); desk.Night = true; desk.Select(0);
+        await Until(() => parts.View.Scene?.Materials.Any(m => m.Name == "ground") == true, "the night", 60);
+        File.WriteAllBytes(Path.Combine(output, "shots", "3d-parts-night.png"), await parts.View.SnapshotAsync());
+        Check("the night is drawn in the window", parts.View.Problem == null, parts.View.Problem ?? "");
+    }
     if (window) Check("the 3D views never failed", page.View.Problem == null && viewer.View.Problem == null);
     else Check("without OpenGL the view says so", page.View.Problem?.Contains("no OpenGL") == true, page.View.Problem ?? "");
 }
@@ -245,7 +268,7 @@ async Task ConvertScenario()
         var (low, high) = (new System.Numerics.Vector3(float.MaxValue), new System.Numerics.Vector3(float.MinValue));
         foreach (var m in s.Meshes)
         {
-            var at = Enumerable.Range(0, m.Vertices.Length / Mesh3D.Stride).Select(i => new System.Numerics.Vector3(m.Vertices.AsSpan(i * Mesh3D.Stride, 3))).ToList();
+            var at = Enumerable.Range(0, m.Vertices.Length / Mesh3D.Stride).Select(i => System.Numerics.Vector3.Transform(new System.Numerics.Vector3(m.Vertices.AsSpan(i * Mesh3D.Stride, 3)), m.Place)).ToList();
             var (l, h) = (at.Aggregate(System.Numerics.Vector3.Min), at.Aggregate(System.Numerics.Vector3.Max));
             if ((h - l).Length() > 0.001f) (low, high) = (System.Numerics.Vector3.Min(low, l), System.Numerics.Vector3.Max(high, h));
         }
@@ -443,7 +466,7 @@ return (what == "window" ? app.UsePlatformDetect().With(new X11PlatformOptions
 }) : app.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })).WithInterFont().AfterSetup(_ =>
     Dispatcher.UIThread.Post(async () =>
     {
-        try { await (what == "files" ? Scenario() : what is "convert" or "newcar" ? ConvertScenario() : VehicleScenario()); }
+        try { await (what == "files" ? Scenario() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" ? ConvertScenario() : VehicleScenario()); }
         catch (Exception ex) { Check("the run goes to its end", false, ex.ToString()); }
         var log = File.Exists(App.LogPath) ? File.ReadAllLines(App.LogPath).Where(l => l.Contains("UI error")).ToList() : new();
         Check("no errors in the window", log.Count == 0, string.Join("\n", log));

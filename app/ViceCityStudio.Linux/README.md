@@ -17,7 +17,9 @@ Mods made on Windows install with *Mod Manager › Install a mod…*. Their scri
 
 **Car Converter** makes a car model (`.glb`, `.gltf`, `.obj`, `.fbx`, a FiveM or Need for Speed pack, a car of your own Forza Horizon 6) into a mod for one of the game's cars. For `.rar` and `.7z` packs, 7-Zip, unrar or bsdtar has to be installed. A car changes `levels.rpf` and `packs.rpf`, and mods for PengVIn are whole copies of the archives: the first car takes 81 GB, further ones no more. It can also make a new car, but nothing can put one into the game under PengVIn yet.
 
-The other vehicle tools (parts, liveries, wheels, tuning, sounds), and the character, map, menu and save editors are only in the Windows app so far.
+**Part Editor** changes the parts, upgrades, lamps, license plates and paint of a car of the game, or of one made with the Car Converter. Click a part and drag its handles, or type the numbers. Keys: G move, R rotate, S scale, Q select, P pieces, F come near, Del remove, Ctrl+D duplicate, Ctrl+Z and Ctrl+Y. [How it works](../../docs/06-parts.md) is written for the Windows app, which has the same tools. It takes as much room as a converted car.
+
+The other vehicle tools (liveries, wheels, tuning, sounds), and the character, map, menu and save editors are only in the Windows app so far.
 
 The log is `app.log` in the app's data folder (`~/.local/share/Vice City Studio`); the loader's is `.pengvin/logs/vice-city-studio.log` in PengVIn's mods folder.
 

@@ -28,7 +28,7 @@ public sealed class VehiclesPage : PageBase
     private readonly TextBlock _count = Ui.Text(size: 12, muted: true), _name = Ui.Text("", 20, bold: true, wrap: false), _about = Ui.Text(size: 13, muted: true, wrap: false);
     private readonly ComboBox _model = new() { Width = 210 }, _detail = new() { Width = 170 }, _part = new() { Width = 210, PlaceholderText = "Add-on parts" };
     private readonly WrapPanel _paints = new();
-    private readonly Button _export;
+    private readonly Button _export, _edit;
 
     internal ModelView View { get; } = new();
 
@@ -42,8 +42,9 @@ public sealed class VehiclesPage : PageBase
         _detail.SelectionChanged += async (_, _) => { if (!_filling) await ShowAsync(keep: true); };
         _part.SelectionChanged += async (_, _) => { if (!_filling) await ShowAsync(); };
         _export = Ui.Button("Export .glb…", ExportAsync);
+        _edit = Ui.Button("Edit its parts", EditAsync);
         var left = Ui.Rows("Auto,Auto,Auto,*", _search, _group.With(g => g.Margin = new Thickness(0, 8)), _count.With(c => c.Margin = new Thickness(4, 0, 0, 6)), Ui.Card(_list).With(c => c.Padding = new Thickness(6)));
-        var tools = Ui.Wrap(_model, _detail, _part, Ui.Button("Whole vehicle", () => { if (_part.SelectedItem != null) _part.SelectedItem = null; else View.Reset(); }), _export);
+        var tools = Ui.Wrap(_model, _detail, _part, Ui.Button("Whole vehicle", () => { if (_part.SelectedItem != null) _part.SelectedItem = null; else View.Reset(); }), _export, _edit);
         var right = Ui.Rows("Auto,Auto,Auto,*", Ui.Column(0, _name, _about), tools.With(t => t.Margin = new Thickness(0, 10, 0, 0)), _paints, View.With(v => v.Margin = new Thickness(0, 4, 0, 0)));
         Content = Ui.Rows("Auto,*", Ui.Title("Vehicle Browser").With(t => t.Margin = new Thickness(0, 0, 0, 14)), Ui.Columns("290,16,*", left, new Panel(), right)).With(g => g.Margin = new Thickness(28, 22));
         View.Say("Choose a vehicle");
@@ -189,8 +190,18 @@ public sealed class VehiclesPage : PageBase
     private void Buttons()
     {
         _export.IsEnabled = _shown != null;
+        _edit.IsEnabled = _current?.Models.Count > 0;
         _model.IsEnabled = _detail.IsEnabled = _part.IsEnabled = _current != null;
         if (_current == null) _model.IsVisible = _part.IsVisible = false;
+    }
+
+    /// <summary>Opens the vehicle, or the mod chosen for it, in the Part Editor.</summary>
+    private async Task EditAsync()
+    {
+        if (_current is not { } v) return;
+        var (car, paint) = ((_model.SelectedItem as Choice)?.Car, _paint);
+        var page = (PartsPage)App.MainWindow.Navigate("Part Editor");
+        await (car != null ? page.OpenSavedAsync(car.Folder) : page.OpenAsync(v, paint));
     }
 
     private async Task ExportAsync()

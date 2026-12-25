@@ -100,7 +100,7 @@ public sealed class CarConverterPage : PageBase
             Card("Engine sound", _engineText, _engineBoxes, Ui.Wrap(Ui.Button("Folder of engine sounds…", EngineFolderAsync)))
         });
         _cards[2].Children.Add(Card("What each material becomes", _materialsText, _materialRows));
-        _saveRows = Ui.Column(12, _finding, _about, Labelled("Mod name", _name), Ui.Wrap(_save, _install, Ui.Button("Open folder", () => _bench?.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)));
+        _saveRows = Ui.Column(12, _finding, _about, Labelled("Mod name", _name), Ui.Wrap(_save, _install, Ui.Button("Open in the Part Editor", PartsAsync), Ui.Button("Open folder", () => _bench?.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)));
         _cards[3].Children.Add(Card("Build", _buildText, Ui.Wrap(_convert), _saveRows));
 
         _file.TextChanged += async (_, _) => { if (Typed is { } path && path != _model && File.Exists(path)) await Ui.Try("Car Converter", () => ImportAsync(path)); else Sync(); };
@@ -570,6 +570,13 @@ public sealed class CarConverterPage : PageBase
         var wrong = await ModInstaller.InstallAsync(folder, Say);
         if (wrong == null) _result.Show(Severity.Success, "Installed", "Start the game with PengVIn to see it."); else _result.Show(Severity.Error, "Not installed", wrong);
     });
+
+    /// <summary>Goes on with the car in the Part Editor; both show the same one.</summary>
+    internal async Task PartsAsync()
+    {
+        if (_bench is not { } bench || _busy) return;
+        await ((PartsPage)App.MainWindow.Navigate("Part Editor")).OpenAsync(bench, (_name.Text ?? "").Trim(), bench.Folder != null, _model.Length > 0 && bench.Folder == null ? ChosenEngine() : null);
+    }
 
     // ---- saved ones ----
 

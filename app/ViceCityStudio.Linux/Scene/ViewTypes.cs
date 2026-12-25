@@ -101,6 +101,7 @@ namespace HelixToolkit.WinUI
         public Color4 DiffuseColor { get; set; }
         public Color4 AmbientColor { get; set; }
         public Color4 SpecularColor { get; set; }
+        public Color4 EmissiveColor { get; set; }
         public float SpecularShininess { get; set; }
         public double VertexColorBlendingFactor { get; set; }
         public TextureModel? DiffuseMap { get; set; }
@@ -108,6 +109,56 @@ namespace HelixToolkit.WinUI
     }
 
     public sealed class PBRMaterial { }
+
+    // what TransformGizmo draws with where it isn't given a GizmoPaint: never used here
+    public class Element3D { }
+    public sealed class GroupModel3D : Element3D { public Microsoft.UI.Xaml.Visibility Visibility { get; set; } public List<Element3D> Children { get; } = new(); }
+    public class GeometryModel3D : Element3D
+    {
+        public object? Geometry { get; set; }
+        public object? Material { get; set; }
+        public global::Windows.UI.Color Color { get; set; }
+        public double Thickness { get; set; }
+        public int DepthBias { get; set; }
+        public int RenderOrder { get; set; }
+        public bool IsThrowingShadow { get; set; }
+        public bool EnableViewFrustumCheck { get; set; }
+        public bool IsHitTestVisible { get; set; }
+        public bool IsTransparent { get; set; }
+        public global::SharpDX.Direct3D11.CullMode CullMode { get; set; }
+    }
+    public sealed class LineGeometryModel3D : GeometryModel3D { }
+    public sealed class MeshGeometryModel3D : GeometryModel3D { }
+}
+
+namespace HelixToolkit.SharpDX.Core
+{
+    public sealed class LineBuilder { public void AddLine(global::SharpDX.Vector3 a, global::SharpDX.Vector3 b) { } public object? ToLineGeometry3D() => null; }
+}
+
+namespace SharpDX.Direct3D11 { public enum CullMode { None } }
+
+namespace Microsoft.UI.Xaml { public enum Visibility { Visible, Collapsed } }
+
+namespace Windows.UI
+{
+    public readonly record struct Color(byte A, byte R, byte G, byte B) { public static Color FromArgb(byte a, byte r, byte g, byte b) => new(a, r, g, b); }
+}
+
+namespace GTA6TechStudio.Services.World
+{
+    using System.Numerics;
+    using Color = global::Windows.UI.Color;
+
+    /// <summary>What the handles are drawn of, for the renderer here (<see cref="Scene.Overlay"/>).</summary>
+    public sealed class GizmoPaint
+    {
+        public List<(Vector3 A, Vector3 B, Color Colour, float Width)> Lines { get; } = new();
+        public List<(Vector3 A, Vector3 B, Vector3 C, Color Colour)> Triangles { get; } = new();
+        public void Clear() { Lines.Clear(); Triangles.Clear(); }
+        public void Line(Vector3 a, Vector3 b, Color colour, double width) => Lines.Add((a, b, colour, (float)width));
+        public void Triangle(Vector3 a, Vector3 b, Vector3 c, Color colour) => Triangles.Add((a, b, c, colour));
+    }
 }
 
 namespace GTA6TechStudio.Services

@@ -116,6 +116,8 @@ public static class Ui
         ["search"] = "M10.5,4 A6.5,6.5 0 1 1 10.5,17 A6.5,6.5 0 1 1 10.5,4 M15.2,15.2 L20,20",
         ["tool"] = "M20,7 A5,5 0 0 1 13.5,12 L7,19.5 A1.8,1.8 0 0 1 4.5,17 L12,10.5 A5,5 0 0 1 17,4 L14.5,6.5 L17.5,9.5 Z",
         ["picture"] = "M4,5 H20 V19 H4 Z M4,16 L9,11 L13,15 L16,12.5 L20,16 M15.5,8 A1,1 0 1 1 15.5,10 A1,1 0 1 1 15.5,8",
+        ["eye"] = "M2,12 C5,7 8.5,5 12,5 C15.5,5 19,7 22,12 C19,17 15.5,19 12,19 C8.5,19 5,17 2,12 Z M12,9 A3,3 0 1 1 12,15 A3,3 0 1 1 12,9",
+        ["parts"] = "M4,4 H11 V11 H4 Z M13,13 H20 V20 H13 Z M16.5,3.5 V10.5 M13,7 H20 M4,16.5 H11",
         ["words"] = "M5,6 H19 M5,10.5 H19 M5,15 H15 M5,19.5 H11",
     };
 
@@ -182,4 +184,6 @@ public abstract class PageBase : UserControl
 {
     /// <summary>Called each time the page comes into view.</summary>
     public virtual Task ShownAsync() => Task.CompletedTask;
+    /// <summary>What of it closing the window would lose, or null.</summary>
+    public virtual string? Unsaved => null;
 }
