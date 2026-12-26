@@ -7,6 +7,7 @@
 //!
 //! The same library is in the mods made with *Export for PengVIn*, which need no Vice City Studio: see `shared`.
 
+mod carried;
 mod shared;
 mod small;
 

@@ -57,20 +57,22 @@ async Task<string> Answer(string button)
     return (p.ExitCode, said + err.Result);
 }
 
-/// Everything a mod to share needs is in its archive, and nothing of the project beside it.
-void CheckExport(string file, string folder, string name)
+/// Everything a mod to share needs is in its one file, and nothing of the project beside it. Read here on its own, as the loader does.
+void CheckExport(string file, string folder)
 {
-    using var zip = System.IO.Compression.ZipFile.OpenRead(file);
-    var there = zip.Entries.Select(e => e.FullName).ToHashSet();
-    var listed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "vicerpf-mod.json")))!["files"]!.AsArray().Select(f => $"{name}/mod/{f}").ToList();
-    var tool = $"{name}/vicerpf-{ModExport.Version}";
-    var own = new[] { "mod.toml", "README.md", "libvice_city_studio.so", "mod/vicerpf-mod.json" }.Select(f => $"{name}/{f}").Append(tool).ToList();
-    Check("an exported mod holds its files, the loader and the builder", listed.Count > 0 && listed.Concat(own).All(there.Contains), $"{listed.Count} files");
-    Check("and nothing else", there.All(f => listed.Contains(f) || own.Contains(f) || f.StartsWith($"{name}/LICENSE")), string.Join(", ", there.Where(f => !listed.Contains(f) && !own.Contains(f)).Take(5)));
-    Check("the builder may be run", there.Contains(tool) && ((zip.GetEntry(tool)!.ExternalAttributes >> 16) & 0x40) != 0);
-    using var toml = new StreamReader(zip.GetEntry($"{name}/mod.toml")!.Open());
-    var said = toml.ReadToEnd();
-    Check("its manifest is for PengVIn", said.Contains($"name = \"{name}\"\n") && said.Contains("library = \"libvice_city_studio.so\"\n") && said.Contains("abi = \"1.8\"\n") && !said.Contains("  "), said.Replace("\n", " / "));
+    var all = File.ReadAllBytes(file);
+    var loader = File.ReadAllBytes(ToolRunner.ToolPath(PengVin.Loader));
+    int at = (int)BitConverter.ToInt64(all, all.Length - 16), length = (int)BitConverter.ToInt64(all, all.Length - 8);
+    Check("the file is the loader and a mod behind it", all.AsSpan(0, loader.Length).SequenceEqual(loader) && at == loader.Length && at + length + 24 == all.Length && System.Text.Encoding.ASCII.GetString(all, all.Length - 24, 8) == "VCSCAR01");
+    using var r = new BinaryReader(new System.IO.Compression.GZipStream(new MemoryStream(all, at, length), System.IO.Compression.CompressionMode.Decompress));
+    var there = new List<(string Path, byte[] Bytes)>();
+    r.ReadBytes(4);
+    for (int n; (n = r.ReadInt32()) > 0;) { var path = System.Text.Encoding.UTF8.GetString(r.ReadBytes(n)); r.ReadUInt64(); there.Add((path, r.ReadBytes((int)r.ReadUInt64()))); }
+    var listed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "vicerpf-mod.json")))!["files"]!.AsArray().Select(f => f!.GetValue<string>()).Append("vicerpf-mod.json").ToList();
+    Check("it holds the mod's files as they are", listed.Count > 1 && listed.All(f => there.Any(t => t.Path == "mod/" + f && t.Bytes.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(folder, f))))), $"{listed.Count} files");
+    Check("the builder is first", there[0].Path == "vicerpf-" + ModExport.Version && there[0].Bytes.AsSpan().SequenceEqual(File.ReadAllBytes(ToolRunner.ToolPath("vicerpf"))));
+    var others = there.Skip(1).Select(t => t.Path).Where(p => !p.StartsWith("mod/") || !listed.Contains(p[4..])).ToList();
+    Check("and nothing else is in it", others.All(p => p == "README.md" || p.StartsWith("LICENSE")), string.Join(", ", others));
 }
 
 // the vehicles; on a real display (what: "window") also the 3D view of the window itself
@@ -261,11 +263,11 @@ async Task ConvertScenario()
     await Shot($"{what}-saved");
     if (what == "kn5")
     {
-        var zip = Path.Combine(output, "shared.zip");
-        await page.ExportAsync(zip);
+        var so = Path.Combine(output, "shared.so");
+        await page.ExportAsync(so);
         Check("the car is exported", page.Result.Title == "Exported", page.Result.Message);
         await Shot("kn5-exported");
-        CheckExport(zip, folder, Path.GetFileName(folder));
+        CheckExport(so, folder);
         return;
     }
     foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.Contains("vcs-sources")).Take(40)) Console.WriteLine($"        {new FileInfo(f).Length,10:N0} {Path.GetRelativePath(folder, f)}");
@@ -457,10 +459,11 @@ async Task Scenario()
     Check("closing asks only when something is unsaved", App.Closing() == null);
 
     // to share
-    var shared = Path.Combine(output, "shared.zip");
+    var shared = Path.Combine(output, "shared.so");
     await editor.Mod.ExportAsync(shared);
     Check("the mod is exported", editor.Mod.Said.StartsWith("Exported") && File.Exists(shared) && !File.Exists(shared + ".partial"), editor.Mod.Said);
-    CheckExport(shared, EditMod.Folder, EditMod.Name);
+    CheckExport(shared, EditMod.Folder);
+    Check("a name PengVIn would not take is refused", await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "shared.zip")) != null && await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "vice-city-studio.so")) != null);
     await Shot("exported");
 
     // install, list, uninstall

@@ -76,7 +76,7 @@ public sealed class CarConverterPage : PageBase
         _save = Ui.Button("Save the mod", SaveAsync, accent: true);
         _install = Ui.Button("Install in PengVIn", InstallAsync);
         _export = Ui.Button("Export for PengVIn…", () => ExportAsync());
-        ToolTip.SetTip(_export, "Packs the car to share: it loads on its own in PengVIn, without Vice City Studio.");
+        ToolTip.SetTip(_export, "Makes one .so file of the car to share: it loads on its own in PengVIn, without Vice City Studio.");
         _fix = Ui.Button("", () => { });
         _fix.Click += Fix;
         _finding = new Bar(_fix);
@@ -579,10 +579,10 @@ public sealed class CarConverterPage : PageBase
     {
         if (_bench?.Folder is not { } folder || _busy) return;
         var name = Path.GetFileName(folder);
-        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(name) + ".zip", "zip")) is not { } file) return;
+        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(name) + ".so", "so")) is not { } file) return;
         await WhileAsync("Exporting…", "Not exported", async () =>
         {
-            var wrong = await ModExport.WriteAsync(folder, name, file, Say);
+            var wrong = await ModExport.WriteAsync(folder, file, Say);
             if (wrong == null) _result.Show(Severity.Success, "Exported", ModExport.HowTo(file)); else _result.Show(Severity.Error, "Not exported", wrong);
         });
     }

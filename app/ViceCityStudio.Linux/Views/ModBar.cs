@@ -27,7 +27,7 @@ public sealed class ModBar : UserControl
         _save = Ui.Button("Save", () => SaveAsync());
         _install = Ui.Button("Install", InstallAsync, accent: true);
         _export = Ui.Button("Export for PengVIn…", () => ExportAsync());
-        ToolTip.SetTip(_export, "Packs this mod to share: it loads on its own in PengVIn, without Vice City Studio.");
+        ToolTip.SetTip(_export, "Makes one .so file of this mod to share: it loads on its own in PengVIn, without Vice City Studio.");
         _name.LostFocus += async (_, _) => await TakeNameAsync();
         _name.KeyDown += async (_, e) => { if (e.Key == Key.Enter) await TakeNameAsync(); };
         ToolTip.SetTip(_name, "A new name makes a copy of this mod. The name of another mod opens that one.");
@@ -165,13 +165,13 @@ public sealed class ModBar : UserControl
     {
         if (!await SaveAsync(allEditors: true)) return;
         if (!EditMod.HasContent) { Say(Severity.Info, "Nothing is changed yet"); return; }
-        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(EditMod.Name) + ".zip", "zip")) is not { } file) return;
+        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(EditMod.Name) + ".so", "so")) is not { } file) return;
         _result.IsVisible = false;
         Busy("Exporting…");
         try
         {
             string? wrong = null;
-            await EditMod.RunAsync(async () => { wrong = await ModExport.WriteAsync(EditMod.Folder, EditMod.Name, file, line => Ui.Post(() => { if (_busy) _doing.Text = line; })); });
+            await EditMod.RunAsync(async () => { wrong = await ModExport.WriteAsync(EditMod.Folder, file, line => Ui.Post(() => { if (_busy) _doing.Text = line; })); });
             if (wrong != null) Say(Severity.Error, "Not exported", Short(wrong));
             else Say(Severity.Success, "Exported", ModExport.HowTo(file));
         }

@@ -35,8 +35,8 @@ the glibc of the system they were built on, or a later one (2.39 when built on U
 - `loader/` is a PengVIn mod. Before the game starts it shows those files in place of the game's own
   (`files.overlay`) and turns off the check of archive signatures in memory. If anything of that fails, no
   mod is loaded. The game's folder is never written to.
-- `loader/src/shared.rs` is for mods made with *Export for PengVIn*, each a PengVIn mod with this same loader, the mod's
-  files (`mod/`) and `vicerpf`. PengVIn shows an archive for one mod only, so the first to start combines all that are
+- `loader/src/shared.rs` is for mods made with *Export for PengVIn*, each this same loader with the mod's
+  files and `vicerpf` behind it in one `.so` (`carried.rs`). PengVIn shows an archive for one mod only, so the first to start combines all that are
   switched on (`vicerpf mod combine`), with those Vice City Studio installed, and the others leave it at that.
 - `loader/src/small.rs` fills the holes: PengVIn's own calls of `pread64` and `read` go through it, and get the
   bytes from the game's file. When that has changed since the install (a game update), no mod is loaded until they

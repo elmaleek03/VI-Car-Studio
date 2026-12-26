@@ -12,7 +12,7 @@ It needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Arch) and an X11 or XWayl
 3. Start the game in PengVIn. *Vice City Studio* has to be on in its Mods tab.
 
 The game's own files are never changed: rebuilt archives go into `vice-city-studio/rpf` in PengVIn's mods folder. They hold only what a mod changes, some MB for a car, though file managers may show them at full size (`du -sh` tells the room they take). After a game update, press *Rebuild all* in the Mod Manager.
-**Export for PengVIn**, beside *Install*, packs a mod as a `.zip` for people without Vice City Studio. They unpack it into PengVIn's mods folder, switch it on in the Mods tab and start the game. Each such mod has its own switch there. The first start after a change combines the switched-on ones with the game (some seconds, some MB). They need the same game version and a drive with ext4, Btrfs, XFS or F2FS.
+**Export for PengVIn**, beside *Install*, makes one `.so` file of a mod for people without Vice City Studio. In PengVIn's Mods tab they press *Add a mod*, choose the file, switch it on and start the game. Each such mod has its own switch there. The first start after a change combines the switched-on ones with the game (some seconds, some MB). They need the same game version and a drive with ext4, Btrfs, XFS or F2FS.
 Mods made on Windows install with *Mod Manager › Install a mod…*. Their scripts and button actions don't run under PengVIn yet.
 **Vehicle Browser** shows every vehicle of the game in 3D, in its paints and with its add-on parts, and exports it as `.glb`. **3D Viewer** opens any `.glb` or `.gltf`, and the models in the Archive Browser. Drag to turn, right-drag to move, wheel to come closer, double click for the whole model. Both need OpenGL 3.0 or newer.
 

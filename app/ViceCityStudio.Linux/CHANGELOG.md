@@ -1,5 +1,14 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.9 (2026-12-26)
+
+- **Export for PengVIn** now makes one `.so` file with the whole mod inside, instead of a `.zip`. In PengVIn's Mods tab press *Add a mod*, choose the file, switch it on, start the game.
+- Fixed: adding only the `.so` from a linux.8 export did nothing and said nothing. A `.so` without a mod in it now says so. Export such mods again, or copy their whole folder.
+
+Known limits:
+
+- As in linux.8. The new file is checked with PengVIn's own code and the game's files, not yet in the running game.
+
 ## 0.7.0-linux.8 (2026-12-26)
 
 - **Export for PengVIn**, beside *Install* in every vehicle tool: packs a mod as a `.zip` to share. Whoever gets it needs no Vice City Studio and no commands.
