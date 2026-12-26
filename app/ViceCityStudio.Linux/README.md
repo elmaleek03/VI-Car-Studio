@@ -21,7 +21,9 @@ Mods made on Windows install with *Mod Manager › Install a mod…*. Their scri
 
 **Car Tuning Shop** runs a car on a dyno and changes its torque, gears, turbo sound and backfire. [How it works](../../docs/09-tuning.md).
 
-The other vehicle tools (liveries, wheels, sounds), and the character, map, menu and save editors are only in the Windows app so far.
+**Livery Editor** puts pictures on a car's paint and windows. Press *Build into mod* before *Install*. [How it works](../../docs/09-livery.md).
+
+The other vehicle tools (wheels, sounds), and the character, map, menu and save editors are only in the Windows app so far.
 
 The log is `app.log` in the app's data folder (`~/.local/share/Vice City Studio`); the loader's is `.pengvin/logs/vice-city-studio.log` in PengVIn's mods folder.
 

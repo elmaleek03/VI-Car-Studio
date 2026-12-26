@@ -33,7 +33,7 @@ public sealed class DynoStage
         static Vector3 Of(SharpDX.Vector3 v) => new(v.X, v.Y, v.Z);
         var scene = new Scene3D { Room = true, Focus = (Of(Room.Bounds.Minimum), Of(Room.Bounds.Maximum)) };
         var meshes = car.Meshes.GroupBy(m => m.Geometry!).ToDictionary(g => g.Key, g => g.First());
-        Dictionary<byte[], int> images = new(ReferenceEqualityComparer.Instance as IEqualityComparer<byte[]>);
+        Dictionary<byte[], int> images = new(ReferenceEqualityComparer.Instance);
         var materials = new Dictionary<(Material, string), int>();
 
         int Image(TextureModel? of, bool colour)

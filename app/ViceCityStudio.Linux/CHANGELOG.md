@@ -1,5 +1,18 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.7 (2026-12-26)
+
+- **Livery Editor**, under Vehicle Tools: puts your pictures on a car's paint and shows them on the car from five sides and in 3D.
+  - Both sides, one side, top, front or back, moved and sized with sliders. Or save the template and paint the whole car in another program.
+  - Works on the game's cars and on cars from the Car Converter.
+  - A livery can take the place of one the tuning shops sell, so only cars with that livery wear yours.
+  - Window stickers: change the colours or pictures of the game's, or add your own.
+- After adding pictures, press *Build into mod*, then *Install*.
+
+Known limits:
+
+- Liveries and stickers are checked in the mod's files, not yet in the running game under PengVIn.
+
 ## 0.7.0-linux.6 (2026-12-26)
 
 - **Car Tuning Shop**, under Vehicle Tools: runs a car on a dyno, seen in 3D and heard, with its power and torque drawn as it pulls.

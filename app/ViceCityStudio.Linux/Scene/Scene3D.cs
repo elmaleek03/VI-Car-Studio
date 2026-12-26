@@ -9,6 +9,10 @@ public sealed record Material3D(string Name, Vector4 Colour, float Roughness, fl
 {
     /// <summary>Not seen from behind: the walls of a room.</summary>
     public bool OneSided { get; init; }
+    /// <summary>It lies on another surface, so many layers over it: seen where both are at the same place.</summary>
+    public int Above { get; init; }
+    /// <summary>Its picture is there once, not over and over: nothing past its edges.</summary>
+    public bool Once { get; init; }
 }
 
 /// <summary>Triangles of one material. <see cref="Vertices"/>: <see cref="Stride"/> floats each: place, normal, tangent (4), UV, colour (4).</summary>

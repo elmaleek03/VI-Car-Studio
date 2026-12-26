@@ -23,6 +23,7 @@ public sealed class MainWindow : Window
         new("Vehicle Browser", "search", () => new VehiclesPage(), true),
         new("Car Converter", "car", () => new CarConverterPage(), true),
         new("Part Editor", "parts", () => new PartsPage(), true),
+        new("Livery Editor", "brush", () => new LiveryEditorPage(), true),
         new("Car Tuning Shop", "gauge", () => new CarTuningPage(), true),
         new("Mod Tools", "tool", null),
         new("File Editor", "edit", () => new FileEditorPage(), true),

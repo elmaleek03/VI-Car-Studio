@@ -23,7 +23,7 @@ public sealed class HomePage : PageBase
         foreach (var (name, icon, about) in new[]
         {
             ("Vehicle Browser", "search", "View any vehicle"), ("Car Converter", "car", "Make a car model into a mod"),
-            ("Part Editor", "parts", "Parts, upgrades, lamps and plates"), ("Car Tuning Shop", "gauge", "Power, gears, turbo and backfire on a dyno"),
+            ("Part Editor", "parts", "Parts, upgrades, lamps and plates"), ("Livery Editor", "brush", "Pictures on the paint, window stickers"), ("Car Tuning Shop", "gauge", "Power, gears, turbo and backfire on a dyno"),
             ("3D Viewer", "model", "Open any 3D model"),
             ("Archive Browser", "archive", "All files of the game"), ("File Editor", "edit", "Data, texts and textures"),
             ("Mod Manager", "mods", "Install and remove mods"), ("Game Setup", "setup", "The game, PengVIn and the mod loader")
@@ -35,7 +35,7 @@ public sealed class HomePage : PageBase
             tile.Content = Ui.Row(Ui.Icon(icon, 30, Ui.Accent), Ui.Column(2, Ui.Text(name, 15, bold: true), Ui.Text(about, 13, muted: true))).With(r => r.Spacing = 18);
             tiles.Children.Add(tile);
         }
-        var soon = Ui.Text("The livery, wheel, UV and sound editors, and those for characters and the map, are still only in the Windows app.", 13, muted: true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(24, 0); });
+        var soon = Ui.Text("The wheel, UV and sound editors, and those for characters and the map, are still only in the Windows app.", 13, muted: true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(24, 0); });
         _state.HorizontalAlignment = HorizontalAlignment.Center;
         _state.Margin = new Thickness(24, 12);
         Content = Ui.Rows("Auto,*,Auto", head, new ScrollViewer { Content = Ui.Column(0, tiles, soon) }, _state);

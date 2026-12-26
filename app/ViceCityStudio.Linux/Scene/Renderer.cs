@@ -269,7 +269,7 @@ public sealed class Renderer : IDisposable
 
             _gl.UseProgram(_model);
             var eye = camera.Eye;
-            foreach (var m in _scene.Meshes.Where(m => _scene.Materials[m.Material].Alpha == "BLEND").OrderByDescending(m => Vector3.DistanceSquared(m.Centre, eye))) Draw(m);
+            foreach (var m in _scene.Meshes.Where(m => _scene.Materials[m.Material].Alpha == "BLEND").OrderBy(m => _scene.Materials[m.Material].Once).ThenByDescending(m => Vector3.DistanceSquared(m.Centre, eye))) Draw(m);
             foreach (var s in _scene.Sprites) if (s.Pixels != null) Draw(s);
             if (Over is { } over)
             {
@@ -327,7 +327,7 @@ public sealed class Renderer : IDisposable
     {
         var material = _scene!.Materials[m.Material];
         byte[]? instead = null;
-        if (material is { Unlit: true, Alpha: "BLEND" } && _scene.Images.TryGetValue(material.Base, out var its))
+        if (material.Alpha == "BLEND" && (material.Unlit || material.Above > 0) && _scene.Images.TryGetValue(material.Base, out var its))
         {
             if (_textures.ContainsKey(its)) _shown[material.Name] = its;
             else if (!_shown.TryGetValue(material.Name, out instead) || !_textures.ContainsKey(instead)) return;
@@ -357,7 +357,7 @@ public sealed class Renderer : IDisposable
         _gl.Set(_model, "turn", Matrix4x4.Transpose(back));
         _gl.Set(_model, "mark", m.Mark);
         // mirrored, front is back
-        _gl.Set(_model, "look", new Vector4(material.Unlit ? 1 : 0, m.Place.GetDeterminant() < 0 ? -1 : 1, material.OneSided ? 1 : 0, 0));
+        _gl.Set(_model, "look", new Vector4(material.Unlit ? 1 : 0, m.Place.GetDeterminant() < 0 ? -1 : 1, material.Once ? 2 : material.OneSided ? 1 : 0, material.Above));
         _gl.BindVertexArray(_shapes[(m.Vertices, m.Indices)].Vao);
         if (m.Waves)
         {
@@ -485,6 +485,7 @@ void main() {
     vec4 at = stand * vec4(place, 1.0);
     P = at.xyz; N = normalize(mat3(turn) * normal); T = vec4(mat3(stand) * tangent.xyz, tangent.w * look.y); U = uv; C = colour;
     gl_Position = view * at;
+    gl_Position.z -= look.w * 0.00006 * gl_Position.w;
 }";
 
     private const string PlainVertex = @"
@@ -503,7 +504,7 @@ in vec3 P; in vec3 N; in vec4 T; in vec2 U; in vec4 C;
 uniform vec4 eye; uniform vec4 factor; uniform vec4 has;
 uniform vec4 surface; // roughness, metal, blended, cut below
 uniform vec4 mark; // a colour over it, and how much
-uniform vec4 look; // unlit, which side is the front, seen from the front only
+uniform vec4 look; // unlit, which side is the front, 1: seen from the front only, 2: its picture is there once, layers over another surface
 uniform vec4 flashAt; uniform vec4 flashColour; // a light at a point, and how far it reaches
 uniform vec4 night; // it is, how many lamps shine on the car
 uniform vec4 spotAt[8]; uniform vec4 spotWay[8]; uniform vec4 spotColour[8];
@@ -531,12 +532,14 @@ vec3 lit(vec3 L, vec3 light, vec3 n, vec3 v, vec3 diffuse, vec3 F0, float a) {
 }
 
 void main() {
-    if (look.z > 0.5 && gl_FrontFacing != (look.y > 0.0)) discard;
+    if (look.z > 1.5) { if (U.x < 0.0 || U.y < 0.0 || U.x > 1.0 || U.y > 1.0) discard; }
+    else if (look.z > 0.5 && gl_FrontFacing != (look.y > 0.0)) discard;
     vec4 c = factor * C;
     if (has.x > 0.5) c *= texture(baseMap, U);
     else if (has.w > 0.5) c.a *= texture(baseMap, U).a;
     if (surface.w > 0.0 && c.a < surface.w) discard;
     if (look.x > 0.5) { float a = surface.z > 0.5 ? c.a : 1.0; result = vec4(pow(clamp(c.rgb, 0.0, 1.0), vec3(1.0 / 2.2)) * a, a); return; }
+    if (look.w > 0.5 && c.a < 0.004) discard;
     vec3 n = normalize(N);
     vec3 v = normalize(eye.xyz - P);
     if (has.y > 0.5) {
@@ -573,8 +576,9 @@ void main() {
         float far = length(to);
         body += diffuse * flashColour.rgb * max(dot(n, to / max(far, 0.001)), 0.0) * max(1.0 - far / flashAt.w, 0.0) * 3.0 / (1.0 + 4.0 * far * far);
     }
-    // light that shines off glass is seen however clear the glass is
+    // light that shines off glass is seen however clear the glass is; a print is only where it is printed
     float alpha = surface.z > 0.5 ? c.a : 1.0;
+    if (look.w > 0.5) shine *= c.a;
     vec3 o = body * alpha + shine;
     if (surface.z > 0.5) alpha = clamp(alpha + max(shine.r, max(shine.g, shine.b)) * 0.5, 0.0, 1.0);
     if (mark.a > 0.0) { o = mix(o, mark.rgb * (0.35 + 0.65 * max(dot(n, v), 0.0)), mark.a); alpha = max(alpha, mark.a); }
