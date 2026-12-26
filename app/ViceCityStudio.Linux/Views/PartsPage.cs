@@ -92,7 +92,7 @@ public sealed class PartsPage : PageBase
     private readonly TextBox _name = new() { Watermark = "Mod name", Width = 190 }, _addOnName = new() { Watermark = "Spawn name", Width = 120, IsVisible = false }, _gameTitle = new() { Watermark = "Name in the game", Width = 150, IsVisible = false };
     private readonly CheckBox _clean = new() { Content = "Clean paint" }, _addOn = new() { Content = "Add as a new car" };
     private readonly TextBlock _addOnText = Ui.Text(size: 12, muted: true), _busyText = Ui.Text(size: 12, muted: true);
-    private readonly Button _paint, _save, _install;
+    private readonly Button _paint, _save, _install, _export, _exportDll;
     private readonly ColourBox _paintBox = new(false, Paints), _shineBox = new(false, Paints);
     private readonly ComboBox _coat = new() { ItemsSource = PaintCoat.All.Select(c => c.Name).Prepend("The game's").ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Bar _result = new(), _finding;
@@ -235,6 +235,10 @@ public sealed class PartsPage : PageBase
         _name.TextChanged += (_, _) => Buttons();
         _save = Ui.Button("Save mod", SaveAsync, accent: true);
         _install = Ui.Button("Install in PengVIn", InstallAsync);
+        _export = Ui.Button("Export for PengVIn…", () => ExportAsync(".so"));
+        ToolTip.SetTip(_export, "Makes one .so file of the car to share: it loads on its own in PengVIn, without Vice City Studio.");
+        _exportDll = Ui.Button("Export for VODKA…", () => ExportAsync(".dll"));
+        ToolTip.SetTip(_exportDll, "Makes one .dll file of the car to share: it loads on its own in VODKA on Windows, and in its relatives with a mods folder, without Vice City Studio.");
         _fix = Ui.Button("", () => { });
         _fix.Click += (_, _) => { _finding!.IsVisible = false; _doFix?.Invoke(); if (_desk != null) { _desk.Saved = false; Sync(); } };
         _finding = new Bar(_fix);
@@ -243,7 +247,7 @@ public sealed class PartsPage : PageBase
         var left = Ui.Rows("Auto,Auto,*,Auto", _search, _group.With(g => g.Margin = new Thickness(0, 8)), _listCard = Ui.Card(new Panel { Children = { _parts, _upgrades, _plates } }).With(c => c.Padding = new Thickness(4)), _add.With(a => a.Margin = new Thickness(0, 8, 0, 0)));
         var middle = Ui.Rows("Auto,Auto,*,Auto", _modes, _nightBar, View, _hint.With(h => h.Margin = new Thickness(4, 6, 0, 0)));
         var right = Ui.Card(new ScrollViewer { Content = new Panel { Children = { _nothing.With(t => t.VerticalAlignment = VerticalAlignment.Top), _partPanel, _piecePanel, _platePanel, _animPanel } } }).With(c => c.Padding = new Thickness(12, 12, 8, 12));
-        var bottom = Ui.Column(6, _finding, _result, _bar, _busyText, Ui.Wrap(_name, _paint, _clean, _addOn, _addOnName, _gameTitle, _save, _install, Ui.Button("Open folder", () => _desk?.Bench.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)), _addOnText);
+        var bottom = Ui.Column(6, _finding, _result, _bar, _busyText, Ui.Wrap(_name, _paint, _clean, _addOn, _addOnName, _gameTitle, _save, _install, _export, _exportDll, Ui.Button("Open folder", () => _desk?.Bench.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)), _addOnText);
         Content = Ui.Rows("Auto,Auto,*,Auto", top, Ui.Wrap(_tabs).With(t => t.Margin = new Thickness(0, 12, 0, 4)), Ui.Columns("230,12,*,12,270", left, new Panel(), middle, new Panel(), right), bottom.With(b => b.Margin = new Thickness(0, 10, 0, 0)))
             .With(g => g.Margin = new Thickness(20, 16, 20, 8));
 
@@ -520,7 +524,7 @@ public sealed class PartsPage : PageBase
         _add.IsEnabled = ready && (d!.Tab != PartTab.Upgrades || d.OptionOf(d.Upgrade) != null);
         _partPanel.IsEnabled = _piecePanel.IsEnabled = _platePanel.IsEnabled = _animPanel.IsEnabled = _parts.IsEnabled = _upgrades.IsEnabled = _plates.IsEnabled = _paint.IsEnabled = _clean.IsEnabled = _addOn.IsEnabled = _name.IsEnabled = ready;
         _save.IsEnabled = ready && d!.CanSave && ModInstaller.IsValidName((_name.Text ?? "").Trim()) && (d.Bench.AddOn is not { } n || Vehicles.AddOnProblem(n, d.Project.Vehicle) == null);
-        _install.IsEnabled = ready && (_save.IsEnabled || d!.Bench.Folder != null && d.Saved);
+        _exportDll.IsEnabled = _export.IsEnabled = _install.IsEnabled = ready && (_save.IsEnabled || d!.Bench.Folder != null && d.Saved);
         if (d == null) return;
         var p = d.Project;
         _paint.Content = (p.Colour == null ? "Paint: the game's" : $"Paint: #{p.Colour}") + (p.Shine != null ? $", shine #{p.Shine}" : "") + (PaintCoat.Of(p.Coat) is { } c ? $", {c.Name.ToLowerInvariant()}" : "");
@@ -963,12 +967,30 @@ public sealed class PartsPage : PageBase
         await CheckAsync();
     });
 
+    /// <summary>The mod's folder, holding what is seen; none when it could not be saved.</summary>
+    private async Task<string?> AsSeenAsync()
+    {
+        if (_desk is not { } d || _busy) return null;
+        if (!d.Saved || d.Bench.Folder == null || Path.GetFileName(d.Bench.Folder) != (_name.Text ?? "").Trim()) { await SaveAsync(); if (!d.Saved) return null; }
+        return d.Bench.Folder;
+    }
+
+    /// <summary>Packs the car for people without Vice City Studio; asks where to, unless <paramref name="to"/> says it.</summary>
+    /// <param name="kind">.so for PengVIn, .dll for VODKA</param>
+    internal async Task ExportAsync(string kind, string? to = null)
+    {
+        if (await AsSeenAsync() is not { } folder) return;
+        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(Path.GetFileName(folder)) + kind, kind[1..])) is not { } file) return;
+        await WhileAsync("Exporting…", "Not exported", async () =>
+        {
+            var wrong = await ModExport.WriteAsync(folder, file, Say);
+            if (wrong == null) _result.Show(Severity.Success, "Exported", ModExport.HowTo(file)); else _result.Show(Severity.Error, "Not exported", wrong);
+        });
+    }
+
     internal async Task InstallAsync()
     {
-        if (_desk is not { } d || _busy) return;
-        // what is installed is what is seen
-        if (!d.Saved || d.Bench.Folder == null || Path.GetFileName(d.Bench.Folder) != (_name.Text ?? "").Trim()) { await SaveAsync(); if (!d.Saved || d.Bench.Folder == null) return; }
-        var folder = d.Bench.Folder;
+        if (await AsSeenAsync() is not { } folder) return;
         await WhileAsync("Installing (rebuilding archives)…", "Not installed", async () =>
         {
             if (!await Room.AskAsync(folder)) return;

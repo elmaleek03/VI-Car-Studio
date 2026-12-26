@@ -3,6 +3,8 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
 target=${CARGO_TARGET_DIR:-$root/pengvin/target}
+# the paths of this computer stay out of what is shared
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$root=vcs --remap-path-prefix=$HOME=home"
 CARGO_TARGET_DIR=$target/vicerpf cargo build --release --locked --manifest-path "$root/third_party/vicerpf/Cargo.toml"
 CARGO_TARGET_DIR=$target/loader cargo build --release --locked --manifest-path "$root/pengvin/loader/Cargo.toml"
 CARGO_TARGET_DIR=$target/backend cargo build --release --locked --manifest-path "$root/backend/Cargo.toml"

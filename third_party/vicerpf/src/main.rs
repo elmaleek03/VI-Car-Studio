@@ -25,6 +25,7 @@ mod pso;
 mod rbf;
 mod refs;
 mod search;
+mod shared;
 mod texttable;
 mod texture;
 mod ttpf;
@@ -439,6 +440,15 @@ enum ModCmd {
         #[arg(long)]
         with: Option<PathBuf>,
     },
+    /// Build the archives of the mods in one DLL (Vice City Studio's export for VODKA) that are in a mods folder, with the
+    /// mods installed there, into its folder vcs-shared. The mod loader starts this; nothing is built when nothing changed
+    Shared {
+        /// The game folder
+        game: PathBuf,
+        /// The folder of the DLLs
+        #[arg(long)]
+        mods: PathBuf,
+    },
     /// Copy the mod loader (vicerpf_mods.dll, which the Windows x64 release zip holds from 0.3.0 on) into the
     /// mods folder, so the game opens rebuilt archives
     Loader {
@@ -841,12 +851,15 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Info { path } | Cmd::Toc { path } | Cmd::Convert { path, .. } | Cmd::Ls { path, .. } | Cmd::Cat { path, .. } | Cmd::Extract { path, .. } => split(path)?.0,
         Cmd::Find { dir, .. } | Cmd::Index { dir } | Cmd::Refs { dir, .. } | Cmd::Search { dir, .. } | Cmd::Gui { dir, .. } | Cmd::Mount { dir, .. } | Cmd::Mcp { dir, .. } | Cmd::Names { cmd: NamesCmd::Build { dir, .. } | NamesCmd::Stats { dir, .. } } => dir.clone(),
         Cmd::Vehicles { game, .. } | Cmd::Stickers { game, .. } | Cmd::Liveries { game, .. } => game.clone(),
-        Cmd::Mod { cmd: ModCmd::Pack { game, .. } | ModCmd::Addon { game, .. } | ModCmd::Install { game, .. } | ModCmd::Combine { game, .. } | ModCmd::Uninstall { game, .. } | ModCmd::Order { game, .. } | ModCmd::Redeploy { game, .. } | ModCmd::Check { game, .. } | ModCmd::Reads { game, .. } | ModCmd::Live { game, .. } } => game.clone(),
+        Cmd::Mod { cmd: ModCmd::Pack { game, .. } | ModCmd::Addon { game, .. } | ModCmd::Install { game, .. } | ModCmd::Combine { game, .. } | ModCmd::Shared { game, .. } | ModCmd::Uninstall { game, .. } | ModCmd::Order { game, .. } | ModCmd::Redeploy { game, .. } | ModCmd::Check { game, .. } | ModCmd::Reads { game, .. } | ModCmd::Live { game, .. } } => game.clone(),
         Cmd::Mod { cmd: ModCmd::Init { .. } | ModCmd::List { .. } | ModCmd::Loader { .. } } | Cmd::Hash { .. } | Cmd::Whatis { .. } | Cmd::Names { cmd: NamesCmd::Export { .. } } => unreachable!(),
         Cmd::Grep { path, .. } | Cmd::Diff { old: path, .. } | Cmd::Tui { path, .. } => path.clone(),
         Cmd::Verify { path, .. } => if Path::new(path).is_dir() { PathBuf::from(path) } else { split(path)?.0 },
         Cmd::Replace { path, .. } | Cmd::Add { archive: path, .. } | Cmd::Repack { archive: path, .. } => split(path)?.0,
     };
+    if let Cmd::Mod { cmd: ModCmd::Shared { game, mods } } = &cli.cmd {
+        if shared::unchanged(game, mods)? { return Ok(()); }
+    }
     // a texture store needs no executable (and no key): without one the platform is the only one there is
     let store = matches!(&cli.cmd, Cmd::Convert { path, .. } if [Path::new(path), Path::new(path).parent().unwrap_or(Path::new(""))].iter().any(|p| p.to_string_lossy().to_ascii_lowercase().ends_with(".ttpf") && p.is_file()));
     let exe_path = match &cli.exe { Some(p) => p.clone(), None => Exe::find(&start).or_else(|err| if store { Ok(PathBuf::new()) } else { Err(err) })? };
@@ -943,7 +956,8 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Cmd::Mod { cmd: ModCmd::Install { game, src, mods, force } } => mods::install(&ctx, &game, &mods_root(&mods)?, &src, force),
-        Cmd::Mod { cmd: ModCmd::Combine { game, src, out, with } } => mods::combine(&ctx, &game, &out, with.as_deref(), &src),
+        Cmd::Mod { cmd: ModCmd::Combine { game, src, out, with } } => mods::combine(&ctx, &game, &out, with.as_deref(), &src).map(|_| ()),
+        Cmd::Mod { cmd: ModCmd::Shared { game, mods } } => shared::shared(&ctx, &game, &mods),
         Cmd::Mod { cmd: ModCmd::Uninstall { game, name, mods } } => mods::uninstall(&ctx, &game, &mods_root(&mods)?, &name),
         Cmd::Mod { cmd: ModCmd::Order { game, name, position, mods } } => mods::order(&ctx, &game, &mods_root(&mods)?, &name, position),
         Cmd::Mod { cmd: ModCmd::Redeploy { game, mods } } => mods::redeploy(&ctx, &game, &mods_root(&mods)?),

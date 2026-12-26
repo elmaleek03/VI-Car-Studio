@@ -45,7 +45,7 @@ public sealed class CarConverterPage : PageBase
     // ---- controls ----
     private readonly Button[] _steps;
     private readonly StackPanel[] _cards = Enumerable.Range(0, 4).Select(_ => Ui.Column(12)).ToArray();
-    private readonly Button _back, _next, _convert, _save, _install, _export, _openSaved;
+    private readonly Button _back, _next, _convert, _save, _install, _export, _exportDll, _openSaved;
     private readonly TextBox _file = new() { Watermark = ".glb, .gltf, .obj, .zip or a car pack" };
     private readonly Bar _warning = new(), _result = new(), _finding;
     private readonly Button _fix;
@@ -75,8 +75,10 @@ public sealed class CarConverterPage : PageBase
         _convert = Ui.Button("Convert", ConvertAsync, accent: true);
         _save = Ui.Button("Save the mod", SaveAsync, accent: true);
         _install = Ui.Button("Install in PengVIn", InstallAsync);
-        _export = Ui.Button("Export for PengVIn…", () => ExportAsync());
+        _export = Ui.Button("Export for PengVIn…", () => ExportAsync(".so"));
         ToolTip.SetTip(_export, "Makes one .so file of the car to share: it loads on its own in PengVIn, without Vice City Studio.");
+        _exportDll = Ui.Button("Export for VODKA…", () => ExportAsync(".dll"));
+        ToolTip.SetTip(_exportDll, "Makes one .dll file of the car to share: it loads on its own in VODKA on Windows, and in its relatives with a mods folder, without Vice City Studio.");
         _fix = Ui.Button("", () => { });
         _fix.Click += Fix;
         _finding = new Bar(_fix);
@@ -103,7 +105,7 @@ public sealed class CarConverterPage : PageBase
             Card("Engine sound", _engineText, _engineBoxes, Ui.Wrap(Ui.Button("Folder of engine sounds…", EngineFolderAsync)))
         });
         _cards[2].Children.Add(Card("What each material becomes", _materialsText, _materialRows));
-        _saveRows = Ui.Column(12, _finding, _about, Labelled("Mod name", _name), Ui.Wrap(_save, _install, _export, Ui.Button("Open in the Part Editor", PartsAsync), Ui.Button("Open folder", () => _bench?.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)));
+        _saveRows = Ui.Column(12, _finding, _about, Labelled("Mod name", _name), Ui.Wrap(_save, _install, _export, _exportDll, Ui.Button("Open in the Part Editor", PartsAsync), Ui.Button("Open folder", () => _bench?.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)));
         _cards[3].Children.Add(Card("Build", _buildText, Ui.Wrap(_convert), _saveRows));
 
         _file.TextChanged += async (_, _) => { if (Typed is { } path && path != _model && File.Exists(path)) await Ui.Try("Car Converter", () => ImportAsync(path)); else Sync(); };
@@ -183,7 +185,7 @@ public sealed class CarConverterPage : PageBase
         _convert.Content = _bench == null ? "Convert" : "Convert again";
         _saveRows.IsVisible = _bench != null;
         _save.IsEnabled = !_busy;
-        _export.IsEnabled = _install.IsEnabled = !_busy && _bench?.Folder != null;
+        _exportDll.IsEnabled = _export.IsEnabled = _install.IsEnabled = !_busy && _bench?.Folder != null;
         _openSaved.IsEnabled = !_busy && _saved.SelectedItem != null;
         foreach (var c in _cards) c.IsEnabled = !_busy;
         _buildText.Text = !model && _bench != null ? $"{_bench.Project.Parts.Count(p => !p.IsStock)} parts on the {_bench.Vehicle.Title}." : !model ? "Import a model first." : _donor == null ? "Pick the game car first (Configure)."
@@ -575,11 +577,12 @@ public sealed class CarConverterPage : PageBase
     });
 
     /// <summary>Packs the saved car for people without Vice City Studio; asks where to, unless <paramref name="to"/> says it.</summary>
-    internal async Task ExportAsync(string? to = null)
+    /// <param name="kind">.so for PengVIn, .dll for VODKA</param>
+    internal async Task ExportAsync(string kind, string? to = null)
     {
         if (_bench?.Folder is not { } folder || _busy) return;
         var name = Path.GetFileName(folder);
-        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(name) + ".so", "so")) is not { } file) return;
+        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(name) + kind, kind[1..])) is not { } file) return;
         await WhileAsync("Exporting…", "Not exported", async () =>
         {
             var wrong = await ModExport.WriteAsync(folder, file, Say);

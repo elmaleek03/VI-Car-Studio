@@ -6,7 +6,7 @@
     <RootNamespace>GTA6TechStudio</RootNamespace>
     <AssemblyName>vice-city-studio</AssemblyName>
     <!-- the Windows version it is made from, and a number that goes up with each package of this app (CHANGELOG.md, git tag v<version>) -->
-    <Version>0.7.0-linux.9</Version>
+    <Version>0.7.0-linux.10</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -26,6 +26,7 @@
     <AvaloniaResource Include="../ViceCityStudio/Assets/logo.png" Link="Assets/logo.png" />
     <Content Include="../ViceCityStudio/Assets/logo.png" Link="Assets/logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(Tools)vicerpf;$(Tools)gta6ts-core;$(Tools)libvice_city_studio.so" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(Tools)windows/vicerpf_mods.dll;$(Tools)windows/vicerpf.exe" LinkBase="tools/windows" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../pengvin/loader/mod.toml" Link="tools/mod.toml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../savetool/gta6save/data/vehicles.json;../../savetool/gta6save/data/SAVE-GARAGE-NOTICE.txt" LinkBase="tools/savetool/gta6save/data" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../data/names.txt;../../data/license-plates.txt" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />

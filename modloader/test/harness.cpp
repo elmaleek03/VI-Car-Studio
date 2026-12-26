@@ -74,11 +74,80 @@ static void* find(HMODULE m, const char* name) {
     return nullptr;
 }
 
+// Mods in one DLL (shared.cpp), as VODKA loads them: `harness.exe <folder> <image> shared <folder>\a game\title.exe`. Two DLLs,
+// each the loader with this program behind it, which stands in for vicerpf and is started as it is.
+static int builder(int argc, wchar_t** argv) {
+    // --small mod shared <game> --mods <dir>
+    if (argc != 7 || wcscmp(argv[2], L"mod") || wcscmp(argv[3], L"shared") || wcscmp(argv[5], L"--mods")) return 2;
+    std::wstring dir = argv[6], to = dir + sep + L"vcs-shared" + sep;
+    if (GetFileAttributesW((dir + sep + L"refuse").c_str()) != INVALID_FILE_ATTRIBUTES) { fprintf(stderr, "error: told to refuse\n"); return 1; }
+    if (GetFileAttributesW((std::wstring(argv[4]) + sep + L"title.exe").c_str()) == INVALID_FILE_ATTRIBUTES) { fprintf(stderr, "error: not the game's folder\n"); return 1; }
+    put(to + L"rpf" + sep + L"common.rpf", "MOD");
+    HANDLE h = CreateFileW((to + L"runs").c_str(), FILE_APPEND_DATA, 0, nullptr, OPEN_ALWAYS, 0, nullptr);
+    DWORD n = 0;
+    WriteFile(h, "x", 1, &n, nullptr);
+    CloseHandle(h);
+    printf("skipped\tbad\tit is damaged\nready\tone, two\n");
+    return 0;
+}
+
+static std::string whole(const std::wstring& path) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "";
+    std::string all(GetFileSize(h, nullptr), 0);
+    DWORD n = 0;
+    ReadFile(h, &all[0], static_cast<DWORD>(all.size()), &n, nullptr);
+    CloseHandle(h);
+    return all;
+}
+
+static bool carrying(const std::wstring& to, const std::string& loader, const std::string& tool, unsigned long long version) {
+    unsigned long long n[5] = {version, loader.size(), tool.size(), loader.size() + tool.size(), 7};
+    std::string all = loader + tool + "the mod" + "VCSDLL01" + std::string(reinterpret_cast<char*>(n), sizeof n);
+    HANDLE h = CreateFileW(to.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    DWORD put = 0;
+    bool ok = h != INVALID_HANDLE_VALUE && WriteFile(h, all.data(), static_cast<DWORD>(all.size()), &put, nullptr) && put == all.size();
+    CloseHandle(h);
+    return ok;
+}
+
+static int sharedMods(const std::wstring& dir, const std::wstring& image, const std::wstring& exe, bool refuse) {
+    std::wstring game = exe.substr(0, exe.find_last_of(sep)), mods = dir + sep + L"mods";
+    put(game + sep + L"common.rpf", "ORIG");
+    put(game + sep + L"other.rpf", "OTHER");
+    put(mods + sep + L"rpf" + sep + L"other.rpf", "INSTALLED");  // by the studio: used by itself only when the cars can't be
+    put(mods + sep + L"menu.dll", "not one of ours, and long enough to be looked at");
+    if (refuse) put(mods + sep + L"refuse", "");
+    wchar_t self[MAX_PATH];
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    std::string loader = whole(dir + sep + L"vicerpf_mods.dll"), tool = whole(self);
+    // the newer program is in the second one
+    if (!carrying(mods + sep + L"one.dll", loader, tool, 4) || !carrying(mods + sep + L"two.dll", loader, tool, 5)) { printf("FAIL: the DLLs were not made\n"); return 1; }
+    for (auto name : {L"one.dll", L"two.dll"})
+        if (!LoadLibraryW((mods + sep + name).c_str())) { printf("FAIL: a DLL did not load (error %lu)\n", GetLastError()); return 1; }
+    HMODULE title = LoadLibraryW(image.c_str());
+    if (!title) { printf("FAIL: the stand-in image did not load\n"); return 1; }
+    auto open = reinterpret_cast<HANDLE (*)(const wchar_t*)>(find(title, "openIt"));
+    SetCurrentDirectoryW(game.c_str());
+    // VODKA's own functions stand in the title's import table: they open the file by its path on the PC
+    std::string a = first(open((game + sep + L"common.rpf").c_str())), b = first(open((game + sep + L"other.rpf").c_str()));
+    std::string runs = whole(mods + sep + L"vcs-shared" + sep + L"runs"), log = whole(mods + sep + L"vice-city-studio.log");
+    const unsigned char* s = reinterpret_cast<const unsigned char* (*)()>(find(title, "sigSwitch"))();
+    bool patched = s[5] == 0x30 && s[6] == 0xD2;
+    bool newer = GetFileAttributesW((mods + sep + L"vcs-shared" + sep + L"vicerpf-5.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
+    bool ok = newer && patched && !log.empty() && (refuse ? a == "ORIG" && b == "INSTALLED" && runs.empty() : a == "MOD" && b == "OTHER" && runs == "x");
+    printf("%s: mods in one DLL%s: common.rpf read %s, other.rpf read %s, built %zu time(s), by the %s program, signature check %s\n", ok ? "PASS" : "FAIL",
+           refuse ? " that can't be used" : "", a.c_str(), b.c_str(), runs.size(), newer ? "newer" : "WRONG", patched ? "off" : "on");
+    return ok ? 0 : 1;
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc < 2) return 2;
+    if (wcscmp(argv[1], L"--small") == 0) return builder(argc, argv);
     wchar_t full[MAX_PATH];  // the current folder changes below
     GetFullPathNameW(argv[1], MAX_PATH, full, nullptr);
     std::wstring dir = full;
+    if (argc > 4 && wcsncmp(argv[3], L"shared", 6) == 0) return sharedMods(dir, dir + sep + argv[2], argv[4], wcscmp(argv[3], L"shared") != 0);
     std::wstring store = L"data" + sep + L"ttdb" + sep + L"ui" + sep + L"x.ttpf";
     put(dir + sep + L"rpf" + sep + L"common.rpf", "MOD");
     put(dir + sep + L"rpf" + sep + store, "STORE");

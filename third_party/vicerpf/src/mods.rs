@@ -738,7 +738,8 @@ pub fn install(ctx: &Ctx, game: &Path, root: &Path, src: &Path, force: bool) -> 
 /// `mod combine`: the archives in `root` are those of the mods installed in `with` and then of the mod folders `srcs`, later
 /// ones winning, whatever was in `root` before. No mod's files are copied. One that can't be used (another game version, a
 /// file missing or damaged) is left out and said on a line of its own, `skipped<tab>folder<tab>why`; the last line is `combined<tab>how many`.
-pub fn combine(ctx: &Ctx, game: &Path, root: &Path, with: Option<&Path>, srcs: &[PathBuf]) -> Result<()> {
+/// Gives how many were left out.
+pub fn combine(ctx: &Ctx, game: &Path, root: &Path, with: Option<&Path>, srcs: &[PathBuf]) -> Result<usize> {
     let have = game_build(game)?;
     let mut mods: Vec<Value> = Vec::new();
     let mut take = |dir: &Path| -> Result<()> {
@@ -785,7 +786,7 @@ pub fn combine(ctx: &Ctx, game: &Path, root: &Path, with: Option<&Path>, srcs: &
         build(&mods)?;
     }
     println!("combined\t{}", mods.len());
-    Ok(())
+    Ok(installed.len() + srcs.len() - mods.len())
 }
 
 /// Removes an installed mod: the others are rebuilt first, and when that fails nothing has changed.
@@ -990,7 +991,7 @@ fn walk_reads(ctx: &Ctx, a: &vicerpf_core::rpf::Archive, orig: Option<&vicerpf_c
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A refusal is tried again until it passes; any other error comes back at once.
@@ -1130,7 +1131,7 @@ mod tests {
     }
 
     /// A synthetic game: appxmanifest.xml, a.rpf with hello.txt, b.rpf with a text table `lang`.
-    fn game(ctx: &Ctx, dir: &Path) -> PathBuf {
+    pub(crate) fn game(ctx: &Ctx, dir: &Path) -> PathBuf {
         use crate::modpack::tests::archive;
         use vicerpf_core::rpf::{COL_LOC, COL_NAME};
         let g = dir.join("game");
@@ -1142,7 +1143,7 @@ mod tests {
     }
 
     /// A mod folder `name` with `files` (path, contents) and its manifest.
-    fn a_mod(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+    pub(crate) fn a_mod(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
         let d = dir.join(format!("src-{name}"));
         for (p, b) in files {
             std::fs::create_dir_all(d.join(p).parent().unwrap()).unwrap();

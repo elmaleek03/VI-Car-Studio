@@ -61,17 +61,33 @@ async Task<string> Answer(string button)
 void CheckExport(string file, string folder)
 {
     var all = File.ReadAllBytes(file);
+    if (ModExport.IsDll(file))
+    {
+        var (dll, tool) = (File.ReadAllBytes(ModExport.WindowsLoader), File.ReadAllBytes(ModExport.WindowsBuilder));
+        var n = Enumerable.Range(0, 5).Select(i => BitConverter.ToInt64(all, all.Length - 40 + 8 * i)).ToArray();
+        Check("the .dll is the Windows loader, its builder and a mod", System.Text.Encoding.ASCII.GetString(all, all.Length - 48, 8) == "VCSDLL01" && n[1] == dll.Length && n[2] == tool.Length && n[3] == n[1] + n[2] && n[3] + n[4] + 48 == all.Length
+            && all.AsSpan(0, dll.Length).SequenceEqual(dll) && all.AsSpan(dll.Length, tool.Length).SequenceEqual(tool), $"{all.Length / 1e6:0.0} MB");
+        Check("a later version has a larger number", (ulong)n[0] == ModExport.Number(ModExport.Version) && ModExport.Number("0.7.0-linux.10") > ModExport.Number("0.7.0-linux.9") && ModExport.Number("0.8.0-linux.1") > ModExport.Number("0.7.0-linux.10"));
+        CheckPacked(all, (int)n[3], (int)n[4], folder);
+        return;
+    }
     var loader = File.ReadAllBytes(ToolRunner.ToolPath(PengVin.Loader));
     int at = (int)BitConverter.ToInt64(all, all.Length - 16), length = (int)BitConverter.ToInt64(all, all.Length - 8);
     Check("the file is the loader and a mod behind it", all.AsSpan(0, loader.Length).SequenceEqual(loader) && at == loader.Length && at + length + 24 == all.Length && System.Text.Encoding.ASCII.GetString(all, all.Length - 24, 8) == "VCSCAR01");
+    CheckPacked(all, at, length, folder);
+}
+
+void CheckPacked(byte[] all, int at, int length, string folder)
+{
     using var r = new BinaryReader(new System.IO.Compression.GZipStream(new MemoryStream(all, at, length), System.IO.Compression.CompressionMode.Decompress));
     var there = new List<(string Path, byte[] Bytes)>();
     r.ReadBytes(4);
     for (int n; (n = r.ReadInt32()) > 0;) { var path = System.Text.Encoding.UTF8.GetString(r.ReadBytes(n)); r.ReadUInt64(); there.Add((path, r.ReadBytes((int)r.ReadUInt64()))); }
     var listed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "vicerpf-mod.json")))!["files"]!.AsArray().Select(f => f!.GetValue<string>()).Append("vicerpf-mod.json").ToList();
     Check("it holds the mod's files as they are", listed.Count > 1 && listed.All(f => there.Any(t => t.Path == "mod/" + f && t.Bytes.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(folder, f))))), $"{listed.Count} files");
-    Check("the builder is first", there[0].Path == "vicerpf-" + ModExport.Version && there[0].Bytes.AsSpan().SequenceEqual(File.ReadAllBytes(ToolRunner.ToolPath("vicerpf"))));
-    var others = there.Skip(1).Select(t => t.Path).Where(p => !p.StartsWith("mod/") || !listed.Contains(p[4..])).ToList();
+    bool dll = System.Text.Encoding.ASCII.GetString(all, all.Length - 48, 8) == "VCSDLL01";
+    if (!dll) Check("the builder is first", there[0].Path == "vicerpf-" + ModExport.Version && there[0].Bytes.AsSpan().SequenceEqual(File.ReadAllBytes(ToolRunner.ToolPath("vicerpf"))));
+    var others = there.Skip(dll ? 0 : 1).Select(t => t.Path).Where(p => !p.StartsWith("mod/") || !listed.Contains(p[4..])).ToList();
     Check("and nothing else is in it", others.All(p => p == "README.md" || p.StartsWith("LICENSE")), string.Join(", ", others));
 }
 
@@ -264,10 +280,14 @@ async Task ConvertScenario()
     if (what == "kn5")
     {
         var so = Path.Combine(output, "shared.so");
-        await page.ExportAsync(so);
+        await page.ExportAsync(".so", so);
         Check("the car is exported", page.Result.Title == "Exported", page.Result.Message);
         await Shot("kn5-exported");
         CheckExport(so, folder);
+        var dll = Path.Combine(output, "shared.dll");
+        await page.ExportAsync(".dll", dll);
+        Check("the car is exported for VODKA", page.Result.Title == "Exported" && page.Result.Message.Contains("VODKA"), page.Result.Message);
+        CheckExport(dll, folder);
         return;
     }
     foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.Contains("vcs-sources")).Take(40)) Console.WriteLine($"        {new FileInfo(f).Length,10:N0} {Path.GetRelativePath(folder, f)}");
@@ -353,6 +373,30 @@ static long Taken(string of)
     var said = du.StandardOutput.ReadToEnd();
     du.WaitForExit();
     return long.Parse(said.Split('\t')[0]);
+}
+
+/// Without the game: a finished mod (the folder MOD) as both files, and the buttons for it.
+async Task ExportScenario()
+{
+    var mod = Environment.GetEnvironmentVariable("MOD")!;
+    foreach (var kind in new[] { "so", "dll" })
+    {
+        var file = Path.Combine(output, "test-car." + kind);
+        await ModExport.PutAsync(mod, file);
+        CheckExport(file, mod);
+        Check($"it is told what to do with the .{kind}", ModExport.HowTo(file).Contains(kind == "so" ? "PengVIn" : "VODKA"), ModExport.HowTo(file));
+    }
+    foreach (var bad in new[] { "ViceHook.dll", ".x.dll", "x.zip", "vice-city-studio.so" }) Check($"{bad} is refused", await ModExport.WriteAsync(mod, Path.Combine(output, bad)) != null && !File.Exists(Path.Combine(output, bad)));
+    foreach (var name in new[] { "File Editor", "Part Editor", "Car Tuning Shop", "Livery Editor", "Car Converter" })
+    {
+        var page = App.MainWindow.Navigate(name);
+        if (page is CarConverterPage c) await c.GoToAsync(3);
+        await Shot("export-" + name.Replace(' ', '-').ToLowerInvariant());
+        var buttons = page.GetVisualDescendants().OfType<Button>().Where(b => b.Content is string s && s.StartsWith("Export for ")).ToList();
+        // not cut off at the window's edge; the converter shows its own once a car is converted
+        bool fits = buttons.All(b => b.Bounds.Width > 100 && b.TranslatePoint(new Point(b.Bounds.Width, 0), App.MainWindow) is { } p && p.X <= App.MainWindow.Bounds.Width);
+        Check($"{name} has both buttons", buttons.Count == 2 && (fits || page is CarConverterPage), string.Join(", ", buttons.Select(b => $"{b.Content} {b.Bounds.Width:0}")));
+    }
 }
 
 async Task Scenario()
@@ -460,9 +504,14 @@ async Task Scenario()
 
     // to share
     var shared = Path.Combine(output, "shared.so");
-    await editor.Mod.ExportAsync(shared);
+    await editor.Mod.ExportAsync(".so", shared);
     Check("the mod is exported", editor.Mod.Said.StartsWith("Exported") && File.Exists(shared) && !File.Exists(shared + ".partial"), editor.Mod.Said);
     CheckExport(shared, EditMod.Folder);
+    var forVodka = Path.Combine(output, "shared.dll");
+    await editor.Mod.ExportAsync(".dll", forVodka);
+    Check("the mod is exported for VODKA", editor.Mod.Said.StartsWith("Exported") && File.Exists(forVodka), editor.Mod.Said);
+    CheckExport(forVodka, EditMod.Folder);
+    Check("a name another program has is refused", await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "ViceHook.dll")) != null);
     Check("a name PengVIn would not take is refused", await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "shared.zip")) != null && await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "vice-city-studio.so")) != null);
     await Shot("exported");
 
@@ -534,7 +583,7 @@ return (what == "window" ? app.UsePlatformDetect().With(new X11PlatformOptions
 }) : app.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })).WithInterFont().AfterSetup(_ =>
     Dispatcher.UIThread.Post(async () =>
     {
-        try { await (what == "files" ? Scenario() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what == "tuning" ? new TuningCheck(output, Check, Until, Shot).RunAsync() : what == "livery" ? new LiveryCheck(output, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
+        try { await (what == "files" ? Scenario() : what == "export" ? ExportScenario() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what == "tuning" ? new TuningCheck(output, Check, Until, Shot).RunAsync() : what == "livery" ? new LiveryCheck(output, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
         catch (Exception ex) { Check("the run goes to its end", false, ex.ToString()); }
         var log = File.Exists(App.LogPath) ? File.ReadAllLines(App.LogPath).Where(l => l.Contains("UI error")).ToList() : new();
         Check("no errors in the window", log.Count == 0, string.Join("\n", log));

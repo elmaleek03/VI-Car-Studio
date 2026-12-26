@@ -1,5 +1,19 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.10 (2026-12-26)
+
+- **Export for VODKA**, beside *Export for PengVIn*: makes one `.dll` file of a mod for Windows players. They copy it into the `mods` folder of VODKA and start the game. No Vice City Studio needed.
+  - The first start combines the car with the game, which takes some seconds. A file in `vcs-shared` then looks like 71 GB, but takes only some MB (see *Size on disk*).
+  - Several cars work together. Switch one off on VODKA's Mods page, or delete its `.dll`, and it is gone.
+- Both export buttons are in the **Part Editor** too, where they were missing.
+- Exported files no longer hold folder names of the computer the tools were built on.
+
+Known limits:
+
+- A replaced car was seen in the running game on Windows with Coroq, a relative of VODKA. VODKA itself wasn't tried yet.
+- The players need the same game version as yours, and the `mods` folder on an NTFS drive.
+- Windows may warn about the `.dll`, as it isn't signed.
+
 ## 0.7.0-linux.9 (2026-12-26)
 
 - **Export for PengVIn** now makes one `.so` file with the whole mod inside, instead of a `.zip`. In PengVIn's Mods tab press *Add a mod*, choose the file, switch it on, start the game.

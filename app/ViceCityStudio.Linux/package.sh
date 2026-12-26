@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Packs the Linux app: dist/vice-city-studio-<version>-x64.tar.gz. Run pengvin/build.sh first; needs the .NET 8 SDK.
+# Packs the Linux app: dist/vice-city-studio-<version>-x64.tar.gz. Run pengvin/build.sh first, and on Windows
+# modloader/build-windows.ps1, whose files go into the mods for VODKA; needs the .NET 8 SDK.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
 root=$(cd -- "$here/../.." && pwd)

@@ -9,7 +9,7 @@ namespace GTA6TechStudio.Views;
 public sealed class ModBar : UserControl
 {
     private readonly TextBox _name = new() { Width = 200 };
-    private readonly Button _save, _install, _export, _new;
+    private readonly Button _save, _install, _export, _exportDll, _new;
     private readonly Bar _result = new();
     private readonly TextBlock _doing = Ui.Text(size: 12, muted: true, wrap: false);
     private readonly ProgressBar _work = new() { IsIndeterminate = true, IsVisible = false, Height = 3 };
@@ -26,12 +26,14 @@ public sealed class ModBar : UserControl
         _new = Ui.Button("New", async () => { if (!_busy && await OpenAsync(EditMod.FreeName())) Say(Severity.Success, "New, empty mod"); });
         _save = Ui.Button("Save", () => SaveAsync());
         _install = Ui.Button("Install", InstallAsync, accent: true);
-        _export = Ui.Button("Export for PengVIn…", () => ExportAsync());
+        _export = Ui.Button("Export for PengVIn…", () => ExportAsync(".so"));
         ToolTip.SetTip(_export, "Makes one .so file of this mod to share: it loads on its own in PengVIn, without Vice City Studio.");
+        _exportDll = Ui.Button("Export for VODKA…", () => ExportAsync(".dll"));
+        ToolTip.SetTip(_exportDll, "Makes one .dll file of this mod to share: it loads on its own in VODKA on Windows, and in its relatives with a mods folder, without Vice City Studio.");
         _name.LostFocus += async (_, _) => await TakeNameAsync();
         _name.KeyDown += async (_, e) => { if (e.Key == Key.Enter) await TakeNameAsync(); };
         ToolTip.SetTip(_name, "A new name makes a copy of this mod. The name of another mod opens that one.");
-        Content = Ui.Column(8, Ui.Columns("Auto,*", Ui.Row(Ui.Text("Mod", muted: true), _name, _new, _save, _install, _export), _doing.With(d => d.Margin = new Thickness(12, 0))), _work, _result);
+        Content = Ui.Column(8, Ui.Columns("Auto,*", Ui.Row(Ui.Text("Mod", muted: true), _name, _new, _save, _install, _export, _exportDll), _doing.With(d => d.Margin = new Thickness(12, 0))), _work, _result);
         EditMod.Changed += () => Ui.Post(Refresh);
         Refresh();
     }
@@ -57,7 +59,7 @@ public sealed class ModBar : UserControl
     private void Buttons()
     {
         _save.IsEnabled = _unsaved && !_busy;
-        _export.IsEnabled = _install.IsEnabled = !_busy && (_unsaved || EditMod.HasContent);
+        _exportDll.IsEnabled = _export.IsEnabled = _install.IsEnabled = !_busy && (_unsaved || EditMod.HasContent);
         _new.IsEnabled = _name.IsEnabled = !_busy;
     }
 
@@ -161,11 +163,12 @@ public sealed class ModBar : UserControl
     }
 
     /// <summary>Packs the mod for people without Vice City Studio; asks where to, unless <paramref name="to"/> says it.</summary>
-    internal async Task ExportAsync(string? to = null)
+    /// <param name="kind">.so for PengVIn, .dll for VODKA</param>
+    internal async Task ExportAsync(string kind, string? to = null)
     {
         if (!await SaveAsync(allEditors: true)) return;
         if (!EditMod.HasContent) { Say(Severity.Info, "Nothing is changed yet"); return; }
-        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(EditMod.Name) + ".so", "so")) is not { } file) return;
+        if ((to ?? await Ui.SaveAsAsync(ModExport.IdOf(EditMod.Name) + kind, kind[1..])) is not { } file) return;
         _result.IsVisible = false;
         Busy("Exporting…");
         try

@@ -36,9 +36,10 @@
 #include <utility>
 #include <vector>
 #include "scripts.h"
+#include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"5"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp)
+#define VCS_LOADER_VERSION L"6"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp)
 
 namespace {
 
@@ -281,6 +282,21 @@ std::vector<std::wstring> splitArgs(const std::wstring& line) {
     }
     if (any || !cur.empty()) out.push_back(cur);
     return out;
+}
+
+// The folder of the game's executable named on the command line, known before the port maps it; empty when none is.
+std::wstring gameOnCommandLine() {
+    std::vector<std::wstring> args = splitArgs(processCommandLine());
+    for (size_t i = 1; i < args.size(); i++) {
+        if (args[i].size() < 5 || _wcsicmp(args[i].c_str() + args[i].size() - 4, L".exe") != 0) continue;
+        wchar_t full[2048];
+        DWORD n = GetFullPathNameW(args[i].c_str(), 2048, full, nullptr);
+        if (!n || n >= 2048 || GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) continue;
+        std::wstring dir(full, n);
+        dir.resize(dir.find_last_of(kSep));
+        return dir;
+    }
+    return L"";
 }
 
 void readLayout(const uint8_t* mapped) {
@@ -617,12 +633,17 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     GetModuleFileNameW(inst, path, MAX_PATH);
     g_dir = path;
     g_dir.resize(g_dir.find_last_of(L"/\x5C"));
-    g_log = _wfsopen((g_dir + kSep + L"vicerpf_mods.log").c_str(), L"w, ccs=UTF-8", _SH_DENYNO);
-    findMods(g_dir + kSep + L"rpf", L"");
+    if (!vcs::firstLoader()) return TRUE;  // the first copy sees to every mod
+    // a mod in one DLL has a name of its own; its log doesn't get in the way of an older vicerpf_mods.dll beside it
+    bool own = endsWith(lower(path), L"\x5Cvicerpf_mods.dll");
+    g_log = _wfsopen((g_dir + kSep + (own ? L"vicerpf_mods.log" : L"vice-city-studio.log")).c_str(), L"w, ccs=UTF-8", _SH_DENYNO);
+    std::wstring rpf = vcs::sharedArchives(g_dir, gameOnCommandLine());
+    if (rpf.empty()) rpf = g_dir + kSep + L"rpf";
+    findMods(rpf, L"");
     wchar_t host[MAX_PATH] = L"";
     GetModuleFileNameW(nullptr, host, MAX_PATH);
     logf(L"mod loader of Vice City Studio, version " VCS_LOADER_VERSION L", in %s", host);
-    logf(L"vicerpf_mods: %zu rebuilt files under %s", g_mods.size(), (g_dir + kSep + L"rpf").c_str());
+    logf(L"vicerpf_mods: %zu rebuilt files under %s", g_mods.size(), rpf.c_str());
     for (auto& m : g_mods) logf(L"  %s", m.first.c_str());
     // VIctory loads mods before it maps the title image
     auto reg = reinterpret_cast<Register>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrRegisterDllNotification"));
