@@ -77,6 +77,7 @@ public sealed class CarBench
         if (missing > 0) lost.Add($"{missing} of the vehicle's parts were not found.");
         (b.AddOn, b.Project.Title, b.Project.Clean, b.Project.SeatsDown) = (PartProject.AddOnOf(file), PartProject.TitleOf(file), PartProject.CleanOf(file), PartProject.SeatsOf(file));
         (b.Project.Colour, b.Project.Shine, b.Project.Coat) = PartProject.ColourOf(file);
+        b.Project.Cabin = PartProject.CabinOf(file);
         b.Folder = folder;
         return (b, lost);
     }
@@ -218,6 +219,7 @@ public sealed class CarBench
         Project.PutCar(added, p => PartNames.Group(p.Bone) == PartNames.Mechanical && !p.Bone.StartsWith("deform") && !p.Bone.Contains("liner") && !IsLidStrut(p.Bone),
             await LightsForAsync(added.Where(p => p.OnCar).ToList(), converted.Lights));
         Project.SeatsDown = converted.SeatsDown;
+        Project.Cabin = converted.Cabin;
         // the game car's rust and odd panels are its own, not the new body's
         Project.Clean = true;
         ConvertedCars.Unsaved = Vehicle.Name;
@@ -249,8 +251,13 @@ public sealed class CarBench
                 App.Log("parts: the converted car's own rims: no rim of the game is free");
                 return (moved, false);
             }
-            await wheels.ImportAsync(wheel, slot, false, say, Path.Combine(App.Settings.WorkFolder, "parts", "rims", Vehicle.Name));
-            wheels.Set(Vehicle.Name, wheels.LookOf(Vehicle.Name) with { Rim = slot.Part });
+            var (_, _, colours) = await wheels.ImportAsync(wheel, slot, false, say, Path.Combine(App.Settings.WorkFolder, "parts", "rims", Vehicle.Name));
+            // in the colours the car's own maker gave them
+            var look = wheels.LookOf(Vehicle.Name) with { Rim = slot.Part };
+            for (int l = 0; l < colours.Length; l++)
+                if (colours[l] is { } colour && catalog.Near(l, colour) is { } near)
+                    look = look.WithPaint(l, near.Part, (wheels.FinishOf(Vehicle.Name, l) ?? catalog.Finishes[0]).Parts[l]);
+            wheels.Set(Vehicle.Name, look);
             return (moved, true);
         }
         catch (Exception ex)
@@ -641,7 +648,7 @@ public sealed class CarBench
             await CarOptions.WriteFittedAsync(changes, Project.Vehicle, Project.AlwaysOn());
             var plates = Project.Parts.Where(IsPlate).Select(p => p.Bone).ToHashSet();
             await Plates.WriteAsync(build, changes, Project.Vehicle, Project.Plate, plates.Contains("plate_r"), plates.Contains("plate_f"));
-            await VehiclePaint.WriteAsync(build, changes, Project.Vehicle, Project.Colour, Project.Shine, Project.Coat);
+            await VehiclePaint.WriteAsync(build, changes, Project.Vehicle, Project.Colour, Project.Shine, Project.Coat, Project.Cabin);
             await changes.SaveAsync();
             if (engine != null || again)
             {

@@ -514,7 +514,7 @@ public sealed partial class LiveryEditorPage : PageBase
                 var built = await Liveries.BuildAsync(vehicle, project, EditMod.Folder, _car);
                 if (_car != null && await ModInstaller.PackageAsync(EditMod.Folder, EditMod.Name) is { } wrong) throw new InvalidOperationException(wrong);
                 foreach (var line in built.Lines) App.Log($"livery: {line}");
-                _built.Text = built.Added == 0 ? "Nothing was printed." : $"{built.Files.Count - 1} models and the picture are in {EditMod.Name}." + (built.CloseOnly ? " It shows only up close." : "");
+                _built.Text = built.Added == 0 ? "Nothing was printed." : $"{built.Files.Count(f => f.EndsWith(".zft"))} models and the picture are in {EditMod.Name}." + (built.CloseOnly ? " It shows only up close." : "");
                 if (built.Added == 0) Mod.Say(Severity.Warning, "No livery was printed", "None of the pictures is on the car's paint.");
                 else if (built.CloseOnly) Mod.Say(Severity.Warning, "Livery built, seen only up close", "This car can carry a livery only on its closest model.");
                 else if (built.Missed > 0.03) Mod.Say(Severity.Warning, "Livery built, with gaps", $"{built.Missed:P0} of the paint is without it: the car has more triangles than a livery can cover.");
@@ -546,7 +546,7 @@ public sealed partial class LiveryEditorPage : PageBase
 
     internal async Task TakeOutAsync()
     {
-        Liveries.Remove(_project!, EditMod.Folder);
+        await Liveries.RemoveAsync(_project!, EditMod.Folder);
         _dirty = false;
         EditMod.Raise();
         await OpenAsync(_vehicle!);

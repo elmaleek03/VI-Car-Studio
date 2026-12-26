@@ -22,7 +22,7 @@ public sealed class CarConverterPage : PageBase
         ["paint"] = "Paint", ["glass"] = "Glass", ["headlight"] = "Headlight", ["taillight"] = "Tail light", ["brakelight"] = "Brake light",
         ["indicator"] = "Indicator", ["marker"] = "Side marker", ["reverselight"] = "Reversing light", ["foglight"] = "Fog light", ["platelight"] = "Plate light", ["metal"] = "Metal",
         ["chrome"] = "Chrome", ["darkmetal"] = "Dark metal", ["enginemetal"] = "Engine metal", ["enginepaint"] = "Engine paint", ["softtrim"] = "Soft plastic",
-        ["leather"] = "Leather", ["fabric"] = "Fabric", ["carpet"] = "Carpet", ["rubber"] = "Rubber", ["plastic"] = "Black plastic", ["livery"] = "Livery", ["gauges"] = "Working gauges", ["none"] = "None (left out)"
+        ["leather"] = "Leather", ["fabric"] = "Fabric", ["carpet"] = "Carpet", ["cabin"] = "Leather in the car's own colour", ["rubber"] = "Rubber", ["plastic"] = "Black plastic", ["livery"] = "Livery", ["gauges"] = "Working gauges", ["none"] = "None (left out)"
     };
 
     private sealed record DonorRow(VehicleInfo Vehicle, string Match, string Detail);
@@ -337,7 +337,7 @@ public sealed class CarConverterPage : PageBase
     {
         "paint" => new(0.52f, 0.013f, 0.01f, 1), "glass" => new(0.17f, 0.45f, 0.89f, 1), "headlight" or "foglight" or "reverselight" or "platelight" => new(1, 0.89f, 0.32f, 1),
         "taillight" or "brakelight" => new(0.79f, 0.05f, 0.21f, 1), "indicator" or "marker" => new(1, 0.26f, 0.01f, 1), "metal" => new(0.45f, 0.48f, 0.52f, 1), "chrome" => new(0.7f, 0.79f, 0.89f, 1),
-        "darkmetal" => new(0.13f, 0.15f, 0.2f, 1), "enginemetal" => new(0.26f, 0.32f, 0.21f, 1), "enginepaint" => new(0.03f, 0.1f, 0.07f, 1), "leather" => new(0.26f, 0.08f, 0.03f, 1), "fabric" => new(0.1f, 0.13f, 0.32f, 1),
+        "darkmetal" => new(0.13f, 0.15f, 0.2f, 1), "enginemetal" => new(0.26f, 0.32f, 0.21f, 1), "enginepaint" => new(0.03f, 0.1f, 0.07f, 1), "cabin" => new(0.7f, 0.5f, 0.3f, 1), "leather" => new(0.26f, 0.08f, 0.03f, 1), "fabric" => new(0.1f, 0.13f, 0.32f, 1),
         "carpet" => new(0.1f, 0.05f, 0.13f, 1), "rubber" => new(0.007f, 0.007f, 0.007f, 1), "livery" => new(0.89f, 0.89f, 0.89f, 1), "gauges" => new(0.03f, 0.52f, 0.13f, 1), "wheel" => new(0.89f, 0.32f, 0.01f, 1),
         "none" => new(0.03f, 0.03f, 0.04f, 1), "softtrim" => new(0.04f, 0.05f, 0.07f, 1), _ => new(0.07f, 0.08f, 0.1f, 1)
     };

@@ -182,7 +182,7 @@ public sealed class VehiclesPage : PageBase
     /// <summary>The model in pieces, which say what each surface is made of; where that can't be done, as it is.</summary>
     private async Task<string> WholeAsync(VehicleInfo v, string entry, SavedPartsMod? car)
     {
-        try { return (await Vehicles.SceneAsync(v, _paint, car, model: entry)).Glb; }
+        try { return (await Vehicles.SceneAsync(v, _paint, car, seen: entry == v.Models.First() ? null : entry)).Glb; }
         catch (ToolException ex) { App.Log($"vehicles: {v.Name} in pieces: {ex.Message}"); }
         return await Vehicles.GlbAsync(v, entry, _paint ?? car?.Paint, car);
     }

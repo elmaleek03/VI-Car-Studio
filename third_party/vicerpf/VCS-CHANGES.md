@@ -62,6 +62,8 @@ An install, uninstall or redeploy stops before it builds anything when a running
 
 The warning that the mod loader is missing knows PengVIn's loader (`pengvin/loader`) too. See `PENGVIN_LOADER` in `src/mods.rs`.
 
+An install puts the true count of vertices into a mod's models (`recount` in `src/model.rs`): files Vice City Studio wrote up to 0.7.0 have the old mesh's, and the game's light went black around them.
+
 Its `.github` folder is left out.
 
 `mod shared <game> --mods <folder>` builds the archives of the mods in one DLL (Vice City Studio's export for VODKA) that are in a mods folder, with the mods installed there, into its `vcs-shared`. The mod loader starts it before the game; when nothing changed it only says so. `mod combine` gives how many mods it left out. See `src/shared.rs`.

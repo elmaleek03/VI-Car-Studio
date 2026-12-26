@@ -1,5 +1,20 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.12 (2026-12-27)
+
+- Fixed: bumpers, hoods, doors and other panels of converted cars that vanished while driving. linux.11 fixed only a small part of this.
+  - Convert the cars again, then install or export them again: cars made before keep the fault.
+- With Vice City Studio 0.7.1:
+  - No black or yellow shade around converted cars and imported rims.
+  - From far away a converted car is one closed shape, without gaps.
+  - Cars of FiveM keep their cabin and rim colours and their design.
+  - A livery on a converted car is in its paint, at every distance.
+
+Known limits:
+
+- The fix is checked with the game's files, not yet in the running game.
+- Not in the Linux app yet: a car's own tyres, long license plates, a FiveM car's extras as upgrades, and the look from farther away in the Car Tuning Shop.
+
 ## 0.7.0-linux.11 (2026-12-27)
 
 - Fixed: holes in converted cars that came and went while driving, as in the grille, the openings of the bumpers, around the rear plate, the wheel arches and the exhaust.

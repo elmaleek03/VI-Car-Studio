@@ -321,7 +321,7 @@ async Task ConvertScenario()
     vehicles.ModelBox.SelectedIndex = 1; await Task.Delay(100); await Until(() => vehicles.Shown != null, "the mod's car", 120);
     Check("the built car can be read back", vehicles.View.Scene is { Triangles: > 5000 } && vehicles.View.Scene.Triangles != own, $"{vehicles.View.Scene?.Triangles:N0} triangles, the Akane has {own:N0}");
     Keep("built", OffScreen.Draw(draw, on, vehicles.View.Scene!, vehicles.View.Camera));
-    // what the mod takes away of the Akane is a single point in the game's files
+    // what the mod takes away of the Akane is a triangle of a millimetre in the game's files
     static System.Numerics.Vector3 Size(Scene3D s)
     {
         var (low, high) = (new System.Numerics.Vector3(float.MaxValue), new System.Numerics.Vector3(float.MinValue));
@@ -329,7 +329,7 @@ async Task ConvertScenario()
         {
             var at = Enumerable.Range(0, m.Vertices.Length / Mesh3D.Stride).Select(i => System.Numerics.Vector3.Transform(new System.Numerics.Vector3(m.Vertices.AsSpan(i * Mesh3D.Stride, 3)), m.Place)).ToList();
             var (l, h) = (at.Aggregate(System.Numerics.Vector3.Min), at.Aggregate(System.Numerics.Vector3.Max));
-            if ((h - l).Length() > 0.001f) (low, high) = (System.Numerics.Vector3.Min(low, l), System.Numerics.Vector3.Max(high, h));
+            if ((h - l).Length() > 0.005f) (low, high) = (System.Numerics.Vector3.Min(low, l), System.Numerics.Vector3.Max(high, h));
         }
         return high - low;
     }
