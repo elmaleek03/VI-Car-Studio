@@ -1,5 +1,17 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.6 (2026-12-26)
+
+- **Car Tuning Shop**, under Vehicle Tools: runs a car on a dyno, seen in 3D and heard, with its power and torque drawn as it pulls.
+  - Torque, final drive and each gear can be changed, and kept runs compared. The game's upgrades can be tried.
+  - Turbo sound, and the backfire's colour, size and sound.
+  - Engine sounds from your own copy of Forza Horizon 6.
+- A car made with the Car Converter was seen working in the game under PengVIn.
+
+Known limits:
+
+- Changed tuning, sounds and backfire are checked in the mod's files, not yet in the running game. Engine sounds from Forza weren't tried on Linux.
+
 ## 0.7.0-linux.5 (2026-12-26)
 
 - Fixed: the packages of linux.3 and linux.4 held older tools than the app. Assetto Corsa cars stopped with *unknown command kn5-cars*, and mods were still installed as whole copies (81 GB for a car).

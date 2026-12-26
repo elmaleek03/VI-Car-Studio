@@ -5,7 +5,11 @@ using GTA6TechStudio.Services;
 namespace GTA6TechStudio.Scene;
 
 /// <summary>A material as glTF has it: linear colours, multiplied with the pictures (numbers into <see cref="Scene3D.Images"/>, -1: none).</summary>
-public sealed record Material3D(string Name, Vector4 Colour, float Roughness, float Metal, string Alpha, float Cutoff, int Base, int Normal, int Rough, bool Unlit = false);
+public sealed record Material3D(string Name, Vector4 Colour, float Roughness, float Metal, string Alpha, float Cutoff, int Base, int Normal, int Rough, bool Unlit = false)
+{
+    /// <summary>Not seen from behind: the walls of a room.</summary>
+    public bool OneSided { get; init; }
+}
 
 /// <summary>Triangles of one material. <see cref="Vertices"/>: <see cref="Stride"/> floats each: place, normal, tangent (4), UV, colour (4).</summary>
 public sealed record Mesh3D(string Name, int Material, float[] Vertices, int[] Indices, Vector3 Centre)
@@ -15,6 +19,16 @@ public sealed record Mesh3D(string Name, int Material, float[] Vertices, int[] I
     public Matrix4x4 Place { get; init; } = Matrix4x4.Identity;
     /// <summary>A colour laid over it, and how much of it: what is selected.</summary>
     public Vector4 Mark { get; init; }
+    /// <summary>Its points are changed in place, and given to the card each time it is drawn: cloth.</summary>
+    public bool Waves { get; init; }
+}
+
+/// <summary>A picture that shines by itself on a square from -1 to 1, put where <see cref="Place"/> says; new pixels are given to the card as they come (RGBA, colours of the screen).</summary>
+public sealed class Sprite3D
+{
+    public byte[]? Pixels;
+    public int Width, Height;
+    public Matrix4x4 Place = Matrix4x4.Identity;
 }
 
 /// <summary>A lamp that shines on the car at night.</summary>
@@ -33,6 +47,13 @@ public sealed class Scene3D
     public object? Family { get; init; }
     /// <summary>At night: dark, but for these lamps. Null: by day.</summary>
     public IReadOnlyList<Spot3D>? Night { get; set; }
+    /// <summary>It is in a room, which has a floor of its own.</summary>
+    public bool Room { get; init; }
+    /// <summary>What the view shows of it at first; null: all.</summary>
+    public (Vector3 Min, Vector3 Max)? Focus { get; set; }
+    public List<Sprite3D> Sprites { get; } = new();
+    /// <summary>A light at a point that comes and goes, and how far it reaches.</summary>
+    public (Vector3 At, Vector3 Colour, float Reach) Flash { get; set; }
     public Vector3 Min { get; private set; } = new(float.MaxValue);
     public Vector3 Max { get; private set; } = new(float.MinValue);
     public int Triangles => Meshes.Sum(m => m.Indices.Length / 3);
@@ -173,16 +194,18 @@ public sealed class Scene3D
 
     /// <summary>A mesh the shared services read, put where <paramref name="place"/> says.</summary>
     /// <param name="only">these of its triangles, three points each</param>
-    internal void Add(ViewMesh mesh, int material, Matrix4x4 place, Vector4 mark = default, int[]? only = null)
+    internal void Add(ViewMesh mesh, int material, Matrix4x4 place, Vector4 mark = default, int[]? only = null) => Add(mesh.Name, mesh.Geometry, material, place, mark, only);
+
+    internal void Add(string name, HelixToolkit.SharpDX.Core.MeshGeometry3D geometry, int material, Matrix4x4 place, Vector4 mark = default, int[]? only = null)
     {
-        if (mesh.Geometry.Positions.Count == 0 || mesh.Geometry.TriangleIndices.Count == 0) return;
-        var g = Made.GetValue(mesh.Geometry, PointsOf);
+        if (geometry.Positions.Count == 0 || geometry.TriangleIndices.Count == 0) return;
+        var g = Made.GetValue(geometry, PointsOf);
         for (int i = 0; i < 8; i++)
         {
             var c = Vector3.Transform(new Vector3((i & 1) == 0 ? g.Min.X : g.Max.X, (i & 2) == 0 ? g.Min.Y : g.Max.Y, (i & 4) == 0 ? g.Min.Z : g.Max.Z), place);
             (Min, Max) = (Vector3.Min(Min, c), Vector3.Max(Max, c));
         }
-        Meshes.Add(new(mesh.Name, material, g.Vertices, only ?? g.Indices, Vector3.Transform((g.Min + g.Max) / 2, place)) { Place = place, Mark = mark });
+        Meshes.Add(new(name, material, g.Vertices, only ?? g.Indices, Vector3.Transform((g.Min + g.Max) / 2, place)) { Place = place, Mark = mark });
     }
 
     private static Points PointsOf(HelixToolkit.SharpDX.Core.MeshGeometry3D g)

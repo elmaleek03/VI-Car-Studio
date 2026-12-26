@@ -217,6 +217,20 @@ public sealed class EnginePlayer : IDisposable
     }
 #endif
 
+#if LINUX
+    private void Play()
+    {
+        var block = new float[Block];
+        int fade = 12;
+        SoundOut.Play(EngineSynth.Rate, Block, Block * Blocks, pcm =>
+        {
+            if (_stop && fade-- <= 0) return false;
+            _synth.Fill(block);
+            for (int s = 0; s < Block; s++) pcm[s] = (short)(block[s] * 32000);
+            return true;
+        });
+    }
+#else
     private void Play()
     {
         var format = new WaveFormat { Tag = 1, Channels = 1, Rate = EngineSynth.Rate, Bytes = EngineSynth.Rate * 2, Align = 2, Bits = 16 };
@@ -274,4 +288,5 @@ public sealed class EnginePlayer : IDisposable
     [DllImport("winmm.dll")] private static extern int waveOutWrite(nint device, nint header, int size);
     [DllImport("winmm.dll")] private static extern int waveOutReset(nint device);
     [DllImport("winmm.dll")] private static extern int waveOutClose(nint device);
+#endif
 }

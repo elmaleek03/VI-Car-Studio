@@ -19,7 +19,9 @@ Mods made on Windows install with *Mod Manager › Install a mod…*. Their scri
 
 **Part Editor** changes the parts, upgrades, lamps, license plates and paint of a car of the game, or of one made with the Car Converter. Click a part and drag its handles, or type the numbers. Keys: G move, R rotate, S scale, Q select, P pieces, F come near, Del remove, Ctrl+D duplicate, Ctrl+Z and Ctrl+Y. [How it works](../../docs/06-parts.md) is written for the Windows app, which has the same tools.
 
-The other vehicle tools (liveries, wheels, tuning, sounds), and the character, map, menu and save editors are only in the Windows app so far.
+**Car Tuning Shop** runs a car on a dyno and changes its torque, gears, turbo sound and backfire. [How it works](../../docs/09-tuning.md).
+
+The other vehicle tools (liveries, wheels, sounds), and the character, map, menu and save editors are only in the Windows app so far.
 
 The log is `app.log` in the app's data folder (`~/.local/share/Vice City Studio`); the loader's is `.pengvin/logs/vice-city-studio.log` in PengVIn's mods folder.
 

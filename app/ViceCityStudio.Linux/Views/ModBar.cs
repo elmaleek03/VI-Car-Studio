@@ -85,6 +85,17 @@ public sealed class ModBar : UserControl
         finally { _name.Text = EditMod.Name; Busy(null); }
     }
 
+    /// <summary>Opens the mod a converted car is in; false when it can't be now.</summary>
+    internal async Task<bool> SwitchToAsync(string name)
+    {
+        if (name.Equals(EditMod.Name, StringComparison.OrdinalIgnoreCase)) return true;
+        // another page may still be saving the mod that is open
+        for (int i = 0; i < 1200 && (_busy || EditMod.Busy); i++) await Task.Delay(100);
+        if (_busy || EditMod.Busy || !await OpenAsync(name)) return false;
+        Say(Severity.Info, $"Opened \"{name}\"");
+        return true;
+    }
+
     private async Task<bool> OpenAsync(string name)
     {
         Busy("Opening…");

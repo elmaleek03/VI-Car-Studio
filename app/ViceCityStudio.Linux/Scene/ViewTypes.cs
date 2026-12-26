@@ -20,6 +20,10 @@ namespace SharpDX
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
         public static Vector3 operator -(Vector3 a) => new(-a.X, -a.Y, -a.Z);
         public static Vector3 operator *(Vector3 a, float k) => new(a.X * k, a.Y * k, a.Z * k);
+        public static Vector3 operator /(Vector3 a, float k) => new(a.X / k, a.Y / k, a.Z / k);
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * t;
+        public static Vector3 Normalize(Vector3 a) { a.Normalize(); return a; }
+        public readonly float Length() => MathF.Sqrt(LengthSquared());
         public static float Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
         public static Vector3 Cross(Vector3 a, Vector3 b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
         public readonly float LengthSquared() => Dot(this, this);
@@ -45,7 +49,9 @@ namespace HelixToolkit.SharpDX.Core
     public sealed class Color4Collection : List<Color4> { public Color4Collection() { } public Color4Collection(int room) : base(room) { } }
     public sealed class IntCollection : List<int> { public IntCollection() { } public IntCollection(int room) : base(room) { } }
 
-    public sealed class MeshGeometry3D
+    public abstract class Geometry3D { }
+
+    public sealed class MeshGeometry3D : Geometry3D
     {
         public Vector3Collection Positions { get; set; } = null!;
         public IntCollection TriangleIndices { get; set; } = null!;
@@ -84,10 +90,6 @@ namespace HelixToolkit.SharpDX.Core
         }
     }
 
-    public sealed record TextureModel(Stream Stream, bool AutoCloseStream = false)
-    {
-        public TextureModel(MemoryStream stream, bool autoCloseStream) : this((Stream)stream, autoCloseStream) { }
-    }
 }
 
 namespace HelixToolkit.WinUI
@@ -96,7 +98,7 @@ namespace HelixToolkit.WinUI
     using HelixToolkit.SharpDX.Core;
 
     /// <summary>What SceneBuilder makes for the Windows viewport; unused here.</summary>
-    public sealed class PhongMaterial
+    public sealed class PhongMaterial : Material
     {
         public Color4 DiffuseColor { get; set; }
         public Color4 AmbientColor { get; set; }
@@ -108,15 +110,14 @@ namespace HelixToolkit.WinUI
         public TextureModel? NormalMap { get; set; }
     }
 
-    public sealed class PBRMaterial { }
 
     // what TransformGizmo draws with where it isn't given a GizmoPaint: never used here
-    public class Element3D { }
-    public sealed class GroupModel3D : Element3D { public Microsoft.UI.Xaml.Visibility Visibility { get; set; } public List<Element3D> Children { get; } = new(); }
+    public class Element3D { public Matrix HxTransform3D { get; set; } = Matrix.Identity; public Microsoft.UI.Xaml.Visibility Visibility { get; set; } }
+    public sealed class GroupModel3D : Element3D { public List<Element3D> Children { get; } = new(); }
     public class GeometryModel3D : Element3D
     {
-        public object? Geometry { get; set; }
-        public object? Material { get; set; }
+        public Geometry3D? Geometry { get; set; }
+        public Material? Material { get; set; }
         public global::Windows.UI.Color Color { get; set; }
         public double Thickness { get; set; }
         public int DepthBias { get; set; }
@@ -133,10 +134,10 @@ namespace HelixToolkit.WinUI
 
 namespace HelixToolkit.SharpDX.Core
 {
-    public sealed class LineBuilder { public void AddLine(global::SharpDX.Vector3 a, global::SharpDX.Vector3 b) { } public object? ToLineGeometry3D() => null; }
+    public sealed class LineBuilder { public void AddLine(global::SharpDX.Vector3 a, global::SharpDX.Vector3 b) { } public Geometry3D? ToLineGeometry3D() => null; }
 }
 
-namespace SharpDX.Direct3D11 { public enum CullMode { None } }
+namespace SharpDX.Direct3D11 { public enum CullMode { None, Back } }
 
 namespace Microsoft.UI.Xaml { public enum Visibility { Visible, Collapsed } }
 
@@ -161,10 +162,3 @@ namespace GTA6TechStudio.Services.World
     }
 }
 
-namespace GTA6TechStudio.Services
-{
-    internal static class Studio
-    {
-        public static HelixToolkit.WinUI.PBRMaterial Material(SharpDX.Color4 colour, float rough, float metal, float coat) => new();
-    }
-}

@@ -1,9 +1,9 @@
 # Vice City Studio for PengVIn (Linux)
 
 Installs Vice City Studio mods (folders with a `vicerpf-mod.json`) for [PengVIn](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b)
-0.3.2 or later. The desktop app itself still runs on Windows only.
+0.3.2 or later. The desktop app for Linux is in `app/ViceCityStudio.Linux`.
 
-**Not yet tried in the running game.** It has been checked with PengVIn's own mod host and file calls against
+**A car replaced with a converted one works in the running game** (2026-12-26). Other kinds of mods have only been checked with PengVIn's own mod host and file calls against
 the executable and archives of Xbox 1.0.2.1 (`check/`). Story mode only.
 
 ## Use

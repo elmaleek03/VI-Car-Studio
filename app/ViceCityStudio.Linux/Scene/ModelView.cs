@@ -97,11 +97,14 @@ public sealed class ModelView : UserControl
         _asked++;
         bool first = _scene == null;
         _scene = scene;
-        if (fit || first) Camera.Fit(scene.Min, scene.Max);
+        if (fit || first) Fit(scene);
         _info.Text = $"{scene.Triangles:N0} triangles";
         if (first) { Say(Problem ?? ""); _ = WatchAsync(); }
         Redraw();
     }
+
+    /// <summary>Whether it says how many triangles it shows.</summary>
+    internal bool Counts { set => _info.IsVisible = value; }
 
     internal Scene3D? Scene => _scene;
     /// <summary>Why nothing can be drawn here, or null.</summary>
@@ -113,9 +116,11 @@ public sealed class ModelView : UserControl
     public void Reset()
     {
         if (_scene == null) return;
-        Camera.Fit(_scene.Min, _scene.Max);
+        Fit(_scene);
         Redraw();
     }
+
+    private void Fit(Scene3D scene) => Camera.Fit(scene.Focus?.Min ?? scene.Min, scene.Focus?.Max ?? scene.Max);
 
     /// <summary>A line in the middle of the view.</summary>
     public void Say(string text, bool busy = false)

@@ -251,12 +251,14 @@ public sealed class Renderer : IDisposable
             _gl.Set(_model, "eye", new Vector4(camera.Eye, 0));
             for (int i = 0; i < 3; i++) _gl.Set(_model, new[] { "baseMap", "normalMap", "roughMap" }[i], i);
             SetNight(_scene.Night);
+            _gl.Set(_model, "flashAt", new Vector4(_scene.Flash.At, _scene.Flash.Reach));
+            _gl.Set(_model, "flashColour", new Vector4(_scene.Flash.Colour, 0));
             foreach (var m in _scene.Meshes) if (_scene.Materials[m.Material].Alpha != "BLEND") Draw(m);
 
             _gl.Enable(Gl.Blend);
             _gl.BlendFunc(Gl.One, Gl.OneMinusSrcAlpha);
             _gl.DepthMask(false);
-            if (_scene.Night == null)
+            if (_scene.Night == null && !_scene.Room)
             {
                 _gl.UseProgram(_ground);
                 _gl.Set(_ground, "view", view);
@@ -268,6 +270,7 @@ public sealed class Renderer : IDisposable
             _gl.UseProgram(_model);
             var eye = camera.Eye;
             foreach (var m in _scene.Meshes.Where(m => _scene.Materials[m.Material].Alpha == "BLEND").OrderByDescending(m => Vector3.DistanceSquared(m.Centre, eye))) Draw(m);
+            foreach (var s in _scene.Sprites) if (s.Pixels != null) Draw(s);
             if (Over is { } over)
             {
                 _gl.UseProgram(_plain);
@@ -354,9 +357,53 @@ public sealed class Renderer : IDisposable
         _gl.Set(_model, "turn", Matrix4x4.Transpose(back));
         _gl.Set(_model, "mark", m.Mark);
         // mirrored, front is back
-        _gl.Set(_model, "look", new Vector4(material.Unlit ? 1 : 0, m.Place.GetDeterminant() < 0 ? -1 : 1, 0, 0));
+        _gl.Set(_model, "look", new Vector4(material.Unlit ? 1 : 0, m.Place.GetDeterminant() < 0 ? -1 : 1, material.OneSided ? 1 : 0, 0));
         _gl.BindVertexArray(_shapes[(m.Vertices, m.Indices)].Vao);
+        if (m.Waves)
+        {
+            _gl.BindBuffer(Gl.ArrayBuffer, _points[m.Vertices]);
+            _gl.BufferData(Gl.ArrayBuffer, m.Vertices);
+        }
         _gl.DrawElements(m.Indices.Length);
+    }
+
+    /// <summary>The square sprites are on, and each one's texture with the pixels it has.</summary>
+    private (int Vao, int Vbo) _square;
+    private readonly Dictionary<Sprite3D, (int Id, byte[]? Has)> _sprites = new();
+
+    private void Draw(Sprite3D s)
+    {
+        if (_square.Vao == 0)
+        {
+            _square = (_gl.GenVertexArray(), _gl.GenBuffer());
+            var points = new float[6 * Mesh3D.Stride];
+            foreach (var (corner, i) in new[] { (-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1) }.Select((c, i) => (c, i)))
+                new float[] { corner.Item1, corner.Item2, 0, 0, 0, 1, 1, 0, 0, 1, (corner.Item1 + 1) / 2f, (1 - corner.Item2) / 2f, 1, 1, 1, 1 }.CopyTo(points, i * Mesh3D.Stride);
+            _gl.BindVertexArray(_square.Vao);
+            _gl.BindBuffer(Gl.ArrayBuffer, _square.Vbo);
+            _gl.BufferData(Gl.ArrayBuffer, points);
+            int at = 0, n = 0;
+            foreach (int size in new[] { 3, 3, 4, 2, 4 }) { _gl.Attribute(n++, size, Mesh3D.Stride * 4, at * 4); at += size; }
+        }
+        _gl.ActiveTexture(0);
+        if (!_sprites.TryGetValue(s, out var t)) t = (_gl.GenTexture(), null);
+        _gl.BindTexture(t.Id);
+        if (t.Has != s.Pixels)
+        {
+            _gl.PixelStore(Gl.UnpackAlignment, 4);
+            _gl.TexImage(Gl.Srgb8Alpha8, s.Width, s.Height, s.Pixels);
+            foreach (var (what, value) in new[] { (Gl.MinFilter, Gl.Linear), (Gl.MagFilter, Gl.Linear), (Gl.WrapS, Gl.ClampToEdge), (Gl.WrapT, Gl.ClampToEdge) }) _gl.TexParameter(what, value);
+            _sprites[s] = (t.Id, s.Pixels);
+        }
+        _gl.Set(_model, "factor", Vector4.One);
+        _gl.Set(_model, "has", new Vector4(1, 0, 0, 0));
+        _gl.Set(_model, "surface", new Vector4(1, 0, 1, 0));
+        _gl.Set(_model, "stand", s.Place);
+        _gl.Set(_model, "turn", Matrix4x4.Identity);
+        _gl.Set(_model, "mark", Vector4.Zero);
+        _gl.Set(_model, "look", new Vector4(1, 1, 0, 0));
+        _gl.BindVertexArray(_square.Vao);
+        _gl.DrawArrays(6);
     }
 
     /// <summary>What was drawn last, as a PNG.</summary>
@@ -401,6 +448,8 @@ public sealed class Renderer : IDisposable
         foreach (var s in _shapes.Values) { _gl.DeleteVertexArray(s.Vao); _gl.DeleteBuffer(s.Ibo); }
         foreach (int p in _points.Values) _gl.DeleteBuffer(p);
         foreach (var t in _textures.Values) _gl.DeleteTexture(t.Id);
+        foreach (var s in _sprites.Values) _gl.DeleteTexture(s.Id);
+        _sprites.Clear();
         _shapes.Clear();
         _points.Clear();
         _asked.Clear();
@@ -421,6 +470,8 @@ public sealed class Renderer : IDisposable
         _gl.DeleteVertexArray(_nothing);
         _gl.DeleteVertexArray(_overVao);
         _gl.DeleteBuffer(_overVbo);
+        _gl.DeleteVertexArray(_square.Vao);
+        _gl.DeleteBuffer(_square.Vbo);
         foreach (int p in new[] { _model, _ground, _copy, _plain }) _gl.DeleteProgram(p);
     }
 
@@ -452,7 +503,8 @@ in vec3 P; in vec3 N; in vec4 T; in vec2 U; in vec4 C;
 uniform vec4 eye; uniform vec4 factor; uniform vec4 has;
 uniform vec4 surface; // roughness, metal, blended, cut below
 uniform vec4 mark; // a colour over it, and how much
-uniform vec4 look; // unlit, which side is the front
+uniform vec4 look; // unlit, which side is the front, seen from the front only
+uniform vec4 flashAt; uniform vec4 flashColour; // a light at a point, and how far it reaches
 uniform vec4 night; // it is, how many lamps shine on the car
 uniform vec4 spotAt[8]; uniform vec4 spotWay[8]; uniform vec4 spotColour[8];
 uniform sampler2D baseMap; uniform sampler2D normalMap; uniform sampler2D roughMap;
@@ -479,6 +531,7 @@ vec3 lit(vec3 L, vec3 light, vec3 n, vec3 v, vec3 diffuse, vec3 F0, float a) {
 }
 
 void main() {
+    if (look.z > 0.5 && gl_FrontFacing != (look.y > 0.0)) discard;
     vec4 c = factor * C;
     if (has.x > 0.5) c *= texture(baseMap, U);
     else if (has.w > 0.5) c.a *= texture(baseMap, U).a;
@@ -514,6 +567,11 @@ void main() {
             float cone = smoothstep(spotWay[i].w - 0.12, spotWay[i].w + 0.05, dot(-to, spotWay[i].xyz));
             body += diffuse * spotColour[i].rgb * max(dot(n, to), 0.0) * cone * max(1.0 - far / max(spotAt[i].w, 0.01), 0.0) / (0.6 + far * far / max(spotColour[i].w, 0.001));
         }
+    }
+    if (flashAt.w > 0.0) {
+        vec3 to = flashAt.xyz - P;
+        float far = length(to);
+        body += diffuse * flashColour.rgb * max(dot(n, to / max(far, 0.001)), 0.0) * max(1.0 - far / flashAt.w, 0.0) * 3.0 / (1.0 + 4.0 * far * far);
     }
     // light that shines off glass is seen however clear the glass is
     float alpha = surface.z > 0.5 ? c.a : 1.0;
