@@ -272,6 +272,7 @@ async Task ConvertScenario()
     Keep("shown", OffScreen.Draw(draw, on, shown, page.View.Camera));
     await Shot($"{what}-build");
 
+    var set = bench.Wheels!.Catalog.Sizes.Select(s => (s.Id, Front: bench.Wheels.SizeOf(akane.Name, s, WheelCatalog.Front), Rear: bench.Wheels.SizeOf(akane.Name, s, WheelCatalog.Rear))).ToList();
     var name = page.NameBox.Text!;
     await page.SaveAsync();
     Check("it is saved", page.Result.Title == "Saved", $"{page.Result.Title}: {page.Result.Message}");
@@ -334,7 +335,17 @@ async Task ConvertScenario()
         return high - low;
     }
     var (a, b) = (Size(shown), Size(vehicles.View.Scene!));
-    Check("it is as large as it was shown", (a - b).Length() < 0.01f, $"{a} {b}");
+    // the converter shows the wheels as the mod has them, the browser the Akane's own: that alone may differ, by as much as the mod says
+    static (float Low, float High) Upright(IEnumerable<ViewMesh> meshes)
+    {
+        var y = meshes.SelectMany(m => m.Geometry.Positions).Select(p => (float)p.Y).ToList();
+        return (y.Min(), y.Max());
+    }
+    var (theirs, ours) = (Upright(bench.View.Meshes.Where(m => bench.Scene.Pieces.Any(p => p.Wheel && p.Name == m.Piece))), Upright(bench.WheelView!.Meshes));
+    float lower = theirs.Low - ours.Low, larger = (ours.High - ours.Low) - (theirs.High - theirs.Low);
+    double radius = set.First(s => s.Id == "size") is var grown ? Math.Max(grown.Front ?? 0, grown.Rear ?? 0) : 0;
+    Check("the wheels are as large as the mod says", Math.Abs(larger - 2 * radius) < 0.01, $"{larger:0.000} m higher, {2 * radius:0.000} set");
+    Check("it is as large as it was shown, but for the wheels", (a - b - new System.Numerics.Vector3(0, lower, 0)).Length() < 0.01f, $"{a} {b}, wheels {lower:0.000} lower and {larger:0.000} higher; {string.Join(", ", set.Select(s => $"{s.Id} {s.Front:0.###}/{s.Rear:0.###}"))}");
 
     // opened again it is the same, and can be saved over itself
     page = (CarConverterPage)App.MainWindow.Navigate("Car Converter");
@@ -583,7 +594,7 @@ return (what == "window" ? app.UsePlatformDetect().With(new X11PlatformOptions
 }) : app.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })).WithInterFont().AfterSetup(_ =>
     Dispatcher.UIThread.Post(async () =>
     {
-        try { await (what == "files" ? Scenario() : what == "export" ? ExportScenario() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what == "tuning" ? new TuningCheck(output, Check, Until, Shot).RunAsync() : what == "livery" ? new LiveryCheck(output, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
+        try { await (what == "files" ? Scenario() : what == "export" ? ExportScenario() : what is "wheels" or "reopen" ? new WheelsCheck(output, what, Check, Until, Shot).RunAsync() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what == "tuning" ? new TuningCheck(output, Check, Until, Shot).RunAsync() : what == "livery" ? new LiveryCheck(output, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
         catch (Exception ex) { Check("the run goes to its end", false, ex.ToString()); }
         var log = File.Exists(App.LogPath) ? File.ReadAllLines(App.LogPath).Where(l => l.Contains("UI error")).ToList() : new();
         Check("no errors in the window", log.Count == 0, string.Join("\n", log));

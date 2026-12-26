@@ -26,6 +26,7 @@
 //!   model-edit      <in> --virt N --gltf edited.glb --out <file>   (the one of those two it takes)
 //!   car-split       --game G <car.glb|.gltf|.obj> --entry levels.rpf/.../<donor>_hi.zft --donor-glb <vicerpf's glTF of it>
 //!                   [--fit wheels|uniform|bounds|none] [--yaw 0..3] [--finishes '{"material":"paint|glass|...|none"}']
+//!                   [--swap-side]   (the cabin mirrored: a right-hand-drive model's steering wheel comes to the left)
 //!                   --out <folder>   (a car from outside the game fitted onto a donor, a glTF for each finish and door)
 //!   car-materials   <car.glb|.gltf|.obj> [--yaw 0..3] [--finishes ...]   (each material and the finish it gets)
 //!   car-donors      --game G <car.glb|.gltf|.obj>               (the game's cars, most alike first)
@@ -167,7 +168,7 @@ struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "cutout", "joined", "collision", "new-car", "original", "windows"];
+const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "swap-side", "cutout", "joined", "collision", "new-car", "original", "windows"];
 
 impl Args {
     fn parse(raw: &[String]) -> Result<Self> {
@@ -1167,5 +1168,6 @@ fn car_options(args: &Args) -> Result<car_convert::Options> {
         fit: args.opts.get("fit").map(|s| s.parse()).transpose()?,
         yaw: args.opts.get("yaw").map(|s| s.parse()).transpose().context("--yaw (quarter turns, 0 to 3)")?,
         finishes: args.opts.get("finishes").map(|s| serde_json::from_str(s)).transpose().context("--finishes: a JSON object, material name to finish")?.unwrap_or_default(),
+        swap_side: args.flag("swap-side"),
     })
 }

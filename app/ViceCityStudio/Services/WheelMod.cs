@@ -94,6 +94,17 @@ public sealed class WheelMod
         File.WriteAllText(file, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
     }
 
+    /// <summary>Takes every rim and tyre from outside the game out of a mod's folder.</summary>
+    public static void TakeOutImports(string mod)
+    {
+        if (Directory.Exists(ModelsIn(mod)))
+            foreach (var w in ReadImports(mod))
+                foreach (var d in new[] { "", "_mid", "_hi" })
+                    File.Delete(Path.Combine(ModelsIn(mod), w.Model + d + ".zdr"));
+        if (Directory.Exists(ModelsIn(mod)) && !Directory.EnumerateFileSystemEntries(ModelsIn(mod)).Any()) Directory.Delete(ModelsIn(mod));
+        WriteImports(mod, new());
+    }
+
     public ImportedWheel? ImportOf(string model) => Imported.FirstOrDefault(i => i.Model == model);
 
     /// <summary>The models the user's other mods have a rim or tyre of their own for.</summary>

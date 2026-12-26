@@ -835,7 +835,7 @@ mod tests {
 
     #[test]
     fn a_door_is_cut_along_its_groove_and_not_across_smooth_paint() {
-        let opt = Options { fit: None, yaw: None, finishes: HashMap::from([("paint".to_string(), "paint".to_string())]) };
+        let opt = Options { fit: None, yaw: None, swap_side: false, finishes: HashMap::from([("paint".to_string(), "paint".to_string())]) };
         // the donor's doors are 8 cm off the model's
         let door = |name: &str, x: f32| {
             let c = |y: f32, z: f32| [x, y, z];
@@ -877,7 +877,7 @@ mod tests {
             }
             Part { name: name.into(), kind: Kind::Paint, material: name.into(), colour: None, nrm: vec![[0.0, 0.0, 1.0]; pos.len()], pos, uv: None, idx, picture: None, tag: None, opens: None }
         };
-        let opt = Options { fit: None, yaw: None, finishes: ["front", "scuttle"].iter().map(|n| (n.to_string(), "paint".to_string())).collect() };
+        let opt = Options { fit: None, yaw: None, swap_side: false, finishes: ["front", "scuttle"].iter().map(|n| (n.to_string(), "paint".to_string())).collect() };
         let c = |x: f32, y: f32| [x, y, 0.8];
         let mut corners = vec![c(-0.6, 0.8), c(0.6, 0.8), c(0.6, 2.0), c(-0.6, 0.8), c(0.6, 2.0), c(-0.6, 2.0)];
         corners.iter_mut().filter(|c| c[1] > 1.9).for_each(|c| c[2] = 0.6);
@@ -909,7 +909,7 @@ mod tests {
             }
             Part { name: name.into(), kind: Kind::Paint, material: name.into(), colour: None, nrm: vec![[0.0, 0.0, up]; pos.len()], pos, uv: None, idx, picture: None, tag: None, opens: None }
         };
-        let opt = Options { fit: None, yaw: None, finishes: ["skin", "wing", "lining", "cover", "clip", "pipe"].iter().map(|n| (n.to_string(), if *n == "skin" || *n == "wing" { "paint" } else { "plastic" }.to_string())).collect() };
+        let opt = Options { fit: None, yaw: None, swap_side: false, finishes: ["skin", "wing", "lining", "cover", "clip", "pipe"].iter().map(|n| (n.to_string(), if *n == "skin" || *n == "wing" { "paint" } else { "plastic" }.to_string())).collect() };
         let c = |x: f32, y: f32| [x, y, 0.8];
         let panels = [Panel { name: "bonnet".into(), corners: vec![c(-0.6, 0.8), c(0.6, 0.8), c(0.6, 2.0), c(-0.6, 0.8), c(0.6, 2.0), c(-0.6, 2.0)] }];
         let mut parts = vec![

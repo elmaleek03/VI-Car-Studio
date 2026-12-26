@@ -1,5 +1,22 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.13 (2026-12-27)
+
+- **Part Editor, Wheels**: other rims and tyres, their colours and sizes, and rims of your own from a `.glb` or from Forza Horizon 6.
+- **Part Editor, Rename…** (F2): give a part a name of your own.
+- **Part Editor, Attach to…**: hang one or several added parts on a door, the hood, the trunk or another part, so they open with it.
+- **Car Converter**: a saved conversion opens with its *Configure* and *Materials* steps, to change them and convert again.
+  - Converting again makes the car anew: changes made in the Part Editor are lost. Paint, plates, livery, tuning and sound stay.
+  - Cars saved with an earlier version ask for their model first.
+- **Car Converter, Steering wheel to the other side** (in *Configure*, *How it fits*): for models with their steering wheel on the right. The cabin is mirrored; drivers in the game always sit on the left.
+
+Known limits:
+
+- Checked with the game's files, not yet in the running game.
+- The game car's own parts stay on their bones: duplicate one, then attach the copy.
+- The steering wheel only changes sides when the model's cabin is apart from its body.
+- The Vehicle Browser shows a saved car with the game car's wheels.
+
 ## 0.7.1-linux.12 (2026-12-27)
 
 - Fixed: bumpers, hoods, doors and other panels of converted cars that vanished while driving. linux.11 fixed only a small part of this.

@@ -17,7 +17,7 @@ public sealed record SavedCar(string? Folder, IReadOnlyList<string> Notes, strin
 /// A vehicle whose parts are changed, or that a converted car is put on: opened, filled and saved as a mod. It is what the Windows app's
 /// PartsPage does behind its controls (Views/PartsPage*.cs), step for step, without any control: the Car Converter and the Part Editor share it.
 /// </summary>
-public sealed class CarBench
+public sealed partial class CarBench
 {
     public const string PaintFinish = "#00", LiveryFinish = "livery", GaugesFinish = "gauges", LampFinish = "lamp:";
     private const string OwnSet = "car.";
@@ -78,7 +78,7 @@ public sealed class CarBench
         (b.AddOn, b.Project.Title, b.Project.Clean, b.Project.SeatsDown) = (PartProject.AddOnOf(file), PartProject.TitleOf(file), PartProject.CleanOf(file), PartProject.SeatsOf(file));
         (b.Project.Colour, b.Project.Shine, b.Project.Coat) = PartProject.ColourOf(file);
         b.Project.Cabin = PartProject.CabinOf(file);
-        b.Folder = folder;
+        (b.Folder, b.Recipe) = (folder, Conversion.Read(folder));
         return (b, lost);
     }
 
@@ -232,8 +232,8 @@ public sealed class CarBench
         bool moved = false;
         try
         {
-            if (car.Stance == null && car.OwnWheel == null) return (false, false);
-            var wheels = await CarWheels.LiveAsync(say);
+            // also when nothing is to be done: a car saved over an older one has its own wheels, not that one's
+            var wheels = await WheelsAsync(say);
             if (car.Stance != null)
             {
                 wheels.Set(Vehicle.Name, wheels.Fitted(Vehicle.Name, car.Stance));
@@ -251,7 +251,7 @@ public sealed class CarBench
                 App.Log("parts: the converted car's own rims: no rim of the game is free");
                 return (moved, false);
             }
-            var (_, _, colours) = await wheels.ImportAsync(wheel, slot, false, say, Path.Combine(App.Settings.WorkFolder, "parts", "rims", Vehicle.Name));
+            var (_, _, colours) = await ImportWheelAsync(wheel, slot, false, say);
             // in the colours the car's own maker gave them
             var look = wheels.LookOf(Vehicle.Name) with { Rim = slot.Part };
             for (int l = 0; l < colours.Length; l++)
@@ -585,7 +585,7 @@ public sealed class CarBench
     public async Task<SavedCar> SaveAsync(string name, Action<string> say, EngineSound? engine = null)
     {
         SavedCar No(string why) => new(null, Array.Empty<string>(), why);
-        if (!Project.IsChanged && AddOn == null) return No("Nothing is changed yet.");
+        if (!Project.IsChanged && AddOn == null && !WheelsChanged && Project.Colour == null && Project.Coat == null) return No("Nothing is changed yet.");
         if (AddOn != null && Vehicles.AddOnProblem(AddOn, Project.Vehicle) is { } badName) return No(badName);
         if (!ModInstaller.IsValidName(name)) return No("Use a mod name made of letters, numbers, - or _.");
         var missing = Project.Parts.Where(p => p.Source is { FromGame: false } && (!p.Hidden || p.Whole) && !File.Exists(p.Source.From)).Select(p => $"{p.Label}: {p.Source!.From}").ToList();
@@ -620,7 +620,7 @@ public sealed class CarBench
             // a converted car's livery (its own pictures, from Forza) goes into a texture of its own
             if (Project.Parts.Any(p => !p.IsStock && p.OnCar && !p.Hidden && p.Finish == LiveryFinish)) plan["livery"] = await Liveries.ConvertedPlanAsync(folder, build);
             // what is only in the game's data, or a new car that is as the one it is made of, changes no model
-            if (AddOn != null || Project.Parts.Any(p => p.Tune != null || p.Plate != null || p.Hides != null)) plan["data"] = true;
+            if (AddOn != null || !Project.IsChanged || Project.Parts.Any(p => p.Tune != null || p.Plate != null || p.Hides != null)) plan["data"] = true;
             var said = EditMod.Said;
             EditMod.Said = line => say($"Building… {line}");
             Vehicles.PartsBuilt built;
@@ -638,8 +638,9 @@ public sealed class CarBench
             if (again && await Task.Run(() => PartProject.KeepOthers(folder, build)) > 0) await KeepLiveryAsync(build, notes, say);
             if (again && AddOn != null) await Handling.KeepOwnAsync(folder, build, Project.Vehicle, AddOn);
             ModActions.WriteCar(build, AddOn, Project.Vehicle);
-            // the wheels it is shown with are its own from now on
-            var wheels = await CarWheels.ModOfAsync(Project.Vehicle, again ? SavedPartsMods.Read(folder) : Folder is { } opened ? SavedPartsMods.Read(opened) : null);
+            // the wheels it is shown with are its own from now on, and rims it no longer has go
+            if (Wheels != null) await Task.Run(() => WheelMod.TakeOutImports(build));
+            var wheels = Wheels ?? await CarWheels.ModOfAsync(Project.Vehicle, again ? SavedPartsMods.Read(folder) : Folder is { } opened ? SavedPartsMods.Read(opened) : null);
             var changes = new VehicleChanges(build, Project.Vehicle, AddOn);
             if (wheels != null) await wheels.CopyToAsync(build, changes, Project.Vehicle);
             await VehicleLamps.WriteAsync(build, changes, Project.Vehicle, AddOn ?? Project.Vehicle, Project.Tunes());
@@ -667,14 +668,17 @@ public sealed class CarBench
                 return No($"The game would not take this: {wrong}");
             }
             await Task.Run(() => Project.Save(Path.Combine(build, PartProject.FileName), Paint, AddOn, again ? folder : null));
+            Recipe?.Write(build);
             await ProjectFolder.ReplaceAsync(folder, false, stage => Task.Run(() => MoveFolder(build, stage)));
             App.Log($"parts: saved {Project.Vehicle} to {folder}");
-            if (wheels != null && !open) wheels.Forget(Project.Vehicle);
+            if (wheels != null && wheels != Wheels && !open) wheels.Forget(Project.Vehicle);
             if (open && !again) await EditMod.ReloadEditorsAsync();
             ConvertedCars.Unsaved = null;
             ConvertedCars.Pick(Project.Vehicle, folder);
             foreach (var n in notes) App.Log($"parts: {n}");
             Folder = folder;
+            // read again from there when they are wanted next
+            _reading = null;
             return new(folder, notes);
         }
         catch (Exception ex)

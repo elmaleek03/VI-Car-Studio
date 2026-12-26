@@ -789,6 +789,8 @@ pub struct Options {
     pub yaw: Option<u32>,
     /// a finish of the user's per material name, in place of the one `finish` gives; "none" leaves it out
     pub finishes: HashMap<String, String>,
+    /// puts the cabin, with its steering wheel, on the other side of the car (`driver::swap`)
+    pub swap_side: bool,
 }
 
 /// The finishes a material can be given (`finish`'s), and "none".
@@ -947,6 +949,10 @@ fn guess_paint(parts: &mut [Part], warnings: &mut Vec<String>) {
 pub fn materials(model: &Path, opt: &Options) -> Result<Value> {
     let mut f = load_and_fit(model, None, opt)?;
     guess_paint(&mut f.parts, &mut f.fit.warnings);
+    if opt.swap_side {
+        driver::swap(&mut f.parts, opt);
+    }
+    let side = driver::side(&f.parts);
     let mut by: std::collections::BTreeMap<String, (usize, usize, &str, bool, Option<[f32; 4]>)> = Default::default();
     for p in &f.parts {
         let m = by.entry(p.material.clone()).or_insert((0, 0, finish(p), true, p.colour.map(|c| c.0)));
@@ -965,7 +971,7 @@ pub fn materials(model: &Path, opt: &Options) -> Result<Value> {
         Some(e) if e.eq_ignore_ascii_case("glb") => gltf::Gltf::open(model).ok().and_then(|g| g.document.as_json().extras.as_ref().and_then(|e| serde_json::from_str::<Value>(e.get()).ok())).map_or(Value::Null, |mut e| e["forza"].take()),
         _ => Value::Null,
     };
-    Ok(json!({ "materials": list, "finishes": FINISHES, "warnings": f.fit.warnings, "forza": told }))
+    Ok(json!({ "materials": list, "finishes": FINISHES, "warnings": f.fit.warnings, "forza": told, "steering": side }))
 }
 
 /// What a primitive that is not a wheel should look like in the game.
@@ -1066,6 +1072,9 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
     let donor = Donor { wheels: donor_wheels(&read_vicerpf_glb(&std::fs::read(donor_glb).with_context(|| format!("reading {}", donor_glb.display()))?)?), body };
     let mut f = load_and_fit(model, Some(&donor), opt)?;
     guess_paint(&mut f.parts, &mut f.fit.warnings);
+    if opt.swap_side && driver::swap(&mut f.parts, opt) == 0 {
+        f.fit.warnings.push("The steering wheel stays on its side: the model has no cabin that is apart from its body.".into());
+    }
     for (m, look) in &opt.finishes {
         ensure!(FINISHES.contains(&look.as_str()), "{m}: {look} is not a finish ({})", FINISHES.join(", "));
     }
@@ -1295,7 +1304,7 @@ impl Measures {
     }
     /// The model's own, in its file's units.
     pub fn of_model(model: &Path) -> Result<Self> {
-        let f = load_and_fit(model, None, &Options { fit: None, yaw: None, finishes: HashMap::new() })?;
+        let f = load_and_fit(model, None, &Options { fit: None, yaw: None, finishes: HashMap::new(), swap_side: false })?;
         let w = f.wheels.context("its wheels were not found: no part is named wheel, tyre or rim")?;
         let body = bbox(f.parts.iter().filter(|p| p.kind != Kind::Wheel).flat_map(|p| p.pos.iter())).context("the model is only wheels")?;
         let x = Self::of(w.map(|w| w.centre), body);
@@ -1453,7 +1462,7 @@ mod tests {
     #[test]
     fn a_materials_finish_can_be_chosen() {
         let part = |material: &str| Part { name: "trim".into(), kind: Kind::Other, material: material.into(), colour: None, pos: vec![], nrm: vec![], uv: None, idx: vec![], picture: None, tag: None, opens: None };
-        let mut opt = Options { fit: None, yaw: None, finishes: HashMap::new() };
+        let mut opt = Options { fit: None, yaw: None, finishes: HashMap::new(), swap_side: false };
         assert_eq!(opt.finish_of(&part("Chrome")), "chrome");
         for (material, finish) in [("Leather", "leather"), ("Carpet", "carpet"), ("Fabric", "fabric"), ("Softtrim", "softtrim"), ("Enginepaint", "enginepaint"), ("Enginemetal", "enginemetal"), ("Darkmetal", "darkmetal"), ("Metal", "metal"), ("Plastic", "plastic"), ("Interior_black", "softtrim")] {
             assert_eq!(names_say("Body", material), finish, "{material}");

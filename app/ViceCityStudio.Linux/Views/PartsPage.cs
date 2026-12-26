@@ -33,9 +33,10 @@ public sealed class PartRow : ObservableObject
 }
 
 /// <summary>Moves, turns, resizes, replaces, adds and takes off the parts of a vehicle, with its upgrades, lamps and license plates. What it does is in <see cref="PartsDesk"/>.</summary>
-public sealed class PartsPage : PageBase
+public sealed partial class PartsPage : PageBase
 {
     private sealed record Named(string Name, string? Value) { public override string ToString() => Name; }
+    private sealed record Place(string Name, string Bone, string Detail);
     private sealed record PlateRow(uint? Part, string Name, string Detail);
 
     private static readonly (string, string)[] Lights = { ("White", "FFFFFF"), ("Warm white", "FFC27A"), ("Yellow", "FFD000"), ("Orange", "FF6A00"), ("Red", "FF0000"), ("Pink", "FF1E9B"), ("Purple", "7A1EFF"), ("Blue", "1440FF"), ("Ice blue", "8CC8FF") };
@@ -50,7 +51,7 @@ public sealed class PartsPage : PageBase
     private readonly TextBlock _car = Ui.Text("No vehicle open", 15, muted: true, wrap: false);
     private readonly Button _undo, _redo, _resetAll;
     private readonly ToggleButton[] _tabs;
-    private static readonly (PartTab Tab, string Name)[] TabNames = { (PartTab.Parts, "Parts"), (PartTab.Upgrades, "Upgrades"), (PartTab.Lights, "Lights and places"), (PartTab.Plates, "License plates"), (PartTab.Animations, "Animations") };
+    private static readonly (PartTab Tab, string Name)[] TabNames = { (PartTab.Parts, "Parts"), (PartTab.Upgrades, "Upgrades"), (PartTab.Wheels, "Wheels"), (PartTab.Lights, "Lights and places"), (PartTab.Plates, "License plates"), (PartTab.Animations, "Animations") };
     // ---- left ----
     private readonly TextBox _search = new() { Watermark = "Search" };
     private readonly ComboBox _group = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -66,7 +67,7 @@ public sealed class PartsPage : PageBase
     private readonly StackPanel _partPanel, _posePanel, _lampPanel, _tunePanel, _newPanel, _upgradePanel, _piecePanel, _pieceButtons, _platePanel, _animPanel = Ui.Column(8), _sizeRow;
     private readonly NumericUpDown[] _numbers = new NumericUpDown[9];
     private readonly CheckBox _keepShape = new() { Content = "Keep proportions", IsChecked = true }, _along = new() { IsChecked = true }, _both = new() { Content = "Both sides", IsChecked = true }, _finer = new() { Content = "Smaller pieces" };
-    private readonly Button _other, _flip, _copy, _remove, _reset, _replace, _putInto, _swap, _hides, _same, _pickPieces;
+    private readonly Button _other, _flip, _copy, _remove, _reset, _replace, _putInto, _swap, _hides, _same, _pickPieces, _rename, _attach;
     private readonly ComboBox _finish = new() { HorizontalAlignment = HorizontalAlignment.Stretch }, _bone = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _lampText = Ui.Text(size: 12, muted: true), _colourText = Ui.Text(size: 12), _hidesText = Ui.Text(size: 12, muted: true), _pieceTitle = Ui.Text("", 17, bold: true), _pieceDetail = Ui.Text(size: 12, muted: true);
     private readonly ColourBox _lampColour = new(true, Lights);
@@ -105,6 +106,7 @@ public sealed class PartsPage : PageBase
     public PartsPage()
     {
         Focusable = true;
+        BuildWheels();
         _undo = Ui.Button("Undo", () => Desk(d => d.Undo()));
         _redo = Ui.Button("Redo", () => Desk(d => d.Redo()));
         _resetAll = Ui.Button("Reset all", () => Desk(d => d.ResetAll()));
@@ -157,6 +159,10 @@ public sealed class PartsPage : PageBase
         _reset = Ui.Button("Reset", () => Desk(d => d.Reset()));
         _replace = Ui.Button("Replace ▾", () => { });
         _pickPieces = Ui.Button("Pick single pieces", () => _desk?.SetPieces(true));
+        _rename = Ui.Button("Rename…", RenameAsync);
+        ToolTip.SetTip(_rename, "F2: what it is called here. The game knows it by its bone.");
+        _attach = Ui.Button("Attach to…", AttachAsync);
+        ToolTip.SetTip(_attach, "Hangs it on a door, the hood, the trunk or another part: it opens and comes off with that. It stays where it is.");
         _posePanel = Ui.Column(8, Three("Moved, cm: right, up, back", 0), Three("Turned, degrees", 3), quarters, _sizeRow, _along);
         _finish.SelectionChanged += (_, _) => { if (!_syncing && _finish.SelectedItem is Named n) _desk?.SetFinish(n.Value); };
         _bone.SelectionChanged += (_, _) => { if (!_syncing && _bone.SelectedItem is Named { Value: { } b }) _desk?.SetBone(b); };
@@ -190,7 +196,7 @@ public sealed class PartsPage : PageBase
         _swap = Ui.Button("Make it the car's own", () => Desk(d => { d.Swap(); _result.Show(Severity.Info, "On the car now", "Every one of this car in the game has it. What it replaced is in its place among the upgrades."); }));
         _hides = Ui.Button("Change what it hides…", HidesAsync);
         _upgradePanel = Ui.Column(8, _hidesText, Ui.Wrap(_hides, _swap, _putInto));
-        _partPanel = Ui.Column(12, Ui.Column(2, _title, _detail), _upgradePanel, _lampPanel, _posePanel, _newPanel, Ui.Wrap(_replace, _other, _flip, _copy, _pickPieces, _remove, _reset));
+        _partPanel = Ui.Column(12, Ui.Column(2, _title, _detail), _upgradePanel, _lampPanel, _posePanel, _newPanel, Ui.Wrap(_rename, _attach, _replace, _other, _flip, _copy, _pickPieces, _remove, _reset));
 
         // pieces
         _finer.IsCheckedChanged += (_, _) => { if (!_syncing) _desk?.SetFiner(_finer.IsChecked == true); };
@@ -244,9 +250,9 @@ public sealed class PartsPage : PageBase
         _finding = new Bar(_fix);
 
         var top = Ui.Columns("Auto,16,*,Auto", Ui.Title("Part Editor"), new Panel(), _car, Ui.Row(Ui.Button("Open vehicle…", OpenVehicleAsync), Ui.Button("Open saved…", OpenSavedAsync), _undo, _redo, _resetAll));
-        var left = Ui.Rows("Auto,Auto,*,Auto", _search, _group.With(g => g.Margin = new Thickness(0, 8)), _listCard = Ui.Card(new Panel { Children = { _parts, _upgrades, _plates } }).With(c => c.Padding = new Thickness(4)), _add.With(a => a.Margin = new Thickness(0, 8, 0, 0)));
+        var left = Ui.Rows("Auto,Auto,Auto,*,Auto", _kinds, _search, _group.With(g => g.Margin = new Thickness(0, 8)), _listCard = Ui.Card(new Panel { Children = { _parts, _upgrades, _plates, _wheels } }).With(c => c.Padding = new Thickness(4)), new Panel { Margin = new Thickness(0, 8, 0, 0), Children = { _add, _importWheel } });
         var middle = Ui.Rows("Auto,Auto,*,Auto", _modes, _nightBar, View, _hint.With(h => h.Margin = new Thickness(4, 6, 0, 0)));
-        var right = Ui.Card(new ScrollViewer { Content = new Panel { Children = { _nothing.With(t => t.VerticalAlignment = VerticalAlignment.Top), _partPanel, _piecePanel, _platePanel, _animPanel } } }).With(c => c.Padding = new Thickness(12, 12, 8, 12));
+        var right = Ui.Card(new ScrollViewer { Content = new Panel { Children = { _nothing.With(t => t.VerticalAlignment = VerticalAlignment.Top), _partPanel, _piecePanel, _platePanel, _animPanel, _wheelPanel } } }).With(c => c.Padding = new Thickness(12, 12, 8, 12));
         var bottom = Ui.Column(6, _finding, _result, _bar, _busyText, Ui.Wrap(_name, _paint, _clean, _addOn, _addOnName, _gameTitle, _save, _install, _export, _exportDll, Ui.Button("Open folder", () => _desk?.Bench.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)), _addOnText);
         Content = Ui.Rows("Auto,Auto,*,Auto", top, Ui.Wrap(_tabs).With(t => t.Margin = new Thickness(0, 12, 0, 4)), Ui.Columns("230,12,*,12,270", left, new Panel(), middle, new Panel(), right), bottom.With(b => b.Margin = new Thickness(0, 10, 0, 0)))
             .With(g => g.Margin = new Thickness(20, 16, 20, 8));
@@ -320,7 +326,9 @@ public sealed class PartsPage : PageBase
     internal string NothingText => _nothing.IsVisible ? _nothing.Text ?? "" : "";
     internal bool Busy => _busy;
     internal bool CanSaveNow => _save.IsEnabled;
-    internal bool FitReady => !_reading && !_lighting;
+    internal bool FitReady => !_reading && !_lighting && !_readingWheels && !_dressing;
+    internal ListBox WheelList => _wheels;
+    internal string WheelTitle => _wheelTitle.Text ?? "";
     internal void Search(string words) => _search.Text = words;
     internal void AsNewCar(string? name) { _addOn.IsChecked = name != null; if (name != null) _addOnName.Text = name; }
 
@@ -429,13 +437,14 @@ public sealed class PartsPage : PageBase
         else Sync();
     }
 
-    private void Go(PartTab tab)
+    internal void Go(PartTab tab)
     {
         if (_desk is not { } d) return;
         _syncing = true;
         _search.Text = "";
         _syncing = false;
         d.Go(tab);
+        if (tab == PartTab.Wheels) _ = Ui.Try("Wheels", ReadWheelsAsync);
         if (tab == PartTab.Lights) _ = Ui.Try("Lights and places", async () => { await d.Bench.LampsAsync(); if (_desk == d) Sync(); });
         Sync();
     }
@@ -464,7 +473,7 @@ public sealed class PartsPage : PageBase
             Key.Delete => () => { if (d.PickedCount > 0) _ = CutAsync(false); else d.Remove(); },
             _ when ctrl => null,
             Key.Q => () => SetMode(GizmoMode.None), Key.G or Key.W => () => SetMode(GizmoMode.Move), Key.R or Key.E => () => SetMode(GizmoMode.Turn),
-            Key.S when d.Tab != PartTab.Lights => () => SetMode(GizmoMode.Size), Key.F => Frame, Key.P => () => d.SetPieces(!d.Pieces), Key.Escape => d.PickNone, _ => null
+            Key.S when d.Tab != PartTab.Lights => () => SetMode(GizmoMode.Size), Key.F => Frame, Key.P => () => d.SetPieces(!d.Pieces), Key.F2 => () => _ = Ui.Try("Rename", RenameAsync), Key.Escape => d.PickNone, _ => null
         };
         if (act == null) return;
         act();
@@ -482,6 +491,8 @@ public sealed class PartsPage : PageBase
         if (_desk is not { } d) return;
         _ = ReadFittedAsync();
         _ = LightAsync();
+        _ = DressAsync();
+        WheelsAgain();
     }
 
     private void Show()
@@ -501,7 +512,7 @@ public sealed class PartsPage : PageBase
         _nightBar.IsVisible = d?.Night == true;
         if (d != null) foreach (var b in _nightBar.Children.OfType<ToggleButton>()) (b.IsVisible, b.IsChecked) = (d.Has((string)b.Tag!), d.Switched.Contains((string)b.Tag!));
         _hint.Text = d == null ? "" : pieces ? "Click: pick a piece  ·  Click again: the one behind it  ·  Ctrl+click: pick more  ·  Delete: remove"
-            : tab is PartTab.Plates or PartTab.Animations ? "Drag: look around  ·  Shift+drag: move sideways  ·  Wheel: come closer"
+            : tab is PartTab.Plates or PartTab.Animations or PartTab.Wheels ? "Drag: look around  ·  Shift+drag: move sideways  ·  Wheel: come closer"
             : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: move sideways  ·  Ctrl while dragging a handle: in steps";
         FillList();
         if (d != null)
@@ -517,10 +528,15 @@ public sealed class PartsPage : PageBase
     {
         var d = _desk;
         bool ready = d != null && !_busy;
-        _undo.IsEnabled = ready && d!.Project.CanUndo;
-        _redo.IsEnabled = ready && d!.Project.CanRedo;
+        _undo.IsEnabled = ready && d!.CanUndo;
+        _redo.IsEnabled = ready && d!.CanRedo;
         _resetAll.IsEnabled = ready && d!.CanResetAll;
         _add.IsVisible = d?.Tab is PartTab.Parts or PartTab.Upgrades;
+        _importWheel.IsVisible = d?.Tab == PartTab.Wheels;
+        _importWheel.Content = d?.Tyres == true ? "Import a tyre ▾" : "Import a rim ▾";
+        // Forza's tyres are not read
+        ((MenuItem)((MenuFlyout)_importWheel.Flyout!).Items[1]!).IsEnabled = d?.Tyres != true;
+        _importWheel.IsEnabled = _wheels.IsEnabled = _wheelPanel.IsEnabled = _kinds.IsEnabled = ready && d!.HasWheels;
         _add.IsEnabled = ready && (d!.Tab != PartTab.Upgrades || d.OptionOf(d.Upgrade) != null);
         _partPanel.IsEnabled = _piecePanel.IsEnabled = _platePanel.IsEnabled = _animPanel.IsEnabled = _parts.IsEnabled = _upgrades.IsEnabled = _plates.IsEnabled = _paint.IsEnabled = _clean.IsEnabled = _addOn.IsEnabled = _name.IsEnabled = ready;
         _save.IsEnabled = ready && d!.CanSave && ModInstaller.IsValidName((_name.Text ?? "").Trim()) && (d.Bench.AddOn is not { } n || Vehicles.AddOnProblem(n, d.Project.Vehicle) == null);
@@ -541,7 +557,7 @@ public sealed class PartsPage : PageBase
 
     private void FillList()
     {
-        if (_desk is not { } d) { _group.IsVisible = _upgrades.IsVisible = _plates.IsVisible = false; return; }
+        if (_desk is not { } d) { _group.IsVisible = _upgrades.IsVisible = _plates.IsVisible = _wheels.IsVisible = _kinds.IsVisible = false; return; }
         bool was = _syncing;
         _syncing = true;
         var groups = d.GroupsNow();
@@ -555,6 +571,7 @@ public sealed class PartsPage : PageBase
         (_group.IsVisible, _search.IsVisible) = (d.Tab != PartTab.Animations, d.Tab != PartTab.Animations);
         _listCard.IsVisible = d.Tab != PartTab.Animations;
         (_parts.IsVisible, _upgrades.IsVisible, _plates.IsVisible) = (d.Tab is PartTab.Parts or PartTab.Lights, d.Tab == PartTab.Upgrades, d.Tab == PartTab.Plates);
+        _wheels.IsVisible = _kinds.IsVisible = d.Tab == PartTab.Wheels;
         var (text, group) = (_search.Text ?? "", _group.SelectedItem as string);
         if (_parts.IsVisible)
         {
@@ -570,6 +587,7 @@ public sealed class PartsPage : PageBase
                 if (now.Find(r => r.Id == d.Selection[^1]) is { } last) _parts.ScrollIntoView(last);
             }
         }
+        else if (_wheels.IsVisible) FillWheels(d, text, group);
         else if (_upgrades.IsVisible) FillUpgrades(d, text, group);
         else if (_plates.IsVisible)
         {
@@ -628,20 +646,23 @@ public sealed class PartsPage : PageBase
         _platePanel.IsVisible = tab == PartTab.Plates && d?.HasPlaces == true;
         _animPanel.IsVisible = tab == PartTab.Animations;
         _piecePanel.IsVisible = d?.Pieces == true;
+        _wheelPanel.IsVisible = tab == PartTab.Wheels && d?.HasWheels == true;
         _partPanel.IsVisible = d != null && !_platePanel.IsVisible && !_animPanel.IsVisible && !d.Pieces && (p != null || upgrade != null);
-        _nothing.IsVisible = !_partPanel.IsVisible && !_platePanel.IsVisible && !_animPanel.IsVisible && !_piecePanel.IsVisible;
+        _nothing.IsVisible = !_partPanel.IsVisible && !_platePanel.IsVisible && !_animPanel.IsVisible && !_piecePanel.IsVisible && !_wheelPanel.IsVisible;
         if (d == null) { _nothing.Text = "Open a vehicle of the game, or a car you saved"; return; }
         if (d.Hint != null && _nothing.IsVisible) _nothing.Text = d.Hint;
         else _nothing.Text = tab switch
         {
             PartTab.Upgrades => d.Bench.Options.Count == 0 && d.SparesNow().Count == 0 ? "The game has no tuning parts for this vehicle" : "Pick an upgrade on the left to see it on the car" + Note(d.Bench.UpgradeNote),
             PartTab.Lights => "Click a lamp, an exhaust or a license plate to edit it" + Note(d.Bench.LampNote),
+            PartTab.Wheels => d.Wheels == null ? "Reading the game's wheels…" : "This vehicle has no wheels to change",
             PartTab.Plates => "This vehicle has no place for a license plate",
             _ => "Click a part to edit it"
         };
         static string Note(string? n) => n == null ? "" : $"\n\n{n}";
         if (_platePanel.IsVisible) ShowPlate(d);
         if (_animPanel.IsVisible) ShowOpenings(d);
+        if (_wheelPanel.IsVisible) ShowWheels(d);
         if (_piecePanel.IsVisible) ShowPieces(d);
         if (_partPanel.IsVisible) ShowPart(d, p, upgrade);
     }
@@ -689,6 +710,13 @@ public sealed class PartsPage : PageBase
         _other.Content = light ? "Mirror to other side" : "Copy to other side";
         _pickPieces.IsVisible = one && d.CanPick && PartsDesk.HasPieces(p!);
         _remove.IsVisible = p != null;
+        _rename.IsVisible = one;
+        // the game's own parts are on bones of their own, and what is in a tuning option hangs where the option does
+        var free = d.Attachable;
+        (_attach.IsVisible, _attach.IsEnabled) = (!light && upgrade == null && p != null, free.Count == all.Count);
+        ToolTip.SetTip(_attach, _attach.IsEnabled ? "Hangs it on a door, the hood, the trunk or another part: it opens and comes off with that. It stays where it is."
+            : "The game car's own parts stay on their bones. Duplicate it and attach the copy.");
+        ToolTip.SetShowOnDisabled(_attach, true);
         _remove.Content = light ? all.Any(CarBench.IsPlate) ? gone ? "Put back" : "Take off" : gone ? "Switch on" : "Switch off" : gone ? "Put back" : "Remove";
         _reset.Content = upgrade != null && option != null ? "Use the game's" : "Reset";
         _reset.IsEnabled = upgrade != null ? d.CanResetUpgrade : true;
@@ -712,6 +740,20 @@ public sealed class PartsPage : PageBase
         _finish.SelectedItem = ((List<Named>)_finish.ItemsSource!).FirstOrDefault(f => f.Value == now) ?? ((List<Named>)_finish.ItemsSource!)[0];
         _bone.SelectedItem = ((List<Named>)_bone.ItemsSource!).FirstOrDefault(b => b.Value == p.Bone);
         ((Control)_bone.Parent!).IsVisible = p.OnCar;
+    }
+
+    private async Task RenameAsync()
+    {
+        if (_desk is not { Selection.Count: 1, Primary: { } p } d || _busy) return;
+        if (await Choose.TextAsync("Rename", p.Label, $"Only for you, here in the editor: the game calls it {p.Bone}. Leave it empty for \"{p.Was ?? p.Label}\".", "Rename") is { } name) d.Rename(p.Id, name);
+    }
+
+    private async Task AttachAsync()
+    {
+        if (_desk is not { } d || _busy || d.Attachable is not { Count: > 0 } those) return;
+        var places = d.Places().Select(p => new Place(p.Name, p.Bone, p.Detail)).ToList();
+        var now = those.Select(p => p.Bone).Distinct().Count() == 1 ? places.FirstOrDefault(p => p.Bone == those[0].Bone) : null;
+        if (await Choose.FromAsync(those.Count == 1 ? $"Attach {those[0].Label} to…" : $"Attach {those.Count} parts to…", places, p => (p.Name, $"{p.Detail}  ·  {p.Bone}"), "Attach", now) is { } to) d.SetBone(to.Bone);
     }
 
     private void ShowNumbers(PartsDesk d)

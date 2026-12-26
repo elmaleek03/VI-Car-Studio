@@ -161,6 +161,35 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         Keep("other-hood"); await shot("parts-hood");
         D.SetFinish(null);
 
+        // ---- names, and what parts hang on ----
+        await Press(Key.F2, PhysicalKey.F2); await shot("parts-rename"); await Press(Key.Escape, PhysicalKey.Escape);
+        var called = put.Label;
+        D.Rename(put.Id, "  Shaker hood "); await Task.Delay(60);
+        check("a part takes another name", D.Primary!.Label == "Shaker hood" && _page.TitleText == "Shaker hood", _page.TitleText);
+        D.Undo();
+        check("undo gives the old one back", D.Primary!.Label == called && D.Primary.Was == null, "");
+        D.Redo(); D.Rename(put.Id, "");
+        check("an empty name is the first one", D.Primary!.Label == called && D.Primary.Was == null, "");
+        D.Rename(Part("door_pside_f").Id, "Right door");
+        check("one of the game's takes one too, and that is no change to the game", Part("door_pside_f") is { Label: "Right door", IsChanged: false }, "");
+        var (onHood, box) = (put.Bone, D.BoxOf(new[] { D.Project[put.Id]! }));
+        D.Select(put.Id); D.Duplicate(); var second = D.Primary!.Id;
+        D.Select(new[] { put.Id, second });
+        check("several parts can be attached at once", D.Attachable.Count == 2 && D.Places().Count > 10, string.Join(", ", D.Places().Take(5).Select(p => $"{p.Name} ({p.Detail})")));
+        D.SetBone("door_dside_f"); await Task.Delay(60);
+        check("they hang on the door", D.Selected.All(p => p.Bone == "door_dside_f") && D.Attached(Part("door_dside_f")).Contains(second), "");
+        check("and stay where they are", Near(Middle(D.BoxOf(new[] { D.Project[put.Id]! })), Middle(box)), "");
+        var with2 = Middle(D.BoxOf(new[] { D.Project[second]! }));
+        D.Select(Part("door_dside_f").Id); D.EditPose(p => p with { Move = new(0, 0.3f, 0) });
+        check("what moves the door moves them", Near(Middle(D.BoxOf(new[] { D.Project[second]! })), with2 + new Vector3(0, 0.3f, 0)), "");
+        D.Undo(); D.Undo();
+        check("one undo takes them all off it", D.Project[put.Id]!.Bone == onHood && D.Project[second]!.Bone == onHood, "");
+        D.Select(second); D.Remove(); D.Select(put.Id);
+        await shot("parts-attach");
+        D.Select(Part("door_dside_f").Id);
+        check("the game's own part can't leave its bone", D.Attachable.Count == 0, "");
+        D.Select(put.Id);
+
         // ---- upgrades ----
         D.Go(PartTab.Upgrades); await Settled();
         Console.WriteLine($"        {D.Bench.Options.Count} options: {string.Join(", ", D.Bench.Options.GroupBy(o => o.Slot).Select(g => $"{CarOptions.SlotOf(g.Key).Name} {g.Count()}"))}");
@@ -236,7 +265,7 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         var old = D.Bench;
         await _page.OpenSavedAsync(folder); await Settled();
         check("it opens again as it was", D.Bench != old && Near(Part("door_dside_f").Pose.Move, new(0, 0.2f, 0)) && D.Project.Colour == "123FA8" && D.Project[lamp.Id]?.Tune?.Colour == "7A1EFF" && D.Look.Text == "LINUX 6"
-            && Part("bonnet_mesh").Hidden && D.Project.Parts.Any(p => !p.IsStock && p.Bone == put.Bone), $"{_page.Result.Title} {_page.Result.Message}");
+            && Part("door_pside_f").Label == "Right door" && Part("bonnet_mesh").Hidden && D.Project.Parts.Any(p => !p.IsStock && p.Bone == put.Bone), $"{_page.Result.Title} {_page.Result.Message}");
         await _page.SaveAsync();
         check("it is saved again over itself", _page.Result.Title == "Saved", $"{_page.Result.Title}: {_page.Result.Message}");
     }

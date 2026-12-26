@@ -5,7 +5,7 @@ using GTA6TechStudio.Services;
 
 namespace GTA6TechStudio;
 
-public enum PartTab { Parts, Upgrades, Lights, Plates, Animations }
+public enum PartTab { Parts, Upgrades, Wheels, Lights, Plates, Animations }
 
 /// <summary>A part of a vehicle to take: one of its pieces, or an add-on model (<paramref name="Entry"/>).</summary>
 public sealed record PickedPart(VehicleInfo Vehicle, string Name, string? Entry, string Title, string Group, string Detail)
@@ -84,7 +84,7 @@ public sealed partial class PartsDesk
     private void Tidy()
     {
         Dress();
-        Selection.RemoveAll(id => Project[id] is not { } p || p.Option != null && !_fitted.Contains(p.Option) || Tab is PartTab.Animations or PartTab.Plates);
+        Selection.RemoveAll(id => Project[id] is not { } p || p.Option != null && !_fitted.Contains(p.Option) || Tab is PartTab.Animations or PartTab.Plates or PartTab.Wheels);
         if (Pieces && (!CanPick || Selection.Count > 0)) Pieces = false;
         if (!Pieces) { _clicked = null; _picks.Clear(); if (Tab != PartTab.Animations) _open.Clear(); }
         foreach (var id in _picks.Where(k => Project[k.Key] is not { } p || !InView(p) || Bench.ShapeOf(p) != k.Value.Shape || Tab == PartTab.Upgrades && KeyOf(p) != Upgrade).Select(k => k.Key).ToList()) _picks.Remove(id);
@@ -144,6 +144,7 @@ public sealed partial class PartsDesk
     {
         PartTab.Lights => Project.Parts.Where(p => p.Light).Select(p => VehicleLamps.KindOf(p.Bone)).Distinct().OrderBy(OrderOf).Select(k => k.Name).Prepend(AllLamps).ToList(),
         PartTab.Upgrades => Bench.Options.GroupBy(o => o.Slot).Select(g => CarOptions.SlotOf(g.Key).Name).Concat(Project.Parts.Any(p => p.IsSpare) ? new[] { Spares } : Array.Empty<string>()).Distinct().Prepend(AllUpgrades).ToList(),
+        PartTab.Wheels => HasWheels ? WheelStyles() : new[] { AllStyles },
         PartTab.Plates => Plates.Designs.Select(d => d.Group).Distinct().Prepend(AllPlates).ToList(),
         _ => PartNames.Groups
     };
@@ -201,7 +202,7 @@ public sealed partial class PartsDesk
     public void Click(Vector2 at, bool more, ViewCamera eyes)
     {
         Hint = null;
-        if (Tab is PartTab.Plates or PartTab.Animations) return;
+        if (Tab is PartTab.Plates or PartTab.Animations or PartTab.Wheels) return;
         var ray = eyes.Ray(at);
         if (Pieces && ClickPiece(ray, more)) return;
         if (Tab == PartTab.Lights)
@@ -353,8 +354,14 @@ public sealed partial class PartsDesk
         Edited();
     }
 
-    public void Undo() { if (!Gizmo.Dragging && Project.CanUndo) { Project.Undo(); Edited(); } }
-    public void Redo() { if (!Gizmo.Dragging && Project.CanRedo) { Project.Redo(); Edited(); } }
+    // the wheels have steps of their own
+    public bool CanUndo => Tab == PartTab.Wheels ? Wheels?.CanUndo == true : Project.CanUndo;
+    public bool CanRedo => Tab == PartTab.Wheels ? Wheels?.CanRedo == true : Project.CanRedo;
+    public void Undo() { if (!Gizmo.Dragging && CanUndo) { if (Tab == PartTab.Wheels) Wheels!.Undo(); else Project.Undo(); Edited(); } }
+    public void Redo() { if (!Gizmo.Dragging && CanRedo) { if (Tab == PartTab.Wheels) Wheels!.Redo(); else Project.Redo(); Edited(); } }
+
+    /// <summary>Gives a part another name in the editor; an empty one gives it its first name back.</summary>
+    public void Rename(int id, string name) => Change(new[] { id }, p => p.Called(name));
 
     public void Toggle(PartState p) => Change(OtherSides(new[] { p }).Select(o => o.Other.Id).Append(p.Id).ToList(), x => x with { Hidden = !p.Hidden });
 
@@ -369,6 +376,7 @@ public sealed partial class PartsDesk
     public bool CanResetAll => Tab switch
     {
         PartTab.Plates => !Look.IsStock,
+        PartTab.Wheels => !WheelsNow.IsStock,
         PartTab.Lights => Project.Parts.Any(p => p.Light && p.IsEdited),
         PartTab.Upgrades => !Project.IsConverted && Project.Parts.Any(p => p.Option != null && p.IsChanged),
         _ => Project.IsChanged
@@ -378,6 +386,7 @@ public sealed partial class PartsDesk
     public void ResetAll()
     {
         if (Tab == PartTab.Plates) { ChangePlate(_ => PlateLook.Stock); return; }
+        if (Tab == PartTab.Wheels) { ChangeWheels(_ => WheelLook.Stock); return; }
         if (Tab == PartTab.Lights) Project.ResetLights(); else if (Tab == PartTab.Upgrades) Project.ResetOptions(); else Project.ResetAll();
         Edited();
     }
@@ -446,7 +455,23 @@ public sealed partial class PartsDesk
     }
 
     public void SetFinish(string? finish) { if (Primary is { IsStock: false } p) Change(new[] { p.Id }, x => x with { Finish = finish }); }
-    public void SetBone(string bone) { if (Primary is { IsStock: false } p) Change(new[] { p.Id }, x => x with { Bone = bone }); }
+
+    /// <summary>The selected parts that can hang on another part of the car: those that were put on it. The game's own are the bones themselves.</summary>
+    public List<PartState> Attachable => Selected.Where(p => p is { IsStock: false, OnCar: true }).ToList();
+
+    /// <summary>Hangs the selected new parts on a bone of the car: they open, fall off and move with what is there. They stay where they are.</summary>
+    public void SetBone(string bone) { if (Attachable is { Count: > 0 } those) Change(those.Select(p => p.Id).ToList(), x => x with { Bone = bone, Seat = x.Seat == null ? null : bone }); }
+
+    /// <summary>What parts can hang on, those that open first, with what that means.</summary>
+    public List<(string Name, string Bone, string Detail)> Places()
+    {
+        var body = Bench.BodyBone();
+        return Project.Parts.Where(p => p.IsStock && p.OnCar).Select(p =>
+        {
+            var opens = OpeningOf(p.Bone);
+            return (p.Label, p.Bone, Detail: opens != null ? $"Opens with the {opens.Name.ToLowerInvariant()}" : p.Bone == body ? "Stays where it is" : PartNames.Group(p.Bone), Order: p.Bone == body ? 0 : opens?.Bone == p.Bone ? 1 : opens != null ? 2 : 3);
+        }).OrderBy(p => p.Order).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase).Select(p => (p.Label, p.Bone, p.Detail)).ToList();
+    }
 
     /// <summary>What a new part can be made of, by name; null is what fits its place.</summary>
     public List<(string Name, string? Value)> Finishes()
@@ -562,5 +587,5 @@ public sealed partial class PartsDesk
     public void SetShine(string? colour) { if (Project.Colour == null) return; Project.Shine = colour; Edited(); }
     public void SetCoat(string? coat) { Project.Coat = coat; Edited(); }
 
-    public bool CanSave => Project.IsChanged || Bench.AddOn != null || Project.Colour != null || Project.Coat != null;
+    public bool CanSave => Project.IsChanged || Bench.AddOn != null || Bench.WheelsChanged || Project.Colour != null || Project.Coat != null;
 }

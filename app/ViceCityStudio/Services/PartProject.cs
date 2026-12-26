@@ -90,6 +90,8 @@ public sealed record PartState
     /// <summary>The bone: a stock piece's own, or the one an added part hangs on.</summary>
     public string Bone { get; init; } = "";
     public string Label { get; init; } = "";
+    /// <summary>What it was called before it was given another name, or null.</summary>
+    public string? Was { get; init; }
     public bool Hidden { get; init; }
     public PartPose Pose { get; init; } = PartPose.None;
     /// <summary>Null: a stock piece.</summary>
@@ -137,6 +139,9 @@ public sealed record PartState
     private bool IsPut => !IsStock || Hidden || !Pose.IsNone || Tune != null || Hides != null;
     /// <summary>Changed by hand: what a converted car brought is its own.</summary>
     [JsonIgnore] public bool IsEdited => Home == null ? IsPut : Hidden != Home.Hidden || Pose != Home.Pose || Tune != Home.Tune;
+
+    /// <summary>With another name in the editor; an empty one gives it its first name back. The game knows it by its bone.</summary>
+    public PartState Called(string name) => name.Trim() is { Length: > 0 } n && n != (Was ?? Label) ? this with { Label = n, Was = Was ?? Label } : this with { Label = Was ?? Label, Was = null };
 
     /// <summary>Back to how it was before it was changed by hand.</summary>
     public PartState AsItWas() => this with { Pose = Home?.Pose ?? PartPose.None, Hidden = Home?.Hidden ?? (!IsStock && Hidden), Tune = Home?.Tune };
@@ -615,7 +620,7 @@ public sealed class PartProject
         var forza = Forza?.DeepClone();
         foreach (var u in forza?["upgrades"]?.AsArray() ?? new())
             if (u?["n"]?.ToString() is { } n) u["fitted"] = Parts.FirstOrDefault(p => p.Set == n) is { } p ? p.IsSpare ? null : p.Option ?? "on the car" : null;
-        var saved = new Saved(Vehicle, paint, Parts.Where(p => p.IsChanged).Select(Keep).ToArray(), addOn, forza, Clean, Title, SeatsDown, Colour, Colour == null ? null : Shine, Coat, Cabin);
+        var saved = new Saved(Vehicle, paint, Parts.Where(p => p.IsChanged || p.Was != null).Select(Keep).ToArray(), addOn, forza, Clean, Title, SeatsDown, Colour, Colour == null ? null : Shine, Coat, Cabin);
         File.WriteAllText(path, JsonSerializer.Serialize(saved, Options));
     }
 
@@ -659,7 +664,7 @@ public sealed class PartProject
         foreach (var s in saved)
         {
             if (!s.IsStock) parts.Add(s with { Id = _nextId++ });
-            else if (parts.FindIndex(p => p.IsStock && p.Light == s.Light && p.Option == s.Option && p.Bone == s.Bone) is var i and >= 0) parts[i] = parts[i] with { Hidden = s.Hidden, Pose = s.Pose, Tune = s.Tune, Home = s.Home, Hides = s.Hides, Plate = s.Plate };
+            else if (parts.FindIndex(p => p.IsStock && p.Light == s.Light && p.Option == s.Option && p.Bone == s.Bone) is var i and >= 0) parts[i] = parts[i] with { Hidden = s.Hidden, Pose = s.Pose, Tune = s.Tune, Home = s.Home, Hides = s.Hides, Plate = s.Plate, Label = s.Was != null ? s.Label : parts[i].Label, Was = s.Was };
             else missing++;
         }
         Parts = parts.ToArray();

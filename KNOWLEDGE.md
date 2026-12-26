@@ -1527,6 +1527,19 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
     gear, akane final drive; tu3).
   - Whether the game drives differently with them is **UNVERIFIED**. Game proof waits for the owner's run.
 
+### Linux app: wheels, reopened conversions, the steering wheel's side (0.7.1-linux.13), 2026-12-27, all **[offline]**
+
+- **Wheels belong to the open car** (`CarBench.Wheels.cs`), not to the one mod being edited as on Windows. Imported rims wait in the work folder (`parts/rims/`) and go into the mod when the car is saved; a rim that is no longer on goes out of it then.
+- **`vcs-sources/conversion.json`** (`Conversion.cs`) keeps the model's path, the pack it came from, the fit, the finishes and the options. `vcs-sources` is in no install or export. Without it, or without the model, the Car Converter asks for the file.
+- **`--swap-side`** (`driver::swap`) mirrors what isn't paint, glass, a lamp, a wheel or an upgrade, between the panes. The player isn't turned: the game's drivers sit on the left. A steering wheel only turns with the hands when it ends up near the donor's.
+- `size` of a wheel is its radius: the wheel gets twice as much higher, and the tyre stands that much lower in the picture.
+
+### Wipers and openings of the game's cars, 2026-12-27, **[offline]**
+
+- Bones: `wiper_arm_{lf,rf,lr}_parent`, `_mover` and the arm, and `wiper_blade_...`. The arm turns about its parent's local Y and is parked nearly flat. The '95 Cheetah and the Drafter have blades weighted to them, the Akane has none.
+- No angle or speed of the sweep was found in the data. The converter does nothing for these bones, so the wipers of an imported model probably stay still.
+- How far doors, hood and trunk open is in the car's `_hi.zft`: records of 11 values, then the bone's hash (Drafter about 72 to 75 degrees). The app's Animations tab guesses 65, 50 and 55 (`Openings`).
+
 ## Menus, scripts and buttons
 
 - Menus are `pause_menu/screens/...zmt` in `data.rpf/data/ui/ui_content.rpf`, with textures in

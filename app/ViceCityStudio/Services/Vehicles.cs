@@ -286,14 +286,15 @@ public static class Vehicles
 
     /// <summary>Fits a car model onto a vehicle and sorts it into parts, kept as <paramref name="name"/> in the work folder.</summary>
     /// <param name="finishes">The user's finish per material name ("none" leaves one out), in place of the converter's.</param>
-    public static async Task<SplitCar> SplitAsync(string model, VehicleInfo donor, string fit, int turns, string name, IReadOnlyDictionary<string, string>? finishes = null)
+    public static async Task<SplitCar> SplitAsync(string model, VehicleInfo donor, string fit, int turns, string name, IReadOnlyDictionary<string, string>? finishes = null, bool swapSide = false)
     {
         var entry = donor.Models[0];
         var args = new List<string>
         {
             "car-split", model, "--game", S.GameFolder, "--entry", entry, "--donor-glb", await ConvertAsync(entry), "--fit", fit,
-            "--out", Path.Combine(S.WorkFolder, "parts", "cars", $"{name}-on-{donor.Name}-{fit}{turns}")
+            "--out", Path.Combine(S.WorkFolder, "parts", "cars", $"{name}-on-{donor.Name}-{fit}{turns}{(swapSide ? "-swapped" : "")}")
         };
+        if (swapSide) args.Add("--swap-side");
         if (turns > 0) args.AddRange(new[] { "--yaw", turns.ToString() });
         if (finishes is { Count: > 0 }) args.AddRange(new[] { "--finishes", JsonSerializer.Serialize(finishes) });
         var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Core, args), $"Fitting {Path.GetFileName(model)}");
@@ -302,18 +303,24 @@ public static class Vehicles
             (string?)(node["fit"]?["warnings"] as JsonArray)?.FirstOrDefault(), (string?)node["cabin"]);
     }
 
+    /// <summary>Said of a model whose steering wheel is where the game seats nobody.</summary>
+    public const string OnTheRight = "Its steering wheel is on the right, but drivers in the game sit on the left.";
+
     /// <summary>
     /// Each material of a car model, as the converter takes it: its triangles, the finish it gets on the game car, the
     /// one it guessed, and whether it is a wheel's (the game car keeps its own wheels). Also the finishes there are.
     /// </summary>
     /// <remarks>Of a Forza car also what of it was changed, and its upgrades.</remarks>
-    public static async Task<(List<CarMaterial> Materials, List<string> Finishes, List<string> Warnings, JsonNode? Forza)> MaterialsAsync(string model, int turns)
+    public static async Task<(List<CarMaterial> Materials, List<string> Finishes, List<string> Warnings, JsonNode? Forza)> MaterialsAsync(string model, int turns, bool swapSide = false)
     {
         var args = new List<string> { "car-materials", model };
+        if (swapSide) args.Add("--swap-side");
         if (turns > 0) args.AddRange(new[] { "--yaw", turns.ToString() });
         var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Core, args), $"Reading the materials of {Path.GetFileName(model)}");
+        var warnings = node["warnings"].Deserialize<List<string>>(Json) ?? new();
+        if ((string?)node["steering"] == "right" && node["forza"] == null) warnings.Insert(0, OnTheRight);
         return (node["materials"].Deserialize<List<CarMaterial>>(Json) ?? new(), node["finishes"].Deserialize<List<string>>(Json) ?? new(),
-            node["warnings"].Deserialize<List<string>>(Json) ?? new(), node["forza"]?.DeepClone());
+            warnings, node["forza"]?.DeepClone());
     }
 
     /// <summary>Writes the models of a part plan (see <see cref="PartProject.Plan"/>) into a mod's folder. Returns what could not be done.</summary>

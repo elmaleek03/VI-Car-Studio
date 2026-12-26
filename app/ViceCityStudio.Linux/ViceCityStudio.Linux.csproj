@@ -6,7 +6,7 @@
     <RootNamespace>GTA6TechStudio</RootNamespace>
     <AssemblyName>vice-city-studio</AssemblyName>
     <!-- the Windows version it is made from, and a number that goes up with each package of this app (CHANGELOG.md, git tag v<version>) -->
-    <Version>0.7.1-linux.12</Version>
+    <Version>0.7.1-linux.13</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

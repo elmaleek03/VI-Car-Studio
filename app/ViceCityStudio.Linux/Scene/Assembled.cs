@@ -81,8 +81,7 @@ public static class Assembled
     {
         var made = new Maker();
         var looks = new Looks(bench);
-        var wheels = bench.Scene.Pieces.Where(p => p.Wheel).Select(p => p.Name).ToHashSet();
-        foreach (var mesh in bench.View.Meshes.Where(m => wheels.Contains(m.Piece))) made.Add(mesh, bench.View.Materials[mesh.MaterialIndex], Matrix4x4.Identity);
+        AddWheels(made, bench);
         foreach (var part in bench.Project.Parts.Where(p => !p.Light && p.OnCar && !p.Hidden))
         {
             if (bench.ShapeOf(part) is not { } shape) continue;
@@ -90,6 +89,17 @@ public static class Assembled
             foreach (var mesh in shape.Meshes) made.Add(mesh, shape.Scene.Materials[mesh.MaterialIndex], bench.Place(part), look ?? looks.Of(part, shape.Scene.Materials[mesh.MaterialIndex]));
         }
         return made.Scene;
+    }
+
+    internal static void AddWheels(Maker made, CarBench bench)
+    {
+        // changed ones have a colour of the screen and nothing else
+        bool own = bench.WheelView != null;
+        foreach (var (mesh, m) in bench.WheelMeshes())
+            made.Add(mesh, m, Matrix4x4.Identity, !own ? null : ("wheel", x => x with
+            {
+                Colour = new(Looks.Linear(new Vector3(m.BaseColor.Red, m.BaseColor.Green, m.BaseColor.Blue)), 1), Metal = m.Name == "tyre" ? 0 : 0.6f, Roughness = m.Name == "tyre" ? 0.9f : 0.35f
+            }));
     }
 
     /// <summary>How the parts of a car look in the game.</summary>

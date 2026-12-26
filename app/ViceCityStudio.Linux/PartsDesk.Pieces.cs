@@ -249,8 +249,7 @@ public sealed partial class PartsDesk
             : _nightView.Lamps.Where(l => VehicleLamps.KindOf(l.Part.Bone).Id is not ("headlight" or "highbeam" or "foglight") && l.Lamp.Reach > 0.05f).OrderByDescending(l => l.Lamp.Power).Take(8)
                 .Select(l => new Spot3D(l.Lamp.At, l.Lamp.Way, l.Lamp.Colour, l.Lamp.Power * NightLights.OnPaint, l.Lamp.Reach, l.Lamp.Outer)).ToList() });
         var looks = new Assembled.Looks(Bench);
-        foreach (var w in Bench.Scene.Pieces.Where(p => p.Wheel))
-            if (Bench.StockShape(w.Name) is { } wheel) foreach (var m in wheel.Meshes) made.Add(m, wheel.Scene.Materials[m.MaterialIndex], Matrix4x4.Identity);
+        Assembled.AddWheels(made, Bench);
         foreach (var p in Project.Parts.Where(p => !p.Light && InView(p)))
         {
             if (Bench.ShapeOf(p) is not { } shape) continue;

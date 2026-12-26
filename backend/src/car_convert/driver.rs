@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Group, Kind, Mat4, Part, Tag, Wheel, bbox, normalize, sub};
+use super::{Group, Kind, Mat4, Options, Part, Tag, Wheel, bbox, is_lamp, islands, normalize, sub};
 
 type V3 = [f32; 3];
 
@@ -109,6 +109,64 @@ fn named(p: &Part, what: &str) -> bool {
     })
 }
 
+/// The side the model's steering wheel is on, when it has one that is named so.
+pub(super) fn side(parts: &[Part]) -> Option<&'static str> {
+    let car = bbox(parts.iter().filter(|p| p.kind != Kind::Wheel).flat_map(|p| &p.pos))?;
+    let wheel = bbox(parts.iter().filter(|p| named(p, "steeringwheel")).flat_map(|p| &p.pos))?;
+    let off = ((wheel.0[0] + wheel.1[0]) - (car.0[0] + car.1[0])) / 2.0 / (car.1[0] - car.0[0]).max(1e-3);
+    (off.abs() > 0.05).then_some(if off > 0.0 { "right" } else { "left" })
+}
+
+/// What is under the car or before the driver's feet though it lies between the panes: it stays on its side.
+const OUTSIDE: &[&str] = &["exhaust", "chassis", "underbody", "undercarriage", "suspension", "engine", "driveshaft", "brake", "caliper"];
+
+/// Puts the cabin on the other side of the car, piece by piece: all that lies between the panes and isn't paint, glass or a
+/// lamp. The game seats drivers on the left only. Returns how many triangles went over.
+pub(super) fn swap(parts: &mut [Part], opt: &Options) -> usize {
+    let Some(car) = bbox(parts.iter().filter(|p| p.kind != Kind::Wheel).flat_map(|p| &p.pos)) else { return 0 };
+    let mid = (car.0[0] + car.1[0]) / 2.0;
+    // the glass over the waist: headlights have some too
+    let waist = car.0[2] + (car.1[2] - car.0[2]) * 0.55;
+    let panes = parts.iter().filter(|p| p.kind != Kind::Wheel && opt.finish_of(p) == "glass").flat_map(|p| &p.pos).filter(|v| v[2] > waist);
+    let Some(room) = bbox(panes) else { return 0 };
+    let mut went = 0;
+    for p in parts.iter_mut() {
+        let look = opt.finish_of(p);
+        if p.kind == Kind::Wheel || matches!(look, "paint" | "glass" | "livery" | "none") || is_lamp(look) || matches!(p.tag, Some(Tag::Upgrade(..))) || OUTSIDE.iter().any(|n| named(p, n)) {
+            continue;
+        }
+        // corners that two pieces share can't be: pieces hang together by their corners
+        let (mut seen, mut over) = (vec![false; p.pos.len()], Vec::new());
+        for piece in islands(&p.pos, &p.idx) {
+            let corners: Vec<usize> = piece.iter().flat_map(|&t| &p.idx[3 * t..3 * t + 3]).map(|&i| i as usize).collect();
+            let Some(b) = bbox(corners.iter().map(|&i| &p.pos[i])) else { continue };
+            // from the pedals under the windscreen to the rear window, up to the roof
+            if b.0[0] > room.0[0] && b.1[0] < room.1[0] && b.0[1] > room.0[1] && b.1[1] < room.1[1] + 0.25 && b.1[2] < room.1[2] + 0.03 {
+                went += piece.len();
+                over.push((piece, corners));
+            }
+        }
+        for (piece, corners) in over {
+            for t in piece {
+                p.idx.swap(3 * t + 1, 3 * t + 2);
+            }
+            // a picture on it stays readable
+            let wide = p.uv.as_ref().map(|uv| corners.iter().fold((f32::MAX, f32::MIN), |a, &i| (a.0.min(uv[i][0]), a.1.max(uv[i][0]))));
+            for i in corners {
+                if std::mem::replace(&mut seen[i], true) {
+                    continue;
+                }
+                p.pos[i][0] = 2.0 * mid - p.pos[i][0];
+                p.nrm[i][0] = -p.nrm[i][0];
+                if let (Some(uv), Some((lo, hi))) = (&mut p.uv, wide) {
+                    uv[i][0] = lo + hi - uv[i][0];
+                }
+            }
+        }
+    }
+    went
+}
+
 /// Puts the model's steering wheel where the donor's is, to turn with it, and its front seats behind the driver's back.
 /// `seat`: the driver's, with the place of the donor's own back rest.
 pub(super) fn fit(parts: &mut [Part], steering: Option<&Steering>, seat: Option<(V3, f32)>) -> Driver {
@@ -205,6 +263,40 @@ mod tests {
         let mut ps: Vec<V3> = (0..64).map(|i| i as f32 / 64.0 * std::f32::consts::TAU).map(|a| std::array::from_fn(|k| c[k] + [1.0, 0.0, 0.0][k] * r * a.cos() + v[k] * r * a.sin())).collect();
         ps.extend((0..8).map(|i| std::array::from_fn(|k| c[k] + n[k] * 0.05 * i as f32 / 8.0)));
         (ps, n)
+    }
+
+    #[test]
+    fn a_cabin_goes_to_the_other_side() {
+        let square = |x: f32, y: f32, z: f32, r: f32| vec![[x - r, y - r, z], [x + r, y - r, z], [x + r, y + r, z]];
+        let look = |mut p: Part, m: &str| {
+            p.material = m.into();
+            p
+        };
+        let tri = || vec![0, 1, 2];
+        let mut dial = part("Dials", Kind::Other, square(0.4, 0.6, 0.9, 0.05), tri());
+        dial.uv = Some(vec![[0.2, 0.0], [0.4, 0.0], [0.4, 1.0]]);
+        // the wheel and the seat of one mesh, one of them under the car
+        let mut both = square(0.36, 0.5, 0.9, 0.18);
+        both.extend(square(0.36, -2.0, 0.3, 0.1));
+        let mut parts = vec![
+            look(part("Body", Kind::Paint, [square(0.0, 0.0, 0.0, 1.0), square(0.0, 0.0, 1.4, 1.0)].concat(), (0..6).collect()), "Paint"),
+            look(part("Windows", Kind::Glass, [square(0.0, 0.0, 1.0, 0.8), square(0.0, 0.0, 1.35, 0.8)].concat(), (0..6).collect()), "Glass"),
+            part("SteeringWheel", Kind::Other, both.clone(), (0..6).collect()),
+            dial,
+            part("Exhaust", Kind::Other, square(0.3, 0.0, 0.2, 0.05), tri()),
+        ];
+        let opt = Options { fit: None, yaw: None, swap_side: true, finishes: HashMap::from([("Glass".to_string(), "glass".to_string()), ("Paint".to_string(), "paint".to_string())]) };
+        let (body, pipe) = (parts[0].pos.clone(), parts[4].pos.clone());
+        assert_eq!(side(&parts), Some("right"));
+        assert_eq!(swap(&mut parts, &opt), 2);
+        assert!((parts[2].pos[0][0] + both[0][0]).abs() < 1e-5 && parts[2].pos[3] == both[3], "{:?}", parts[2].pos);
+        assert_eq!(parts[2].idx, [0, 2, 1, 3, 4, 5]);
+        assert!((parts[3].uv.as_ref().unwrap()[0][0] - 0.4).abs() < 1e-5, "its writing still reads from left to right");
+        assert!(parts[0].pos == body && parts[4].pos == pipe);
+        parts[2].pos.truncate(3);
+        parts[2].idx.truncate(3);
+        parts[2].nrm.truncate(3);
+        assert_eq!(side(&parts), Some("left"));
     }
 
     #[test]

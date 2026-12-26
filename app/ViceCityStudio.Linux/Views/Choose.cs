@@ -42,13 +42,24 @@ public static class Choose
         });
     }
 
+    /// <summary>A line of text; null when the user doesn't give one. An empty one is one too.</summary>
+    public static Task<string?> TextAsync(string title, string now, string hint, string yes) => App.MainWindow.OverlayAsync<string>(done =>
+    {
+        var box = new TextBox { Text = now, MaxLength = 80 };
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; done(box.Text ?? ""); } };
+        box.AttachedToVisualTree += (_, _) => Ui.Post(() => { box.Focus(); box.SelectAll(); });
+        var buttons = Ui.Row(Ui.Button(yes, () => done(box.Text ?? ""), accent: true), Ui.Button("Cancel", () => done(null))).With(b => b.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right);
+        return Ui.Column(12, Ui.Text(title, 18, bold: true), box, Ui.Text(hint, 12, muted: true), buttons).With(c => c.Width = 420);
+    });
+
     public static async Task<VehicleInfo?> VehicleAsync(string title, VehicleInfo? first = null) =>
         await FromAsync(title, (await Vehicles.AllAsync()).Where(v => v.High != null), v => (v.Title, v.Subtitle), first: first);
 
     public static Task<SavedPartsMod?> SavedAsync(string title, IReadOnlyList<SavedPartsMod> mods) => FromAsync(title, mods, m => (m.Name, m.Detail), "Open");
 
     /// <summary>A car of the user's own Forza Horizon 6. Asks for its folder when it isn't found.</summary>
-    public static async Task<string?> ForzaAsync()
+    /// <param name="wheels">a rim of the game, or the car whose rims are wanted</param>
+    public static async Task<string?> ForzaAsync(bool wheels = false)
     {
         var cars = Forza.CarsFolder(App.Settings.ForzaFolder) ?? await Task.Run(Forza.FindCars);
         if (cars == null)
@@ -58,7 +69,7 @@ public static class Choose
             App.Settings.ForzaFolder = picked;
             App.Settings.Save();
         }
-        var all = await Task.Run(() => Forza.Cars(cars));
-        return (await FromAsync("A car of Forza Horizon 6", all, c => (c.Title, Path.GetFileName(c.Path))))?.Path;
+        var all = await Task.Run(() => wheels ? Forza.Wheels(cars) : Forza.Cars(cars));
+        return (await FromAsync(wheels ? "A rim of Forza Horizon 6" : "A car of Forza Horizon 6", all, c => (c.Title, wheels ? c.Detail : Path.GetFileName(c.Path))))?.Path;
     }
 }
