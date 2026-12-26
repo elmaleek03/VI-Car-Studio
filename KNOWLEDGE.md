@@ -698,6 +698,9 @@ Compared with Jason (outfit 3ba7edf3) and Lucia (d67acc2d) in the game at 13:00,
   door cards) was drawn from the front and up close (3 m), and not at 90, 145 and 270 degrees from 5.6 m, whatever was in it: the right door, both mirrors and the turbo were
   gone. The same parts with the same material in geometry 17 (an outside one) were there from every angle. How the game marks such a mesh is not known. `cabins` keeps
   what is outside out of them. Evidence: `agents/evidence-2026-12-22/silvia`.
+  Until 0.7.0-linux.11 `cabins` was only asked once the finish's own mesh was full. lasso_mid has black plastic (07) only in a cabin mesh, so a Tourer's grille,
+  bumper openings, plate recess, arches and window trim went there: 5 to 12 % of what is seen of `_mid` (what the driving camera sees), 1 % of `_hi` **[offline]**.
+  The owner saw holes in both bumpers, at random, while driving **[game]**. `out_and_in` now parts what is outside from what is in the cabin first.
 - Surface 13 (engine paint) has the recipe's engine colour and its chips: wipers with it came out white and chipped. Forza names some wipers' material so.
 
 ### Which surfaces wear (2026-12-24, **[game]**)

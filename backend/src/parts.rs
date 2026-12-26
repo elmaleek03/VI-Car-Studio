@@ -1657,6 +1657,24 @@ fn part_ways(idx: &mut [u32], laid: &[Laid]) -> Vec<(u32, Laid)> {
     all
 }
 
+/// The triangles `idx` of what is outside, and of what is in the cabin: each loose piece whole, outside when a quarter of it is. The game leaves
+/// the cabin's meshes out from some sides, so it is worse to have a bumper's grille there than a bit of a dashboard outside.
+fn out_and_in(at: &[[f32; 3]], ways: &[Laid], idx: &[u32]) -> (Vec<u32>, Vec<u32>) {
+    let (of, _) = pieces(at, idx);
+    let mut count: HashMap<_, (usize, usize)> = HashMap::new();
+    for t in idx.chunks_exact(3) {
+        let c = count.entry(of[t[0] as usize]).or_default();
+        c.0 += !ways[t[0] as usize].2 as usize;
+        c.1 += 1;
+    }
+    let (mut out, mut inside) = (Vec::new(), Vec::new());
+    for t in idx.chunks_exact(3) {
+        let c = count[&of[t[0] as usize]];
+        if 4 * c.0 >= c.1 { &mut out } else { &mut inside }.extend_from_slice(t);
+    }
+    (out, inside)
+}
+
 /// The pane number of glass that is no window: a mirror's, a lamp's.
 const NO_PANE: u8 = 0x3f;
 
@@ -2323,14 +2341,15 @@ impl Level<'_> {
 
     /// Where a part with the finish `look` that follows `bone` goes: the finish's own mesh, or when that can't follow
     /// the bone or is full another of its shader, with the finish's colours and UVs to copy there. None: no mesh can
-    /// follow the bone. The bool: there is no room for `need` (corners, triangles) in one mesh.
-    fn room(&mut self, look: Look, bone: Option<u16>, lamp: bool, need: (usize, usize)) -> Option<(Look, Vec<(usize, u8, Vec<u8>)>, bool)> {
+    /// follow the bone. The bool: there is no room for `need` (corners, triangles) in one mesh. What is `outside` stays out of the
+    /// cabin's meshes while there is room elsewhere, also when its finish is only found there.
+    fn room(&mut self, look: Look, bone: Option<u16>, lamp: bool, outside: bool, need: (usize, usize)) -> Option<(Look, Vec<(usize, u8, Vec<u8>)>, bool)> {
         let free = |g: usize| {
             let m = &self.meshes[&g];
             (ms::MAX_VERTICES.saturating_sub(m.pos.len()), ms::MAX_TRIANGLES.saturating_sub(m.idx.len() / 3))
         };
         let fits = |g: usize| free(g).0 >= need.0 && free(g).1 >= need.1;
-        if holds(&self.meshes[&look.geometry], bone) && fits(look.geometry) {
+        if holds(&self.meshes[&look.geometry], bone) && fits(look.geometry) && !(outside && self.cabins.contains(&look.geometry)) {
             return Some((look, Vec::new(), false));
         }
         let shader = self.geoms.iter().find(|g| g.0 == look.geometry).map(|g| g.1);
@@ -2348,8 +2367,6 @@ impl Level<'_> {
             Some(s) if own.is_some_and(|o| (o.0, o.1) == (s.0, s.1)) => 3,
             _ => 2 * self.bare(self.dress(g)) as u8,
         };
-        // what is outside stays out of the cabin's meshes while there is room elsewhere
-        let outside = self.meshes[&look.geometry].uv_at(look.vertex, 29).is_none_or(|uv| uv[0] >= 0.0);
         let skin = |g: usize| if !fits(g) && roomy(g) < 3000 { 0 } else { alike(g) + if outside && self.cabins.contains(&g) { 1 } else { 10 } };
         let g = self
             .geoms
@@ -2450,147 +2467,158 @@ impl Level<'_> {
                 }
             };
             self.asked += pos.len();
-            while !left.is_empty() {
-                let need = (left.iter().collect::<HashSet<_>>().len(), left.len() / 3);
-                let room = if shines { Some((look, Vec::new(), false)) } else { self.room(look, bone, tint.is_some(), need) };
-                let Some((to, dress, split)) = room else {
-                    r.notes.push(format!("level {}: no mesh that can follow {}", self.level, name.map_or("the body", |n| n.as_str())));
-                    break;
-                };
-                // a lamp's glass: the tint asked for, and the lamp's own number and shade where it has glass to tell them
-                let lens = tint.map(|tint| (tint, glass.0.unwrap_or_else(|| lens_kind(name.map_or("", |n| n))), lens_shade(tint, glass.1)));
-                let shader = self.geoms.iter().find(|g| g.0 == to.geometry).map(|g| g.1);
-                let body = shader.is_some_and(|s| BODY.contains(&s));
-                let worn = shader.and_then(|s| self.wear.0.get(&s));
-                let flats = dressed.filter(|&s| s != GLASS).and_then(|s| self.wear.0.get(&s)).map(|s| &s.flats);
-                let material = self.dress(to.geometry);
-                let m = self.meshes.get_mut(&to.geometry).unwrap();
-                let (used, idx, rest) = fill(&left, ms::MAX_VERTICES.saturating_sub(m.pos.len()), ms::MAX_TRIANGLES.saturating_sub(m.idx.len() / 3));
-                // a few corners' room isn't worth a split, and then nothing is left
-                if idx.is_empty() || split && used.len() < 200 {
-                    self.short += need.0;
-                    r.notes.push(format!("level {}: no room left for {}", self.level, plain(&p.name)));
-                    break;
-                }
-                left = rest;
-                let from = m.pos.len();
-                // a finish of the cabin's is in the cabin wherever the part is; those of both are where the part is
-                let cabin = m.uv_at(to.vertex, 29).is_some_and(|uv| uv[0] < 0.0);
-                // paint (00 to 05) is the outside's, on the insides of its panels too
-                let paint = to.surface.or_else(|| colours_of(m, to.vertex).map(|c| c[3])).is_some_and(|id| id <= 5);
-                let plain = self.plain.get(&material).filter(|_| body);
-                // paint and its panels where the stock paint points
-                let painted = self.paint.get(&material).filter(|_| body);
-                // the wear (UV sets 30 and 31: mud and dirt on paint, rain spots and the wipers' sweep on glass) lies on the part
-                // as it does on the stock surface it covers, so it is where the game draws it on this car; off it, none on paint
-                let worn_at = |i: u32, only: Option<u8>| {
-                    let v = pos[i as usize];
-                    worn.and_then(|s| s.at(cc::apply(&t, p.pos[v]), ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v]))), only))
-                };
-                let mut wear: Vec<_> = if shader == Some(GLASS) { used.par_iter().map(|&i| worn_at(i, None)).collect() } else { vec![None; used.len()] };
-                // each window is one of the car's own, or it would show another's stickers, or none
-                let panes = if let (Some(s), true, None) = (worn, shader == Some(GLASS), lens) {
-                    let at: Vec<_> = used.iter().map(|&i| cc::apply(&t, p.pos[pos[i as usize]])).collect();
-                    let panes = s.windows(&at, &idx, &wear.iter().map(|w| w.map(|w| w.1)).collect::<Vec<_>>());
-                    wear.par_iter_mut().zip(&panes).zip(&used).for_each(|((w, pane), &i)| {
-                        if w.is_some_and(|w| w.1 != pane.0) {
-                            *w = worn_at(i, Some(pane.0)).or(*w);
-                        }
-                    });
-                    panes.into_iter().map(Some).collect()
-                } else {
-                    vec![None; used.len()]
-                };
-                for ((i, wear), pane) in used.iter().map(|&i| i as usize).zip(wear).zip(panes) {
-                    let (v, way) = (pos[i], ways[i]);
-                    let place = cc::apply(&t, p.pos[v]);
-                    let at = m.push_copy(to.vertex, place) as usize;
-                    for (slot, format, bytes) in &dress {
-                        if let Some(s) = m.streams.iter_mut().find(|s| s.slot == *slot && s.format == *format && s.size == bytes.len()) {
-                            s.data[bytes.len() * at..bytes.len() * (at + 1)].copy_from_slice(bytes);
-                        }
+            // a finish of the cabin's (black plastic, chrome) can be on a grille or an exhaust too: those go outside
+            let indoors = self.meshes[&look.geometry].uv_at(look.vertex, 29).is_some_and(|uv| uv[0] < 0.0);
+            let groups = if indoors && own.is_none() && tint.is_none() && !shines && dressed.is_some_and(|s| BODY.contains(&s)) {
+                let at: Vec<_> = pos.iter().map(|&v| cc::apply(&t, p.pos[v])).collect();
+                let (out, inside) = out_and_in(&at, &ways, &left);
+                vec![(true, out), (false, inside)]
+            } else {
+                vec![(!indoors, left)]
+            };
+            for (outside, mut left) in groups {
+                while !left.is_empty() {
+                    let need = (left.iter().collect::<HashSet<_>>().len(), left.len() / 3);
+                    let room = if shines { Some((look, Vec::new(), false)) } else { self.room(look, bone, tint.is_some(), outside, need) };
+                    let Some((to, dress, split)) = room else {
+                        r.notes.push(format!("level {}: no mesh that can follow {}", self.level, name.map_or("the body", |n| n.as_str())));
+                        break;
+                    };
+                    // a lamp's glass: the tint asked for, and the lamp's own number and shade where it has glass to tell them
+                    let lens = tint.map(|tint| (tint, glass.0.unwrap_or_else(|| lens_kind(name.map_or("", |n| n))), lens_shade(tint, glass.1)));
+                    let shader = self.geoms.iter().find(|g| g.0 == to.geometry).map(|g| g.1);
+                    let body = shader.is_some_and(|s| BODY.contains(&s));
+                    let worn = shader.and_then(|s| self.wear.0.get(&s));
+                    let flats = dressed.filter(|&s| s != GLASS).and_then(|s| self.wear.0.get(&s)).map(|s| &s.flats);
+                    let material = self.dress(to.geometry);
+                    let m = self.meshes.get_mut(&to.geometry).unwrap();
+                    let (used, idx, rest) = fill(&left, ms::MAX_VERTICES.saturating_sub(m.pos.len()), ms::MAX_TRIANGLES.saturating_sub(m.idx.len() / 3));
+                    // a few corners' room isn't worth a split, and then nothing is left
+                    if idx.is_empty() || split && used.len() < 200 {
+                        self.short += need.0;
+                        r.notes.push(format!("level {}: no room left for {}", self.level, plain(&p.name)));
+                        break;
                     }
-                    for (slot, bytes) in to.surface.map(surface_bytes).into_iter().flatten() {
-                        if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
-                            s.data[4 * at..4 * at + 4].copy_from_slice(&bytes);
-                        }
-                    }
-                    if self.clean && lens.is_none() && !shines {
-                        for slot in [24, 25] {
-                            if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
-                                let c: &mut [u8; 4] = (&mut s.data[4 * at..4 * at + 4]).try_into().unwrap();
-                                if slot == 24 && is_panel(c[3]) {
-                                    c[3] = 0;
-                                }
-                                if body {
-                                    unmarked(slot, c);
-                                }
+                    left = rest;
+                    let from = m.pos.len();
+                    // the cabin's are in the cabin; the others are where the part is
+                    let cabin = !outside;
+                    // paint (00 to 05) is the outside's, on the insides of its panels too
+                    let paint = to.surface.or_else(|| colours_of(m, to.vertex).map(|c| c[3])).is_some_and(|id| id <= 5);
+                    let plain = self.plain.get(&material).filter(|_| body);
+                    // paint and its panels where the stock paint points
+                    let painted = self.paint.get(&material).filter(|_| body);
+                    // the wear (UV sets 30 and 31: mud and dirt on paint, rain spots and the wipers' sweep on glass) lies on the part
+                    // as it does on the stock surface it covers, so it is where the game draws it on this car; off it, none on paint
+                    let worn_at = |i: u32, only: Option<u8>| {
+                        let v = pos[i as usize];
+                        worn.and_then(|s| s.at(cc::apply(&t, p.pos[v]), ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v]))), only))
+                    };
+                    let mut wear: Vec<_> = if shader == Some(GLASS) { used.par_iter().map(|&i| worn_at(i, None)).collect() } else { vec![None; used.len()] };
+                    // each window is one of the car's own, or it would show another's stickers, or none
+                    let panes = if let (Some(s), true, None) = (worn, shader == Some(GLASS), lens) {
+                        let at: Vec<_> = used.iter().map(|&i| cc::apply(&t, p.pos[pos[i as usize]])).collect();
+                        let panes = s.windows(&at, &idx, &wear.iter().map(|w| w.map(|w| w.1)).collect::<Vec<_>>());
+                        wear.par_iter_mut().zip(&panes).zip(&used).for_each(|((w, pane), &i)| {
+                            if w.is_some_and(|w| w.1 != pane.0) {
+                                *w = worn_at(i, Some(pane.0)).or(*w);
+                            }
+                        });
+                        panes.into_iter().map(Some).collect()
+                    } else {
+                        vec![None; used.len()]
+                    };
+                    for ((i, wear), pane) in used.iter().map(|&i| i as usize).zip(wear).zip(panes) {
+                        let (v, way) = (pos[i], ways[i]);
+                        let place = cc::apply(&t, p.pos[v]);
+                        let at = m.push_copy(to.vertex, place) as usize;
+                        for (slot, format, bytes) in &dress {
+                            if let Some(s) = m.streams.iter_mut().find(|s| s.slot == *slot && s.format == *format && s.size == bytes.len()) {
+                                s.data[bytes.len() * at..bytes.len() * (at + 1)].copy_from_slice(bytes);
                             }
                         }
-                    }
-                    let normal = ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v])));
-                    m.set_normal(at, normal);
-                    // a file's UVs are for its own pictures, which the car doesn't have: its part keeps the one place on the
-                    // car's textures that the finish was taken from, so it is plain
-                    if let (Some(uv), Some(_)) = (&p.uv, &p.colours) {
-                        m.set_uv(at, uv[v], 28..=28);
-                    } else if let Some(&place) = painted.filter(|_| colours_of(m, at).is_some_and(|c| c[3] <= 5 || is_panel(c[3]))).or(plain) {
-                        m.set_uv(at, place, 28..=28);
-                    }
-                    m.set_uv(at, grain(place, way.0, cabin || way.2 && !paint), 29..=29);
-                    if let Some((tint, kind, shade)) = lens {
-                        m.set_uv(at, LENS_SPOT, 28..=28);
-                        for (slot, bytes) in [(24, [0x3f, 0xff, kind, 0xff]), (25, [tint, 0, 0, shade])] {
+                        for (slot, bytes) in to.surface.map(surface_bytes).into_iter().flatten() {
                             if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
                                 s.data[4 * at..4 * at + 4].copy_from_slice(&bytes);
                             }
                         }
-                    }
-                    if shines {
-                        m.set_uv(at, glow::spot(name.map_or("", |n| n)), 28..=28);
-                        for (slot, bytes) in [(24, [0xff; 4]), (25, [0xff, 0, 15, 15])] {
-                            if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
-                                s.data[4 * at..4 * at + 4].copy_from_slice(&bytes);
+                        if self.clean && lens.is_none() && !shines {
+                            for slot in [24, 25] {
+                                if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
+                                    let c: &mut [u8; 4] = (&mut s.data[4 * at..4 * at + 4]).try_into().unwrap();
+                                    if slot == 24 && is_panel(c[3]) {
+                                        c[3] = 0;
+                                    }
+                                    if body {
+                                        unmarked(slot, c);
+                                    }
+                                }
                             }
                         }
-                    }
-                    if let (Some((pane, _)), Some(s)) = (pane, m.streams.iter_mut().find(|s| s.slot == 24 && s.size == 4)) {
-                        s.data[4 * at] = pane;
-                    }
-                    if let Some(([u30, u31], _)) = wear {
-                        m.set_uv(at, u30, 30..=30);
-                        m.set_uv(at, u31, 31..=31);
-                    } else if shader != Some(GLASS) && (body || flats.is_some()) {
-                        for set in 0..2 {
-                            let flat = flats.filter(|_| !self.clean).and_then(|f| f[set].get((way.1[set] as usize).wrapping_sub(1)));
-                            m.set_uv(at, flat.map_or(NO_PATTERN, |f| f.map(|g| ms::dot([g[0], g[1], g[2]], place) + g[3])), 30 + set..=30 + set);
+                        let normal = ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v])));
+                        m.set_normal(at, normal);
+                        // a file's UVs are for its own pictures, which the car doesn't have: its part keeps the one place on the
+                        // car's textures that the finish was taken from, so it is plain
+                        if let (Some(uv), Some(_)) = (&p.uv, &p.colours) {
+                            m.set_uv(at, uv[v], 28..=28);
+                        } else if let Some(&place) = painted.filter(|_| colours_of(m, at).is_some_and(|c| c[3] <= 5 || is_panel(c[3]))).or(plain) {
+                            m.set_uv(at, place, 28..=28);
                         }
-                    }
-                    if let Some((_, Some(place))) = pane {
-                        m.set_uv(at, place, 31..=31);
-                    }
-                    if let (true, Some(c)) = (own.is_some(), &p.colours) {
-                        for (slot, c) in [(24, &c[v][..4]), (25, &c[v][4..])] {
-                            if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
-                                s.data[4 * at..4 * at + 4].copy_from_slice(c);
+                        m.set_uv(at, grain(place, way.0, cabin || way.2 && !paint), 29..=29);
+                        if let Some((tint, kind, shade)) = lens {
+                            m.set_uv(at, LENS_SPOT, 28..=28);
+                            for (slot, bytes) in [(24, [0x3f, 0xff, kind, 0xff]), (25, [tint, 0, 0, shade])] {
+                                if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
+                                    s.data[4 * at..4 * at + 4].copy_from_slice(&bytes);
+                                }
                             }
                         }
+                        if shines {
+                            m.set_uv(at, glow::spot(name.map_or("", |n| n)), 28..=28);
+                            for (slot, bytes) in [(24, [0xff; 4]), (25, [0xff, 0, 15, 15])] {
+                                if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
+                                    s.data[4 * at..4 * at + 4].copy_from_slice(&bytes);
+                                }
+                            }
+                        }
+                        if let (Some((pane, _)), Some(s)) = (pane, m.streams.iter_mut().find(|s| s.slot == 24 && s.size == 4)) {
+                            s.data[4 * at] = pane;
+                        }
+                        if let Some(([u30, u31], _)) = wear {
+                            m.set_uv(at, u30, 30..=30);
+                            m.set_uv(at, u31, 31..=31);
+                        } else if shader != Some(GLASS) && (body || flats.is_some()) {
+                            for set in 0..2 {
+                                let flat = flats.filter(|_| !self.clean).and_then(|f| f[set].get((way.1[set] as usize).wrapping_sub(1)));
+                                m.set_uv(at, flat.map_or(NO_PATTERN, |f| f.map(|g| ms::dot([g[0], g[1], g[2]], place) + g[3])), 30 + set..=30 + set);
+                            }
+                        }
+                        if let Some((_, Some(place))) = pane {
+                            m.set_uv(at, place, 31..=31);
+                        }
+                        if let (true, Some(c)) = (own.is_some(), &p.colours) {
+                            for (slot, c) in [(24, &c[v][..4]), (25, &c[v][4..])] {
+                                if let Some(s) = m.streams.iter_mut().find(|s| s.slot == slot && s.size == 4) {
+                                    s.data[4 * at..4 * at + 4].copy_from_slice(c);
+                                }
+                            }
+                        }
+                        if let (Some(b), None) = (bone, m.follows) {
+                            ensure!(m.tie(at, b), "bone {b} is past what the mesh can name");
+                        }
+                        if let Some(b) = bone.or_else(|| m.bone(at)) {
+                            m.bind(at, b);
+                        }
                     }
-                    if let (Some(b), None) = (bone, m.follows) {
-                        ensure!(m.tie(at, b), "bone {b} is past what the mesh can name");
+                    for t in idx.chunks_exact(3) {
+                        let t = if det < 0.0 { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] };
+                        m.idx.extend(t.map(|i| i + from as u32));
                     }
-                    if let Some(b) = bone.or_else(|| m.bone(at)) {
-                        m.bind(at, b);
-                    }
+                    let end = m.pos.len();
+                    m.remake_tangents_along(29, from..end);
+                    r.added += idx.len() / 3;
+                    self.changed.insert(to.geometry);
                 }
-                for t in idx.chunks_exact(3) {
-                    let t = if det < 0.0 { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] };
-                    m.idx.extend(t.map(|i| i + from as u32));
-                }
-                let end = m.pos.len();
-                m.remake_tangents_along(29, from..end);
-                r.added += idx.len() / 3;
-                self.changed.insert(to.geometry);
             }
         }
         Ok(())
@@ -3424,6 +3452,20 @@ mod tests {
         assert!(is_entry("levels.rpf/levels/x.rpf/vitello_hi.zft"));
         assert!(!is_entry(r"C:\parts\levels.rpf\x.obj"));
         assert!(!is_entry("part.glb"));
+    }
+
+    /// Black plastic whose finish only the cabin has: the grille goes outside whole, also where a bit of it looked like the cabin, and the
+    /// dashboard stays in.
+    #[test]
+    fn a_grille_with_a_finish_of_the_cabins_goes_outside() {
+        let square = |y: f32| [[0.0, y, 0.0], [1.0, y, 0.0], [1.0, y, 1.0], [0.0, y, 1.0]];
+        let at: Vec<[f32; 3]> = square(2.0).into_iter().chain(square(0.5)).collect();
+        let way = |indoors: bool| ((1, false), [0; 2], indoors);
+        // the grille's second triangle has corners of its own, laid out as the cabin's
+        let at: Vec<[f32; 3]> = at.iter().copied().chain([at[0], at[2], at[3]]).collect();
+        let ways: Vec<Laid> = (0..at.len()).map(|i| way(i >= 4)).collect();
+        let (out, inside) = out_and_in(&at, &ways, &[0, 1, 2, 8, 9, 10, 4, 5, 6, 4, 6, 7]);
+        assert_eq!((out, inside), (vec![0, 1, 2, 8, 9, 10], vec![4, 5, 6, 4, 6, 7]));
     }
 
     #[test]

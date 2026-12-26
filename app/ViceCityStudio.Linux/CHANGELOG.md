@@ -1,5 +1,14 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.11 (2026-12-27)
+
+- Fixed: holes in converted cars that came and went while driving, as in the grille, the openings of the bumpers, around the rear plate, the wheel arches and the exhaust.
+  - Cars made with an earlier version keep the holes: convert them again, then install or export them again.
+
+Known limits:
+
+- Checked on the model of a car that had the holes, not yet in the running game.
+
 ## 0.7.0-linux.10 (2026-12-26)
 
 - **Export for VODKA**, beside *Export for PengVIn*: makes one `.dll` file of a mod for Windows players. They copy it into the `mods` folder of VODKA and start the game. No Vice City Studio needed.
