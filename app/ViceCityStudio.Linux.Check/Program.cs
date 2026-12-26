@@ -57,6 +57,22 @@ async Task<string> Answer(string button)
     return (p.ExitCode, said + err.Result);
 }
 
+/// Everything a mod to share needs is in its archive, and nothing of the project beside it.
+void CheckExport(string file, string folder, string name)
+{
+    using var zip = System.IO.Compression.ZipFile.OpenRead(file);
+    var there = zip.Entries.Select(e => e.FullName).ToHashSet();
+    var listed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "vicerpf-mod.json")))!["files"]!.AsArray().Select(f => $"{name}/mod/{f}").ToList();
+    var tool = $"{name}/vicerpf-{ModExport.Version}";
+    var own = new[] { "mod.toml", "README.md", "libvice_city_studio.so", "mod/vicerpf-mod.json" }.Select(f => $"{name}/{f}").Append(tool).ToList();
+    Check("an exported mod holds its files, the loader and the builder", listed.Count > 0 && listed.Concat(own).All(there.Contains), $"{listed.Count} files");
+    Check("and nothing else", there.All(f => listed.Contains(f) || own.Contains(f) || f.StartsWith($"{name}/LICENSE")), string.Join(", ", there.Where(f => !listed.Contains(f) && !own.Contains(f)).Take(5)));
+    Check("the builder may be run", there.Contains(tool) && ((zip.GetEntry(tool)!.ExternalAttributes >> 16) & 0x40) != 0);
+    using var toml = new StreamReader(zip.GetEntry($"{name}/mod.toml")!.Open());
+    var said = toml.ReadToEnd();
+    Check("its manifest is for PengVIn", said.Contains($"name = \"{name}\"\n") && said.Contains("library = \"libvice_city_studio.so\"\n") && said.Contains("abi = \"1.8\"\n") && !said.Contains("  "), said.Replace("\n", " / "));
+}
+
 // the vehicles; on a real display (what: "window") also the 3D view of the window itself
 async Task VehicleScenario()
 {
@@ -243,7 +259,15 @@ async Task ConvertScenario()
     Check("it is saved", page.Result.Title == "Saved", $"{page.Result.Title}: {page.Result.Message}");
     if (bench.Folder is not { } folder) return;
     await Shot($"{what}-saved");
-    if (what == "kn5") return;
+    if (what == "kn5")
+    {
+        var zip = Path.Combine(output, "shared.zip");
+        await page.ExportAsync(zip);
+        Check("the car is exported", page.Result.Title == "Exported", page.Result.Message);
+        await Shot("kn5-exported");
+        CheckExport(zip, folder, Path.GetFileName(folder));
+        return;
+    }
     foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.Contains("vcs-sources")).Take(40)) Console.WriteLine($"        {new FileInfo(f).Length,10:N0} {Path.GetRelativePath(folder, f)}");
     Check("what is told fits on the page", page.Result.Message.Split('\n').Length < 5, page.Result.Message);
     Check("as whole copies it would take 81 GB, and it isn't installed so", Room.Copied(folder) > 80_000_000_000 && Room.Needed(folder) == 0, $"{Room.Copied(folder) / 1e9:0} GB");
@@ -431,6 +455,13 @@ async Task Scenario()
     await Task.Delay(1500); await Shot("textures");
 
     Check("closing asks only when something is unsaved", App.Closing() == null);
+
+    // to share
+    var shared = Path.Combine(output, "shared.zip");
+    await editor.Mod.ExportAsync(shared);
+    Check("the mod is exported", editor.Mod.Said.StartsWith("Exported") && File.Exists(shared) && !File.Exists(shared + ".partial"), editor.Mod.Said);
+    CheckExport(shared, EditMod.Folder, EditMod.Name);
+    await Shot("exported");
 
     // install, list, uninstall
     await editor.Mod.InstallAsync();

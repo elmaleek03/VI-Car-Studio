@@ -9,8 +9,8 @@ namespace GTA6TechStudio.Services;
 public static class PengVin
 {
     public const string Id = "vice-city-studio";
-    private const string Loader = "libvice_city_studio.so";
-    private const string Manifest = "mod.toml";
+    internal const string Loader = "libvice_city_studio.so";
+    internal const string Manifest = "mod.toml";
 
     private static string Home(string variable, string otherwise)
     {

@@ -1,5 +1,17 @@
 # Vice City Studio for Linux
 
+## 0.7.0-linux.8 (2026-12-26)
+
+- **Export for PengVIn**, beside *Install* in every vehicle tool: packs a mod as a `.zip` to share. Whoever gets it needs no Vice City Studio and no commands.
+  - Unpack it into PengVIn's mods folder, switch it on in the Mods tab, start the game.
+  - Every exported mod has its own switch. Several work together, also with mods installed by Vice City Studio.
+  - A damaged mod, or one for another game version, is left out, and the others still load.
+
+Known limits:
+
+- Exported mods are checked with PengVIn's own code and the game's files, not yet in the running game.
+- They need the same game version as yours, and PengVIn's mods folder on ext4, Btrfs, XFS or F2FS.
+
 ## 0.7.0-linux.7 (2026-12-26)
 
 - **Livery Editor**, under Vehicle Tools: puts your pictures on a car's paint and shows them on the car from five sides and in 3D.

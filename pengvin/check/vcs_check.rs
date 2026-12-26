@@ -147,6 +147,9 @@ fn main() {
     tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(Into::into).collect();
     // PengVIn starts its helper for mods' programs by running its own executable again, which is this one here.
+    if args.first().is_some_and(|a| a.as_os_str() == pengvin_linux::programs::HELPER) {
+        pengvin_linux::programs::serve(args.get(1).is_some_and(|a| a.as_os_str() == pengvin_linux::programs::OFFLINE));
+    }
     if args.len() != 2 || !args[0].join("game_scarlett_master.exe").is_file() { std::process::exit(2); }
     let (game, mods) = (&args[0], &args[1]);
     let broken = std::env::var_os("VCS_CHECK_BROKEN").is_some();
@@ -191,7 +194,10 @@ fn main() {
     let off = site()[5..8] == [0x30, 0xD2, 0x90];
 
     let drive = fs::mount(game).unwrap();
-    let rpf = mods.join("vice-city-studio/rpf");
+    // what exported mods built together, else what Vice City Studio installed
+    let rpf = std::fs::read_dir(mods.join(".pengvin/data")).into_iter().flatten().flatten().map(|e| e.path().join("vcs/rpf"))
+        .find(|p| p.is_dir() && std::env::var_os("VCS_CHECK_INSTALLED").is_none()).unwrap_or_else(|| mods.join("vice-city-studio/rpf"));
+    println!("shown: {}", rpf.display());
     let mut rebuilt = Vec::new();
     files(&rpf, &mut rebuilt);
     let signed = rebuilt.iter().any(|f| f.extension().is_some_and(|e| e == "rpf"));

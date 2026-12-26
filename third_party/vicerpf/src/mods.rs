@@ -199,6 +199,9 @@ pub fn init_with(dir: &Path, mut m: Value, game: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+/// In a mod of a folder `combine` made: where its files are, which are not copied in.
+const FROM: &str = "vcs_from";
+
 #[derive(Default)]
 struct State {
     root: PathBuf,
@@ -286,6 +289,9 @@ impl State {
         self.root.join("vicerpf")
     }
     fn package(&self, name: &str) -> PathBuf {
+        if let Some(from) = self.position(name).and_then(|i| self.mods[i][FROM].as_str()) {
+            return from.into();
+        }
         self.dir().join("packages").join(name)
     }
     fn load(root: &Path) -> Result<State> {
@@ -692,6 +698,7 @@ pub fn install(ctx: &Ctx, game: &Path, root: &Path, src: &Path, force: bool) -> 
     }
     ensure!(!files.is_empty(), "{name}: none of its files is in a folder named as an archive or texture store of the game, so there is nothing to install");
     m["files"] = json!(files);
+    m.as_object_mut().unwrap().remove(FROM);
     change(root, |st| {
         if let Some(other) = st.mods.iter().map(State::name).find(|o| *o != name && o.eq_ignore_ascii_case(&name)) {
             bail!("{name}: {other} is installed, and Windows does not tell their folders apart: give this mod another name, or spell it {other} to replace that one");
@@ -726,6 +733,59 @@ pub fn install(ctx: &Ctx, game: &Path, root: &Path, src: &Path, force: bool) -> 
         println!("installed {name} ({} of {} in load order)", st.position(&name).unwrap() + 1, st.mods.len());
         Ok(())
     })
+}
+
+/// `mod combine`: the archives in `root` are those of the mods installed in `with` and then of the mod folders `srcs`, later
+/// ones winning, whatever was in `root` before. No mod's files are copied. One that can't be used (another game version, a
+/// file missing or damaged) is left out and said on a line of its own, `skipped<tab>folder<tab>why`; the last line is `combined<tab>how many`.
+pub fn combine(ctx: &Ctx, game: &Path, root: &Path, with: Option<&Path>, srcs: &[PathBuf]) -> Result<()> {
+    let have = game_build(game)?;
+    let mut mods: Vec<Value> = Vec::new();
+    let mut take = |dir: &Path| -> Result<()> {
+        let mut m = manifest(dir)?;
+        let want = m["build"].as_str().unwrap_or_default();
+        ensure!(want == have, "it is for game version {want}, and this game is {have}");
+        let files: Vec<&str> = m["files"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|f| modpack::archive_parts(game, f).is_some()).collect();
+        ensure!(!files.is_empty(), "none of its files is for an archive of the game");
+        m["files"] = json!(files);
+        let first = State::name(&m).to_owned();
+        let taken = |n: &str| mods.iter().any(|m| State::name(m).eq_ignore_ascii_case(n));
+        let name = std::iter::once(first.clone()).chain((2..).map(|i| format!("{first} ({i})"))).find(|n| !taken(n)).unwrap();
+        m["name"] = json!(name);
+        m[FROM] = json!(dir.to_str().context("its path is not UTF-8")?);
+        mods.push(m);
+        Ok(())
+    };
+    let installed = match with {
+        Some(w) => { let st = State::load(w)?; st.mods.iter().map(|m| st.package(State::name(m))).collect() }
+        None => Vec::new(),
+    };
+    let skipped = |dir: &Path, why: &str| println!("skipped\t{}\t{}", dir.display(), why.replace(['\n', '\t'], " "));
+    for dir in installed.iter().chain(srcs) {
+        if let Err(e) = take(dir) {
+            skipped(dir, &format!("{e:#}"));
+        }
+    }
+    let build = |mods: &[Value]| change(root, |st| {
+        st.mods = mods.to_vec();
+        deploy(ctx, game, st, None)?;
+        st.save()
+    });
+    if let Err(e) = build(&mods) {
+        // looked at one by one only now, as it takes about as long as building them: a damaged one doesn't stop the others
+        let had = mods.len();
+        mods.retain(|m| {
+            let dir = Path::new(m[FROM].as_str().unwrap_or_default());
+            let why = modpack::wrong(ctx, game, dir);
+            why.inspect(|why| skipped(dir, why)).is_none()
+        });
+        if mods.len() == had {
+            return Err(e);
+        }
+        build(&mods)?;
+    }
+    println!("combined\t{}", mods.len());
+    Ok(())
 }
 
 /// Removes an installed mod: the others are rebuilt first, and when that fails nothing has changed.
@@ -1395,6 +1455,55 @@ mod tests {
         redeploy(&ctx, &g, &small).unwrap();
         assert!(thin::Map::of(&small.join("rpf").join("n.rpf")).unwrap().is_none());
         assert_eq!(std::fs::read(small.join("rpf").join("n.rpf")).unwrap(), std::fs::read(whole.join("rpf").join("n.rpf")).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Mods from folders of their own: read as one install of them all, never copied, built again only when something changed.
+    #[test]
+    fn combines_mod_folders() {
+        let ctx = crate::modpack::tests::ctx();
+        let dir = std::env::temp_dir().join(format!("vicerpf-combine-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let g = game(&ctx, &dir);
+        let (own, root, out) = (dir.join("own"), dir.join("root"), dir.join("root/rpf/a.rpf"));
+        let m0 = a_mod(&dir, "m0", &[("a.rpf/hello.txt", b"from m0"), ("a.rpf/w.xml", b"<m0/>")]);
+        let m1 = a_mod(&dir, "m1", &[("a.rpf/hello.txt", b"from m1")]);
+        let m2 = a_mod(&dir, "m2", &[("a.rpf/new.txt", b"from m2")]);
+        // the same name again, and one for another game
+        let mut again = read_json(&m2.join(MANIFEST)).unwrap();
+        again["name"] = json!("M1");
+        write_json(&m2.join(MANIFEST), &again).unwrap();
+        let other = a_mod(&dir, "other", &[("a.rpf/hello.txt", b"from other")]);
+        let mut m = read_json(&other.join(MANIFEST)).unwrap();
+        m["build"] = json!("9.9");
+        write_json(&other.join(MANIFEST), &m).unwrap();
+        install(&ctx, &g, &own, &m0, false).unwrap();
+        let has = |f: &str| {
+            let x = crate::modpack::open_unmapped(&ctx, &out).unwrap();
+            let e = x.entries.iter().find(|e| e.name == vicerpf_core::hash::name64(f)).cloned();
+            e.map(|e| x.read(&ctx.exe, &e).unwrap())
+        };
+        combine(&ctx, &g, &root, Some(&own), &[m1.clone(), m2.clone(), other.clone(), dir.join("nowhere")]).unwrap();
+        assert_eq!((has("hello.txt").as_deref(), has("w.xml").as_deref(), has("new.txt").as_deref()), (Some(&b"from m1"[..]), Some(&b"<m0/>"[..]), Some(&b"from m2"[..])));
+        assert!(!root.join("vicerpf/packages").exists());
+        let built = std::fs::metadata(&out).unwrap().modified().unwrap();
+        combine(&ctx, &g, &root, Some(&own), &[m1.clone(), m2.clone()]).unwrap();
+        assert_eq!(std::fs::metadata(&out).unwrap().modified().unwrap(), built, "nothing changed, yet built again");
+        // one switched off
+        combine(&ctx, &g, &root, None, &[m2.clone()]).unwrap();
+        assert_eq!((has("hello.txt").as_deref(), has("new.txt").as_deref()), (Some(&b"hello"[..]), Some(&b"from m2"[..])));
+        // one the game would not take: its archive isn't one
+        crate::modpack::tests::archive(&ctx, &dir.join("inner.rpf"), &[(vicerpf_core::rpf::COL_LOC, 24), (vicerpf_core::rpf::COL_NAME, 8)], vec![("x.txt", None, b"x".to_vec())]);
+        let inner = std::fs::read(dir.join("inner.rpf")).unwrap();
+        crate::modpack::tests::archive(&ctx, &g.join("n.rpf"), &[(vicerpf_core::rpf::COL_LOC, 24), (vicerpf_core::rpf::COL_NAME, 8)], vec![("in.rpf", Some(0), inner)]);
+        let bad = a_mod(&dir, "bad", &[("n.rpf/in.rpf", b"not an archive")]);
+        assert!(crate::modpack::wrong(&ctx, &g, &bad).is_some() && crate::modpack::wrong(&ctx, &g, &m2).is_none());
+        combine(&ctx, &g, &root, None, &[m1.clone(), bad, m2.clone()]).unwrap();
+        assert_eq!((has("hello.txt").as_deref(), has("new.txt").as_deref()), (Some(&b"from m1"[..]), Some(&b"from m2"[..])));
+        assert!(!root.join("rpf/n.rpf").exists());
+        combine(&ctx, &g, &root, None, &[]).unwrap();
+        assert!(!out.exists());
+        assert!(m1.join("a.rpf/hello.txt").is_file() && m2.join("a.rpf/new.txt").is_file() && own.join("vicerpf/packages/m0/a.rpf/w.xml").is_file(), "a mod's own files are never touched");
         let _ = std::fs::remove_dir_all(dir);
     }
 

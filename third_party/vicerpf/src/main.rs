@@ -424,6 +424,21 @@ enum ModCmd {
         #[arg(long)]
         force: bool,
     },
+    /// Build the archives of several mod folders together, later ones winning, for mods that load on their own (Vice City
+    /// Studio's Export for PengVIn): nothing of theirs is copied, and only what changed is built again. A mod that can't be
+    /// used is left out, with a line `skipped<tab>folder<tab>why`; ends with `combined<tab>how many`
+    Combine {
+        /// The game folder
+        game: PathBuf,
+        /// The mod folders, in load order
+        src: Vec<PathBuf>,
+        /// The folder the archives go into (rpf in it); all of it is this command's
+        #[arg(long)]
+        out: PathBuf,
+        /// A mods folder: the mods installed there go in first
+        #[arg(long)]
+        with: Option<PathBuf>,
+    },
     /// Copy the mod loader (vicerpf_mods.dll, which the Windows x64 release zip holds from 0.3.0 on) into the
     /// mods folder, so the game opens rebuilt archives
     Loader {
@@ -826,7 +841,7 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Info { path } | Cmd::Toc { path } | Cmd::Convert { path, .. } | Cmd::Ls { path, .. } | Cmd::Cat { path, .. } | Cmd::Extract { path, .. } => split(path)?.0,
         Cmd::Find { dir, .. } | Cmd::Index { dir } | Cmd::Refs { dir, .. } | Cmd::Search { dir, .. } | Cmd::Gui { dir, .. } | Cmd::Mount { dir, .. } | Cmd::Mcp { dir, .. } | Cmd::Names { cmd: NamesCmd::Build { dir, .. } | NamesCmd::Stats { dir, .. } } => dir.clone(),
         Cmd::Vehicles { game, .. } | Cmd::Stickers { game, .. } | Cmd::Liveries { game, .. } => game.clone(),
-        Cmd::Mod { cmd: ModCmd::Pack { game, .. } | ModCmd::Addon { game, .. } | ModCmd::Install { game, .. } | ModCmd::Uninstall { game, .. } | ModCmd::Order { game, .. } | ModCmd::Redeploy { game, .. } | ModCmd::Check { game, .. } | ModCmd::Reads { game, .. } | ModCmd::Live { game, .. } } => game.clone(),
+        Cmd::Mod { cmd: ModCmd::Pack { game, .. } | ModCmd::Addon { game, .. } | ModCmd::Install { game, .. } | ModCmd::Combine { game, .. } | ModCmd::Uninstall { game, .. } | ModCmd::Order { game, .. } | ModCmd::Redeploy { game, .. } | ModCmd::Check { game, .. } | ModCmd::Reads { game, .. } | ModCmd::Live { game, .. } } => game.clone(),
         Cmd::Mod { cmd: ModCmd::Init { .. } | ModCmd::List { .. } | ModCmd::Loader { .. } } | Cmd::Hash { .. } | Cmd::Whatis { .. } | Cmd::Names { cmd: NamesCmd::Export { .. } } => unreachable!(),
         Cmd::Grep { path, .. } | Cmd::Diff { old: path, .. } | Cmd::Tui { path, .. } => path.clone(),
         Cmd::Verify { path, .. } => if Path::new(path).is_dir() { PathBuf::from(path) } else { split(path)?.0 },
@@ -928,6 +943,7 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Cmd::Mod { cmd: ModCmd::Install { game, src, mods, force } } => mods::install(&ctx, &game, &mods_root(&mods)?, &src, force),
+        Cmd::Mod { cmd: ModCmd::Combine { game, src, out, with } } => mods::combine(&ctx, &game, &out, with.as_deref(), &src),
         Cmd::Mod { cmd: ModCmd::Uninstall { game, name, mods } } => mods::uninstall(&ctx, &game, &mods_root(&mods)?, &name),
         Cmd::Mod { cmd: ModCmd::Order { game, name, position, mods } } => mods::order(&ctx, &game, &mods_root(&mods)?, &name, position),
         Cmd::Mod { cmd: ModCmd::Redeploy { game, mods } } => mods::redeploy(&ctx, &game, &mods_root(&mods)?),

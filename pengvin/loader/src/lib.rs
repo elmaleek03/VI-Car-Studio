@@ -4,11 +4,14 @@
 //! `rpf/`, at their paths in the game's folder. This mod shows each of them to the game in place of its
 //! own (`files.overlay`) and turns off the check of archive signatures in memory, which a rebuilt archive
 //! cannot pass. Both happen before the game starts; nothing in the game's folder is changed.
+//!
+//! The same library is in the mods made with *Export for PengVIn*, which need no Vice City Studio: see `shared`.
 
+mod shared;
 mod small;
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use pengvin_mod::{Host, LogLevel, NativeMod, declare_mod};
 
@@ -89,12 +92,32 @@ fn find_check(
     }
 }
 
+/// The small ones among the rebuilt `files` of `rpf`, or which of them can't be used.
+fn small_ones(rpf: &Path, files: &[String]) -> Result<Vec<small::Small>, String> {
+    let mut few = Vec::new();
+    for file in files {
+        match small::Small::open(&rpf.join(file)) {
+            Ok(Some(s)) => few.push(s),
+            Ok(None) => {}
+            Err(why) => return Err(format!("{file}: {why}")),
+        }
+    }
+    Ok(few)
+}
+
 struct Loader;
 
 impl NativeMod for Loader {
     /// An error leaves the game as it is without mods: PengVIn drops the patch and every overlay.
     fn init(host: Host) -> Result<Self, String> {
-        let rpf = PathBuf::from(host.mod_dir()).join("rpf");
+        let rpf = match shared::rpf(&host) {
+            Ok(Some(rpf)) => rpf,
+            Ok(None) => return Ok(Self),
+            Err(why) => {
+                host.toast(&format!("Vice City Studio mods not loaded: {why}"), 12_000);
+                return Err(why);
+            }
+        };
         let files = rebuilt(&rpf).map_err(|why| format!("reading {}: {why}", rpf.display()))?;
         if files.is_empty() {
             host.log(LogLevel::Info, "no mods installed");
@@ -103,15 +126,7 @@ impl NativeMod for Loader {
 
         // Small ones hold only what the game's own files don't: PengVIn's reads of them are completed here.
         // First of all, so that nothing is shown that would be read with holes in it.
-        let mut few = Vec::new();
-        for file in &files {
-            let path = rpf.join(file);
-            match small::Small::open(&path) {
-                Ok(Some(s)) => few.push(s),
-                Ok(None) => {}
-                Err(why) => return Err(format!("{file}: {why}; no mods are loaded")),
-            }
-        }
+        let few = small_ones(&rpf, &files).map_err(|why| format!("{why}; no mods are loaded"))?;
         if !few.is_empty() {
             let count = few.len();
             small::serve(few)?;
@@ -148,7 +163,7 @@ impl NativeMod for Loader {
         }
         for file in &files {
             // One by one, so that no unfinished file beside them is shown.
-            if host.files().overlay(file, &format!("rpf/{file}")).is_none() {
+            if host.files().overlay(file, &rpf.join(file).to_string_lossy()).is_none() {
                 return Err(format!("{file} could not be shown to the game (PengVIn's log says why); no mods are loaded"));
             }
             host.log(LogLevel::Info, &format!("the game opens the rebuilt {file}"));

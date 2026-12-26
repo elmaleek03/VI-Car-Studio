@@ -878,6 +878,33 @@ pub fn check(ctx: &Ctx, game: &Path, src: &Path, mods: Option<&Path>) -> Result<
         r.warnings.push(w);
     }
     let n = list.len();
+    look(ctx, game, list, &mut r)?;
+    if ctx.json {
+        println!("{}", serde_json::json!({ "files": n, "errors": r.errors, "warnings": r.warnings }));
+    } else {
+        print_warnings(&r);
+        for e in &r.errors {
+            eprintln!("error: {e}");
+        }
+        println!("{n} files: {} errors, {} warnings", r.errors.len(), r.warnings.len());
+    }
+    if !r.errors.is_empty() {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// The first thing wrong with a mod folder's files, as `check` finds it; none when they can be packed.
+pub fn wrong(ctx: &Ctx, game: &Path, src: &Path) -> Option<String> {
+    let mut r = Report::default();
+    match mod_files(src, &mut r.warnings).and_then(|list| look(ctx, game, list, &mut r)) {
+        Err(e) => Some(format!("{e:#}")),
+        Ok(()) => r.errors.into_iter().next(),
+    }
+}
+
+/// Goes through the files as a pack does, writing nothing: what is wrong is added to `r`.
+fn look(ctx: &Ctx, game: &Path, list: Vec<(String, PathBuf)>, r: &mut Report) -> Result<()> {
     let (p, left) = plan(game, list);
     r.warnings.extend(left);
     if p.is_empty() {
@@ -897,18 +924,6 @@ pub fn check(ctx: &Ctx, game: &Path, src: &Path, mods: Option<&Path>) -> Result<
         let one = one?;
         r.errors.extend(one.errors);
         r.warnings.extend(one.warnings);
-    }
-    if ctx.json {
-        println!("{}", serde_json::json!({ "files": n, "errors": r.errors, "warnings": r.warnings }));
-    } else {
-        print_warnings(&r);
-        for e in &r.errors {
-            eprintln!("error: {e}");
-        }
-        println!("{n} files: {} errors, {} warnings", r.errors.len(), r.warnings.len());
-    }
-    if !r.errors.is_empty() {
-        std::process::exit(1);
     }
     Ok(())
 }
