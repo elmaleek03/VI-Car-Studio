@@ -13,6 +13,9 @@
 //! a part's own bone. Of a chain that rides the first has a cell (0x201, 0x203) and all below it have none, and no part (0x200, 0x202). The game climbs
 //! to the first and takes its cell without a look: where that had none it stopped (image+0xC17787, 2026-12-25).
 //!
+//! - **The collision's parts that bend** (`shapes`): for each a record of 48 bytes with `BENDS` where the game puts every point of it in the
+//!   dented cage's cells after a hit, as it does with the panels. Without it (the boxes at the door hinges) the shape stays and goes with its bone.
+//!
 //! `chassis` alone has neither bit 1 nor 0x200, but a part: all that moves bones by the cage passes it over (`still`).
 
 use super::*;
@@ -25,6 +28,8 @@ const CELL: u16 = 1;
 const OPENS: u16 = 2;
 const RIDES: u16 = 0x200;
 const OWN: u16 = 0x400;
+/// Of a part of the collision: its points go with the cage (the game looks at it at image+0x492048 and image+0x52A7D5B, 2026-12-27).
+const BENDS: u16 = 0x400;
 /// How far out of the cage a bone may be and still be held by it, on its wall.
 const OUTSIDE: f32 = 0.003;
 
@@ -269,10 +274,55 @@ fn to_still(names: &[&str], kinds: &[u16], parents: &[Option<usize>], solid: imp
     still
 }
 
+/// The parts of the collision the damage knows, as (where its record is, its bone). In the header that has the held list at +0x20: at +0x80 the
+/// pieces (12 bytes; +4 the bone) and at +0x90 the records (48 bytes; +12 the part of the collision, +14 its piece in the low ten bits and
+/// what it does in the others, +32 how many points it has and +34 its first in the list of their cells at +0xA0).
+fn shapes(d: &[u8], virt: usize, held: usize, bones: usize) -> Option<Vec<(usize, usize)>> {
+    let r = Res(d, virt);
+    let array = |o: usize| {
+        let (at, n) = (r.ptr(o)?, r.u32(o + 8)?);
+        (n & 0xFFFF == n >> 16 && n != 0).then_some((at, n as usize & 0xFFFF))
+    };
+    let own = |q: usize| -> Option<Vec<(usize, usize)>> {
+        let (pieces, records) = (array(q + 0x80)?, array(q + 0x90)?);
+        if pieces.0 + 12 * pieces.1 > virt || records.0 + RECORD * records.1 > virt {
+            return None;
+        }
+        (0..records.1)
+            .map(|i| {
+                let o = records.0 + RECORD * i;
+                let piece = r.u16(o + 14)? & 0x3FF;
+                let bone = (piece < pieces.1).then(|| r.u16(pieces.0 + 12 * piece + 4))??;
+                (bone < bones).then_some((o, bone))
+            })
+            .collect()
+    };
+    // the list there begins with the first bone, which `list` leaves out
+    (0..virt.saturating_sub(0xB0)).step_by(8).filter(|&q| array(q + 0x20) == Some((held.wrapping_sub(RECORD), bones))).find_map(own)
+}
+
+/// The bones whose collision is to keep its shape, as what is drawn of them does; arguments as `to_still`'s.
+fn to_keep_shape(names: &[&str], kinds: &[u16], parents: &[Option<usize>], solid: impl Fn(usize) -> Option<bool>) -> Vec<bool> {
+    let body = solid(0) == Some(true);
+    let mut cabin = vec![false; names.len()];
+    let mut head = vec![0; names.len()];
+    let mut keep = vec![body; names.len()];
+    for i in 1..names.len() {
+        let up = parents[i].filter(|&p| p < i);
+        let h = if kinds[i] & OWN != 0 { i } else { up.map_or(0, |p| head[p]) };
+        head[i] = h;
+        cabin[i] = names[i] == "interior" || up.is_some_and(|p| cabin[p]);
+        // the seats stay the game's, which moves them by their cells
+        keep[i] = !cabin[i] && if h != 0 && lid(names[h]) { solid(h).unwrap_or(body) } else { body && (h == 0 || solid(h) != Some(false)) };
+    }
+    keep
+}
+
 /// Has the lamps, plates and the like of a body that is on bones stay with it. The game puts every bone where its own cell of the cage goes:
 /// stock panels are in the same cells, but a converted body is all on one bone in the middle of the car, and the lamps and plates left it at the
 /// first knock. Written as `chassis` is, a bone keeps its place on its parent. `tied` has, by bone, how many vertices of its are on bones and in
-/// cells. Returns how many bones it was; 0 where the body bends as the game's do, and for a model without the list.
+/// cells. The collision of what is on bones keeps its shape too: the game bent it at every hit and the body not, so that one ran into things
+/// ahead of the car or through its panels. Returns how many bones it was; 0 where the body bends as the game's do, and for a model without the list.
 pub(super) fn still(x: &mut Model, tied: &HashMap<usize, (usize, usize)>) -> usize {
     let Some(at) = list(&x.d, x.virt, x.bones.len()) else { return 0 };
     let o = |i: usize| at + RECORD * (i - 1);
@@ -289,7 +339,13 @@ pub(super) fn still(x: &mut Model, tied: &HashMap<usize, (usize, usize)>) -> usi
             *e = (e.0 + n.0, e.1 + n.1);
         }
     }
-    let still = to_still(&names, &kinds, &parents, |i| drawn.get(&i).filter(|n| n.0 + n.1 > 0).map(|n| n.0 > n.1));
+    let solid = |i: usize| drawn.get(&i).filter(|n| n.0 + n.1 > 0).map(|n| n.0 > n.1);
+    let keep = to_keep_shape(&names, &kinds, &parents, solid);
+    for (o, _) in shapes(&x.d, x.virt, at, x.bones.len()).unwrap_or_default().into_iter().filter(|s| keep[s.1]) {
+        let what = u16::from_le_bytes([x.d[o + 14], x.d[o + 15]]) & !BENDS;
+        x.d[o + 14..o + 16].copy_from_slice(&what.to_le_bytes());
+    }
+    let still = to_still(&names, &kinds, &parents, solid);
     for i in (1..still.len()).filter(|&i| still[i]) {
         let at = o(i);
         x.d[at..at + 2].copy_from_slice(&(kinds[i] & !(CELL | RIDES)).to_le_bytes());
@@ -573,6 +629,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_collision_of_what_does_not_bend_keeps_its_shape() {
+        let names = ["", "chassis", "bodyshell", "interior", "seat_dside_f", "bonnet", "bonnet_mesh", "door_dside_f"];
+        let kinds = [0, 0, 1, 1, 0x407, 0x403, 0x203, 0x403];
+        let parents = [None, Some(0), Some(1), Some(1), Some(3), Some(1), Some(5), Some(1)];
+        let kept = |solid: &dyn Fn(usize) -> Option<bool>| -> Vec<&str> { to_keep_shape(&names, &kinds, &parents, solid).iter().zip(names).filter(|k| *k.0).map(|k| k.1).collect() };
+        // the game's own car: all of it bends
+        assert!(kept(&|_| Some(false)).is_empty());
+        assert!(kept(&|_| None).is_empty());
+        // a converted one: all but the seats keep it; and a stock door left on it bends
+        assert_eq!(kept(&|_| Some(true)), ["", "chassis", "bodyshell", "bonnet", "bonnet_mesh", "door_dside_f"]);
+        assert_eq!(kept(&|i| Some(i != 7)), ["", "chassis", "bodyshell", "bonnet", "bonnet_mesh"]);
+        // a new hood on the game's car
+        assert_eq!(kept(&|i| Some(i == 5)), ["bonnet", "bonnet_mesh"]);
+    }
+
     /// None rides without one above it that has a cell, but chassis_dummy; one that has a cell rides under none that rides; what doesn't ride has a part.
     fn keeps_the_rules(x: &Model, at: usize) {
         let r = Res(&x.d, x.virt);
@@ -595,15 +667,27 @@ mod tests {
         let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
         let reader = Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
         let (mut seen, mut fewest) = (0, (usize::MAX, String::new()));
+        let mut bends: std::collections::BTreeMap<String, usize> = Default::default();
         for v in vehicle::list(&reader, &game).unwrap() {
             let Some(mut x) = v.low.as_ref().and_then(|l| Model::open(&reader, &game, l).ok()) else { continue };
             let Some(at) = list(&x.d, x.virt, x.bones.len()) else { continue };
             keeps_the_rules(&x, at);
+            // its collision: what bends has a cell for each point, and what bends of the body no longer does once that is on bones
+            let bent = |x: &Model| -> Vec<(String, bool)> {
+                let r = Res(&x.d, x.virt);
+                let s = shapes(&x.d, x.virt, at, x.bones.len()).unwrap_or_else(|| panic!("{}: no collision that bends", v.name));
+                s.iter().map(|&(o, b)| (x.bones[b].name.clone(), r.u16(o + 14).unwrap() as u16 & BENDS != 0)).collect()
+            };
+            let before = bent(&x);
+            assert!(before.iter().any(|b| b.1), "{}", v.name);
             let was = x.d.clone();
             assert_eq!(still(&mut x, &HashMap::from([(0, (0, 10))])), 0, "{}", v.name);
             assert!(was == x.d);
             let n = still(&mut x, &HashMap::from([(0, (10, 0))]));
             keeps_the_rules(&x, at);
+            for (b, _) in before.iter().zip(bent(&x)).filter(|(_, a)| a.1).map(|(b, _)| b) {
+                *bends.entry(b.clone()).or_default() += 1;
+            }
             let r = Res(&x.d, x.virt);
             for (i, b) in x.bones.iter().enumerate().skip(1).filter(|(_, b)| ["taillight_", "brakelight_", "headlight_", "plate_"].iter().any(|w| b.name.starts_with(w))) {
                 let up: Vec<usize> = std::iter::successors(Some(i), |&i| x.bones[i].parent).take_while(|&i| i > 0).collect();
@@ -614,7 +698,7 @@ mod tests {
             }
             (seen, fewest) = (seen + 1, fewest.min((n, v.name.clone())));
         }
-        println!("== {seen} vehicles, fewest still: {fewest:?}");
+        println!("== {seen} vehicles, fewest still: {fewest:?}; collision that still bends is on {bends:?}");
         assert!(seen > 100);
     }
 
@@ -659,6 +743,21 @@ mod tests {
                         by[x.bones[i].parent.unwrap()]
                     };
                 }
+                // the collision's points: how far each leaves the bone it is on
+                let mut off: Vec<(f32, &str)> = shapes(&x.d, x.virt, at, x.bones.len()).unwrap().into_iter().map(|(o, b)| {
+                    let q = (0..x.virt - 0xB0).step_by(8).find(|&q| r.ptr(q + 0x20) == Some(at - RECORD) && r.u32(q + 0x28).unwrap() as usize & 0xFFFF == x.bones.len()).unwrap();
+                    let cells = r.ptr(q + 0xA0).unwrap();
+                    let n = if r.u16(o + 14).unwrap() as u16 & BENDS == 0 { 0 } else { r.u16(o + 32).unwrap() };
+                    let far = (0..n).map(|i| {
+                        let c = cells + 8 * (r.u16(o + 34).unwrap() + i);
+                        let t = std::array::from_fn(|a| r.u16(c + 2 + 2 * a).unwrap() as f32 / 65535.0);
+                        let (a, z) = (cage.place(r.u16(c).unwrap(), t), bent.place(r.u16(c).unwrap(), t));
+                        (0..3).map(|k| (z[k] - a[k] - by[b][k]).powi(2)).sum::<f32>().sqrt() * 1000.0
+                    });
+                    (far.fold(0.0, f32::max), x.bones[b].name.as_str())
+                }).collect();
+                off.sort_by(|a, b| b.0.total_cmp(&a.0));
+                println!("  {way}: collision off what is drawn: {}", off.iter().filter(|f| f.0 > 1.0).map(|f| format!("{} {:.0} mm", f.1, f.0)).collect::<Vec<_>>().join(", "));
                 let body = x.bones.iter().position(|b| b.name == "bodyshell").unwrap();
                 let mut far: Vec<(f32, &str)> = (1..x.bones.len())
                     .filter(|&i| ["light", "indicator", "plate", "bumper", "boot_mesh", "bonnet_mesh"].iter().any(|w| x.bones[i].name.contains(w)))

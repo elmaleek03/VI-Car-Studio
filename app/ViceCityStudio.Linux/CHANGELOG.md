@@ -1,5 +1,15 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.20 (2026-12-28)
+
+- **A converted car's hitbox stays with the car after a crash.** The game dents the hitbox at every hit, and a converted body doesn't dent: the two drifted apart, a bit more with each crash. Such a car's hitbox keeps its shape now.
+  - Cars converted earlier have to be built again: open the car in the converter, save it, and install or export it.
+
+Known limits:
+
+- Checked with the game's files and a simulated hit, not yet in the running game.
+- The hitbox still has the shape of the game's car the model is on: a body longer or shorter than that one doesn't fit it, crash or not. The converter says so when it is over 25 cm.
+
 ## 0.7.1-linux.19 (2026-12-27)
 
 - **Export for Blender…**: materials are called what they are: `Body paint`, `Black plastic`, `Chrome`, `Leather`, `Window glass`, `Lamp glass`, `Tyre`. They were `drawable0_shader0` and so on. Each has a colour near its own.

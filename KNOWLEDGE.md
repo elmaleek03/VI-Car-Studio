@@ -853,6 +853,12 @@ Compared with Jason (outfit 3ba7edf3) and Lucia (d67acc2d) in the game at 13:00,
 - **A bone that stays with its parent**: kind 0 (2 on a lid), a part, no cell, as `chassis` is in 56 of 56. All four callers of the above look at bit 1 and pass it over. It must not ride: the climb would find no cell.
   Lamps that don't ride break by sample points of their own (0x3D4FA02). `held.rs` `still` writes the body's bone, lamps, plates, bumpers and what is on lids so where the body is on bones: 0 of 54 leave it in the
   same knock, and all 232 vehicles keep the rules above **[offline]**. The lids' own bones (0x400) still go by the cage. Plates and lamps stay **[game]**.
+- **The collision is dented too** (2026-12-28). In the header that has the held list at +0x20 (a list each 16 bytes): +0x80 pieces (12 bytes; +4 u16 the bone, +6 its piece), +0x90 records of the collision's
+  parts (48 bytes; +12 u16 the part, +14 u16 the piece in the low ten bits, 0x400 it bends, 0x800 it is on what opens; +32 u16 its points, +34 u16 the first of them in +0xA0), +0xA0 cell and place of each point
+  (0.01 mm from the bound's own), +0xC0 by part its record or 0xFFFF **[offline]**. Read in the image: 0x47E5750 pairs parts and records, 0x52A7BD0 takes those with 0x400 for a dent, 0x491EC0 puts the points where the
+  bent cells are; without 0x400 the shape stays and goes with its bone. The boxes at the door hinges are so in stock cars.
+  On a body that is on bones the hitbox so left what is drawn: up to 49 mm in a simulated knock of 5 cm, 32 of 36 parts bending; with 0x400 off (`to_keep_shape`, all but the seats) nothing over 1 mm **[offline]**.
+  Seen by a user as a hitbox ahead of the car or inside it after a crash **[game]**; the cure isn't seen in game yet.
 - **What has a cell hangs only on what has one, or on `chassis`** (232 of 232 stock vehicles). The game works out a bone's place on its parent from where the cage put the parent, and passes over a parent without a cell. linux.16
   wrote `interior` so: the seats (0x407) on it went up by its height, 0.42 m on lasso, and the driver's head came through the roof after a hit **[game]**. The cabin keeps its cells now, and `keeps_the_rules` looks for it.
 - **The damage cage**: three lists of (address, u16 count, u16 room, u32): corners (12 bytes), one a cell, cells (32 bytes, eight u16 corners first, the first axis the slowest).
