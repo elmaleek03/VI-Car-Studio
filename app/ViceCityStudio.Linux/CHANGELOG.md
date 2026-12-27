@@ -1,5 +1,11 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.18 (2026-12-27)
+
+- Fixed: **Export for Blender…** gave the whole car as a few objects split only by material (`drawable0_shader3`). Each part is an object of its own again, with its name: `bodyshell`, `bonnet_mesh`, `door_dside_f`. Version linux.14 brought this in.
+  - Everything linux.14 added is still in the file, and **Put back from Blender…** takes it as before. Files exported with linux.14 to linux.17 can still be put back.
+- Materials keep the names `drawable0_shader0` and so on: the studio finds the game's material by them. Don't rename them.
+
 ## 0.7.1-linux.17 (2026-12-27)
 
 - Fixed: once a converted car was hit, the driver sat too high, with the head through the roof. Version linux.16 brought this in.

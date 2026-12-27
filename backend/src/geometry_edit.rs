@@ -1896,12 +1896,28 @@ const FAR: f32 = 0.08;
 fn gathered(prims: &[Prim], given: &[(usize, Vec<usize>)], bi: usize) -> GeomMesh {
     let mut m = GeomMesh::default();
     let numbered = given.iter().any(|g| !prims[g.0].ids.is_empty());
+    // a point that triangles of two parts share is in both (whole.rs): where all of it is the same it is one again
+    let mut shared: HashMap<(u32, [u32; 14]), u32> = HashMap::new();
     for (pi, triangles) in given {
         let p = &prims[*pi];
         let mut to = vec![u32::MAX; p.positions.len()];
         for i in triangles.iter().flat_map(|&t| &p.indices[3 * t..3 * t + 3]).map(|&i| i as usize) {
             if to[i] == u32::MAX {
                 to[i] = m.pos.len() as u32;
+                if let Some(id) = p.ids.get(i).copied().flatten().filter(|id| id.0 == bi) {
+                    let pair = |uv: Option<[f32; 2]>| uv.unwrap_or([f32::NAN; 2]).map(f32::to_bits);
+                    let (at, turn) = (p.positions[i].map(f32::to_bits), p.normals.as_ref().map_or([0; 3], |n| n[i].map(f32::to_bits)));
+                    let more = |p: &Prim, k: usize, i: usize| pair(p.more.get(k).and_then(|s| s.as_ref()).map(|s| s[i]));
+                    let uvs: [[u32; 2]; 4] = [pair(p.uvs.as_ref().map(|u| u[i])), more(p, 0, i), more(p, 1, i), more(p, 2, i)];
+                    let mut key = [0; 14];
+                    at.into_iter().chain(turn).chain(uvs.into_iter().flatten()).enumerate().for_each(|(k, x)| key[k] = x);
+                    let first = *shared.entry((id.1, key)).or_insert(to[i]);
+                    if first != to[i] {
+                        to[i] = first;
+                        m.idx.push(first);
+                        continue;
+                    }
+                }
                 m.pos.push(p.positions[i]);
                 m.nrm.push(p.normals.as_ref().map(|n| n[i]));
                 m.uv.push(p.uvs.as_ref().map(|u| u[i]));

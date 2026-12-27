@@ -176,6 +176,200 @@ fn open(glb: &[u8]) -> Result<(Value, Vec<u8>)> {
     Ok((serde_json::from_slice(glb.get(20..20 + n).context("glTF: JSON chunk cut short")?)?, glb.get(28 + n..).unwrap_or_default().to_vec()))
 }
 
+/// How many bytes an element of an accessor has.
+fn width(a: &Value) -> Result<usize> {
+    let one = match a["componentType"].as_u64() {
+        Some(5120 | 5121) => 1,
+        Some(5122 | 5123) => 2,
+        Some(5125 | 5126) => 4,
+        t => anyhow::bail!("glTF: component type {t:?}"),
+    };
+    let many = match a["type"].as_str() {
+        Some("SCALAR") => 1,
+        Some("VEC2") => 2,
+        Some("VEC3") => 3,
+        Some("VEC4") => 4,
+        Some("MAT4") => 16,
+        t => anyhow::bail!("glTF: accessor type {t:?}"),
+    };
+    Ok(one * many)
+}
+
+/// A part of the model in the file: its name, its skin, and of each primitive (mesh, number) the triangles it has.
+type Part = ((String, Option<u64>), Vec<((usize, usize), Vec<[u32; 3]>)>);
+
+/// vicerpf's glTF has a mesh a drawable, of a primitive a material: in Blender the whole car was one thing, with nothing but
+/// `drawable0_shader3` to tell its pieces by. This gives each part a node and mesh of its own, named after its bone (`door_dside_f`), as the
+/// preview has them. The points keep all they have, their numbers too, so that `bring` puts the parts together again.
+fn by_part(doc: &mut Value, bin: &[u8], d: &[u8], virt: usize) -> Result<Vec<u8>> {
+    let model = crate::parts::Model::new(d.to_vec(), virt)?;
+    let names = crate::parts::Pieces::of(&model);
+    // the bytes of an accessor, one element after the other
+    let bytes = |doc: &Value, i: u64| -> Result<(usize, Vec<u8>)> {
+        let a = &doc["accessors"][i as usize];
+        ensure!(a["sparse"].is_null(), "glTF: a sparse accessor");
+        let (w, n) = (width(a)?, a["count"].as_u64().context("accessor count")? as usize);
+        let v = &doc["bufferViews"][a["bufferView"].as_u64().context("accessor without a buffer view")? as usize];
+        let at = (v["byteOffset"].as_u64().unwrap_or(0) + a["byteOffset"].as_u64().unwrap_or(0)) as usize;
+        let step = v["byteStride"].as_u64().map_or(w, |s| s as usize);
+        let mut out = Vec::with_capacity(w * n);
+        for k in 0..n {
+            out.extend(bin.get(at + step * k..at + step * k + w).context("glTF: an accessor past the buffer's end")?);
+        }
+        Ok((w, out))
+    };
+    let whole = |w: usize, b: &[u8]| -> Vec<u32> {
+        b.chunks_exact(w).map(|c| c.iter().rev().fold(0, |n, &x| n << 8 | x as u32)).collect()
+    };
+    let floats = |b: &[u8]| -> Vec<f32> { b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect() };
+
+    let nodes = doc["nodes"].as_array().cloned().unwrap_or_default();
+    let mut parts: Vec<Part> = Vec::new();
+    for node in nodes.iter().filter(|n| n["mesh"].is_u64()) {
+        let (mesh, skin) = (node["mesh"].as_u64().unwrap() as usize, node["skin"].as_u64());
+        // (vicerpf's have none, and a part's place would be lost)
+        ensure!(["matrix", "translation", "rotation", "scale"].iter().all(|k| node[k].is_null()), "glTF: a mesh that is placed");
+        let joints: Vec<String> = skin.and_then(|s| doc["skins"][s as usize]["joints"].as_array()).into_iter().flatten()
+            .map(|j| j.as_u64().and_then(|j| nodes[j as usize]["name"].as_str()).unwrap_or("").to_owned()).collect();
+        let stem = doc["meshes"][mesh]["name"].as_str().unwrap_or("body").split('.').next().unwrap_or("body").to_owned();
+        for (number, p) in doc["meshes"][mesh]["primitives"].as_array().into_iter().flatten().enumerate() {
+            let attribute = |name: &str| p["attributes"][name].as_u64().map(|i| bytes(doc, i)).transpose();
+            let pos: Vec<[f32; 3]> = floats(&attribute("POSITION")?.context("glTF: a primitive without places")?.1).chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+            if pos.is_empty() {
+                continue;
+            }
+            let four = |v: Vec<u32>| v.chunks_exact(4).map(|c| std::array::from_fn(|k| c[k] as u16)).collect::<Vec<[u16; 4]>>();
+            let js = attribute("JOINTS_0")?.map(|(w, b)| four(whole(w / 4, &b)));
+            let ws = attribute("WEIGHTS_0")?.map(|(w, b)| if w == 16 { floats(&b) } else { whole(w / 4, &b).into_iter().map(|x| x as f32).collect() })
+                .map(|v| v.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect::<Vec<[f32; 4]>>());
+            let idx = match p["indices"].as_u64() {
+                Some(i) => bytes(doc, i).map(|(w, b)| whole(w, &b))?,
+                None => (0..pos.len() as u32).collect(),
+            };
+            ensure!(idx.iter().all(|&i| (i as usize) < pos.len()), "glTF: a triangle's corner is no vertex");
+            let drawable = crate::parts::Pieces::drawable(p["material"].as_u64().and_then(|m| doc["materials"][m as usize]["name"].as_str()));
+            let of = |v: u32| Some(names.name(&joints, drawable, &pos, js.as_deref(), ws.as_deref(), v as usize)).filter(|n| !n.is_empty() && n != "body").unwrap_or_else(|| stem.clone());
+            let one = (js.is_none() || skin.is_none()).then(|| of(0));
+            let mut split: BTreeMap<String, Vec<[u32; 3]>> = BTreeMap::new();
+            for t in idx.chunks_exact(3) {
+                split.entry(one.clone().unwrap_or_else(|| of(t[0]))).or_default().push([t[0], t[1], t[2]]);
+            }
+            for (name, triangles) in split {
+                let key = (name, skin);
+                match parts.iter_mut().find(|x| x.0 == key) {
+                    Some(x) => x.1.push(((mesh, number), triangles)),
+                    None => parts.push((key, vec![((mesh, number), triangles)])),
+                }
+            }
+        }
+    }
+    parts.sort_by(|a, b| a.0.cmp(&b.0));
+
+    // the file anew, with what the parts, the skins and the pictures have
+    let old = doc.clone();
+    let (mut out, mut views, mut accessors): (Vec<u8>, Vec<Value>, Vec<Value>) = Default::default();
+    let mut view = |bytes: &[u8], target: Option<u32>| -> usize {
+        out.resize(out.len().next_multiple_of(4), 0);
+        let mut v = json!({ "buffer": 0, "byteOffset": out.len(), "byteLength": bytes.len() });
+        if let Some(t) = target {
+            v["target"] = t.into();
+        }
+        out.extend(bytes);
+        views.push(v);
+        views.len() - 1
+    };
+    for i in doc["images"].as_array_mut().into_iter().flatten() {
+        let Some(v) = i["bufferView"].as_u64().map(|v| &old["bufferViews"][v as usize]) else { continue };
+        let (at, n) = (v["byteOffset"].as_u64().unwrap_or(0) as usize, v["byteLength"].as_u64().unwrap_or(0) as usize);
+        i["bufferView"] = view(bin.get(at..at + n).context("glTF: a picture past the buffer's end")?, None).into();
+    }
+    let mut put = |told: &Value, bytes: &[u8], count: usize, target: Option<u32>| -> usize {
+        let mut a = told.clone();
+        a["bufferView"] = view(bytes, target).into();
+        a["count"] = count.into();
+        for k in ["byteOffset", "min", "max"] {
+            a.as_object_mut().unwrap().remove(k);
+        }
+        accessors.push(a);
+        accessors.len() - 1
+    };
+    for s in doc["skins"].as_array_mut().into_iter().flatten() {
+        if let Some(i) = s["inverseBindMatrices"].as_u64() {
+            let a = &old["accessors"][i as usize];
+            s["inverseBindMatrices"] = put(a, &bytes(&old, i)?.1, a["count"].as_u64().unwrap_or(0) as usize, None).into();
+        }
+    }
+    let mut read: HashMap<u64, (usize, Vec<u8>)> = HashMap::new();
+    let (mut meshes, mut made, mut boxes) = (Vec::new(), Vec::new(), Vec::new());
+    for ((name, skin), prims) in &parts {
+        let mut list = Vec::new();
+        for ((mesh, number), triangles) in prims {
+            let mut prim = old["meshes"][mesh]["primitives"][number].clone();
+            let mut used: Vec<u32> = triangles.iter().flatten().copied().collect();
+            used.sort_unstable();
+            used.dedup();
+            let idx: Vec<u8> = triangles.iter().flatten().flat_map(|v| (used.binary_search(v).unwrap() as u32).to_le_bytes()).collect();
+            prim["indices"] = put(&json!({ "componentType": 5125, "type": "SCALAR" }), &idx, 3 * triangles.len(), Some(34963)).into();
+            for (what, at) in prim["attributes"].as_object_mut().context("glTF: a primitive without attributes")? {
+                let i = at.as_u64().context("glTF: an attribute without an accessor")?;
+                if !read.contains_key(&i) {
+                    read.insert(i, bytes(&old, i)?);
+                }
+                let (w, all) = &read[&i];
+                let mine: Vec<u8> = used.iter().flat_map(|&v| &all[w * v as usize..w * (v as usize + 1)]).copied().collect();
+                let new = put(&old["accessors"][i as usize], &mine, used.len(), Some(34962));
+                *at = new.into();
+                if what == "POSITION" {
+                    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+                    for (k, x) in floats(&mine).into_iter().enumerate() {
+                        (lo[k % 3], hi[k % 3]) = (lo[k % 3].min(x), hi[k % 3].max(x));
+                    }
+                    boxes.push((new, lo, hi));
+                }
+            }
+            list.push(prim);
+        }
+        let mut node = json!({ "name": name, "mesh": meshes.len() });
+        if let Some(s) = skin {
+            node["skin"] = (*s).into();
+        }
+        made.push(node);
+        meshes.push(json!({ "name": name, "primitives": list }));
+    }
+    for (a, lo, hi) in boxes {
+        (accessors[a]["min"], accessors[a]["max"]) = (json!(lo), json!(hi));
+    }
+
+    // the bones' nodes, by new numbers, and the parts after them
+    let kept: Vec<usize> = (0..nodes.len()).filter(|&i| nodes[i]["mesh"].is_null()).collect();
+    let to = |v: &Value| -> Option<Value> { kept.binary_search(&(v.as_u64()? as usize)).ok().map(Value::from) };
+    let list = |v: &Value| -> Value { v.as_array().into_iter().flatten().filter_map(to).collect::<Vec<_>>().into() };
+    let mut all: Vec<Value> = kept.iter().map(|&i| nodes[i].clone()).collect();
+    for n in all.iter_mut().filter(|n| n["children"].is_array()) {
+        n["children"] = list(&n["children"]);
+        if n["children"].as_array().is_some_and(Vec::is_empty) {
+            n.as_object_mut().unwrap().remove("children");
+        }
+    }
+    for s in doc["skins"].as_array_mut().into_iter().flatten() {
+        s["joints"] = list(&s["joints"]);
+        if let Some(root) = to(&s["skeleton"]) {
+            s["skeleton"] = root;
+        }
+    }
+    let first = all.len();
+    for (i, s) in doc["scenes"].as_array_mut().into_iter().flatten().enumerate() {
+        let mut roots = list(&s["nodes"]);
+        if i == 0 {
+            roots.as_array_mut().unwrap().extend((first..first + made.len()).map(Value::from));
+        }
+        s["nodes"] = roots;
+    }
+    all.extend(made);
+    (doc["nodes"], doc["meshes"], doc["accessors"], doc["bufferViews"]) = (all.into(), meshes.into(), accessors.into(), views.into());
+    Ok(out)
+}
+
 /// vicerpf's glTF `raw` of the model `d` with all the module's description says.
 pub fn export(raw: &[u8], d: &[u8], virt: usize) -> Result<(Vec<u8>, Value, Vec<u64>)> {
     let l = ge::layout(d, virt)?;
@@ -245,6 +439,7 @@ pub fn export(raw: &[u8], d: &[u8], virt: usize) -> Result<(Vec<u8>, Value, Vec<
     textures.sort_unstable();
     textures.dedup();
 
+    let mut bin = by_part(&mut doc, &bin, d, virt)?;
     bin.resize(bin.len().next_multiple_of(4), 0);
     doc["buffers"][0]["byteLength"] = json!(bin.len());
     let mut text = serde_json::to_vec(&doc)?;
@@ -252,7 +447,7 @@ pub fn export(raw: &[u8], d: &[u8], virt: usize) -> Result<(Vec<u8>, Value, Vec<
     ensure!(28 + text.len() + bin.len() <= u32::MAX as usize, "the model is over 4 GiB");
     let head = |n: usize| (n as u32).to_le_bytes();
     let out = [b"glTF\x02\0\0\0", &head(28 + text.len() + bin.len())[..], &head(text.len()), b"JSON", &text, &head(bin.len()), b"BIN\0", &bin].concat();
-    Ok((out, json!({ "pieces": pieces, "vertices": vertices, "sets": last - 27, "key": format!("{:016x}", numbers.seed) }), textures))
+    Ok((out, json!({ "pieces": pieces, "parts": doc["meshes"].as_array().map_or(0, Vec::len), "vertices": vertices, "sets": last - 27, "key": format!("{:016x}", numbers.seed) }), textures))
 }
 
 /// Writes the textures as `<number>.png` into `folder`: a mod's own from its folder, the rest from the game. Returns how many, and which weren't found.

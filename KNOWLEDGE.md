@@ -1566,6 +1566,8 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
   of the number and the model's mesh. An edge cut in two gives a middle whose mark is wrong: taken as new.
 - What it changes unasked: 1 to 8 normals of a piece (corners of slivers), the vertices' order and count (one more where a normal differs), and
   a triangle with the same corners as another goes (a sheet drawn from both sides). `settle` and `twins` put those right.
+- vicerpf's glTF has a mesh a drawable and a primitive a material, so linux.14 to .17 gave the whole car as one object or two. `by_part` gives each bone's part a node of its own (akane_hi 205),
+  as the preview has them; a point two parts share is in both and `gathered` makes it one again. 15 models (cars, a bike, aircraft, parts, a medium and a far one) through Blender 4.5: the same **[offline]**.
 - All 327 vehicles' high models: export and put back without Blender, the same to the byte; 40 of them through Blender with nothing done, the same **[offline]**.
 - `rebind` changed stream 33 on buses and aircraft that nobody had touched: the game has vertices there whose bone has them in another place. What
   has its old place and old stream 33 is left now.

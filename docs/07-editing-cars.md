@@ -19,6 +19,8 @@ The Linux app has this in the [Vehicle Browser](05-vehicles.md), for the game's 
 3. **File**, **Export**, **glTF 2.0**, format **glTF Binary (.glb)**, under a new name.
 4. Press **Put back from Blender…** and choose the file. With *The game's own* chosen it becomes a new mod, else it goes into the chosen mod.
 
+Each part is an object of its own, named after its bone: `bodyshell`, `bonnet_mesh`, `door_dside_f`. One that ends in `.001` is a second piece of the same part. The materials are called `drawable0_shader0` and so on.
+
 What you didn't touch comes back exactly as it was. For that, leave two things alone in Blender: the **names of the materials** and the UV map **UVMap.001**. It isn't a picture's: it holds each point's number, by which the studio finds the point's own shading, bones and colours again.
 
 | In Blender | In the game |

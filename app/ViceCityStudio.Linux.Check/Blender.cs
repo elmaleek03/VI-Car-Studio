@@ -44,6 +44,14 @@ internal sealed class BlenderCheck(string output, Action<string, bool, string> c
         return File.Exists(to) ? to : throw new IOException("Blender wrote nothing: " + string.Join("\n", said));
     }
 
+    /// <summary>The names of the meshes' nodes in a .glb, without the number Blender gives a second of the same name.</summary>
+    private static HashSet<string> PartsOf(string glb)
+    {
+        var bytes = File.ReadAllBytes(glb);
+        var doc = JsonNode.Parse(bytes.AsSpan(20, BitConverter.ToInt32(bytes, 12)))!;
+        return doc["nodes"]!.AsArray().Where(n => n!["mesh"] != null).Select(n => System.Text.RegularExpressions.Regex.Replace((string)n!["name"]!, @"\.\d{3}$", "")).ToHashSet();
+    }
+
     private static async Task<JsonNode> CompareAsync(string entry, string? a, string b)
     {
         var args = new List<string> { "model-compare", "--game", App.Settings.GameFolder, "--entry", entry, "--b", b };
@@ -61,10 +69,13 @@ internal sealed class BlenderCheck(string output, Action<string, bool, string> c
         string File1(string n) => Path.Combine(output, n);
         await page.ExportAsync(File1("akane.glb"));
         check("exported", File.Exists(File1("akane.glb")) && page.Result.Title.StartsWith("Exported"), page.Result.Message);
+        var parts0 = PartsOf(File1("akane.glb"));
+        check("its parts have their names", parts0.Count > 100 && new[] { "bodyshell", "bonnet_mesh", "door_dside_f", "bumper_f" }.All(parts0.Contains) && !parts0.Any(n => n.StartsWith("drawable")), $"{parts0.Count}: {string.Join(", ", parts0.Take(5))}");
         check("its textures are beside it", Directory.GetFiles(File1("akane textures"), "*.png").Length > 20, "");
         await shot("exported");
 
         var (plain, edited) = (await InBlenderAsync(File1("akane.glb"), File1("plain.glb"), false), await InBlenderAsync(File1("akane.glb"), File1("edited.glb"), true));
+        check("Blender has them by these names too", PartsOf(plain).SetEquals(parts0), "");
         await page.BringAsync(plain, "akane-plain");
         check("through Blender unedited it is the same", page.Result.Title == "Nothing to put back" && !Directory.Exists(ModInstaller.FolderOf("akane-plain")), page.Result.Message);
 
