@@ -334,7 +334,8 @@ impl Mesh {
         }
         let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1.5e-3);
         let off: Vec<bool> = (0..self.pos.len())
-            .map(|v| !self.bound_at(v).map_or_else(|| at.get(&new.data[8 * v..8 * v + 8]).is_some_and(|l| l.iter().any(|&o| near(was.pos[o], self.pos[v]))), |p| near(p, self.pos[v])))
+            // (one of the mesh before stays as the game has it, also where its bone has it in another place: on buses and aircraft)
+            .map(|v| !(at.get(&new.data[8 * v..8 * v + 8]).is_some_and(|l| l.iter().any(|&o| near(was.pos[o], self.pos[v]))) || self.bound_at(v).is_some_and(|p| near(p, self.pos[v]))))
             .collect();
         let mut up: Vec<u32> = (0..self.pos.len() as u32).collect();
         fn top(up: &mut [u32], mut i: u32) -> u32 {

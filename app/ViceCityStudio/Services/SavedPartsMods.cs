@@ -7,8 +7,11 @@ public sealed record SavedPartsMod(string Folder, string Vehicle, bool Converted
 {
     public string Name => Path.GetFileName(Folder);
 
+    /// <summary>Whether a model of it was edited in Blender and put back.</summary>
+    public bool HasEdited => File.Exists(Path.Combine(Folder, "vcs-sources", "blender", "edited.json"));
+
     /// <summary>For a list: what it is and when it was saved.</summary>
-    public string Detail => $"{(Converted ? "Converted car" : "Parts mod")} on the {Vehicle}{(AddOn == null ? "" : $", a new car named {AddOn}")} · saved {Saved.ToLocalTime():d MMM yyyy, HH:mm}";
+    public string Detail => $"{(Converted ? "Converted car" : HasEdited ? "Edited model" : "Parts mod")} on the {Vehicle}{(AddOn == null ? "" : $", a new car named {AddOn}")} · saved {Saved.ToLocalTime():d MMM yyyy, HH:mm}";
 
     /// <summary>The mod's own file for one of the vehicle's models (<paramref name="entry"/>, of the game), or null when it has none.</summary>
     public string? FileOf(string entry)

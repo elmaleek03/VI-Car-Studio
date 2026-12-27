@@ -28,7 +28,9 @@ public sealed class VehiclesPage : PageBase
     private readonly TextBlock _count = Ui.Text(size: 12, muted: true), _name = Ui.Text("", 20, bold: true, wrap: false), _about = Ui.Text(size: 13, muted: true, wrap: false);
     private readonly ComboBox _model = new() { Width = 210 }, _detail = new() { Width = 170 }, _part = new() { Width = 210, PlaceholderText = "Add-on parts" };
     private readonly WrapPanel _paints = new();
-    private readonly Button _export, _edit;
+    private readonly Button _export, _bring, _edit;
+    private readonly Bar _result;
+    private bool _working;
 
     internal ModelView View { get; } = new();
 
@@ -41,11 +43,15 @@ public sealed class VehiclesPage : PageBase
         _model.SelectionChanged += async (_, _) => { if (!_filling) await ShowAsync(); };
         _detail.SelectionChanged += async (_, _) => { if (!_filling) await ShowAsync(keep: true); };
         _part.SelectionChanged += async (_, _) => { if (!_filling) await ShowAsync(); };
-        _export = Ui.Button("Export .glb…", ExportAsync);
+        _export = Ui.Button("Export for Blender…", () => ExportAsync());
+        _bring = Ui.Button("Put back from Blender…", () => BringAsync());
+        ToolTip.SetTip(_export, "A .glb with everything the game's model has, and its textures beside it");
+        ToolTip.SetTip(_bring, "Puts an edited .glb of this model into a mod. What wasn't edited stays exactly as it is.");
+        _result = new Bar(Ui.Button("Close", () => _result!.IsVisible = false));
         _edit = Ui.Button("Edit its parts", EditAsync);
         var left = Ui.Rows("Auto,Auto,Auto,*", _search, _group.With(g => g.Margin = new Thickness(0, 8)), _count.With(c => c.Margin = new Thickness(4, 0, 0, 6)), Ui.Card(_list).With(c => c.Padding = new Thickness(6)));
-        var tools = Ui.Wrap(_model, _detail, _part, Ui.Button("Whole vehicle", () => { if (_part.SelectedItem != null) _part.SelectedItem = null; else View.Reset(); }), _export, _edit);
-        var right = Ui.Rows("Auto,Auto,Auto,*", Ui.Column(0, _name, _about), tools.With(t => t.Margin = new Thickness(0, 10, 0, 0)), _paints, View.With(v => v.Margin = new Thickness(0, 4, 0, 0)));
+        var tools = Ui.Wrap(_model, _detail, _part, Ui.Button("Whole vehicle", () => { if (_part.SelectedItem != null) _part.SelectedItem = null; else View.Reset(); }), _export, _bring, _edit);
+        var right = Ui.Rows("Auto,Auto,Auto,Auto,*", Ui.Column(0, _name, _about), tools.With(t => t.Margin = new Thickness(0, 10, 0, 0)), _result.With(r => r.Margin = new Thickness(0, 6, 0, 6)), _paints, View.With(v => v.Margin = new Thickness(0, 4, 0, 0)));
         Content = Ui.Rows("Auto,*", Ui.Title("Vehicle Browser").With(t => t.Margin = new Thickness(0, 0, 0, 14)), Ui.Columns("290,16,*", left, new Panel(), right)).With(g => g.Margin = new Thickness(28, 22));
         View.Say("Choose a vehicle");
         Buttons();
@@ -60,6 +66,8 @@ public sealed class VehiclesPage : PageBase
     internal ComboBox DetailBox => _detail;
     internal ComboBox ModelBox => _model;
     internal ComboBox PartBox => _part;
+    internal Bar Result => _result;
+    internal bool CanTrip => _export.IsEnabled && _bring.IsEnabled;
 
     public override async Task ShownAsync()
     {
@@ -104,6 +112,7 @@ public sealed class VehiclesPage : PageBase
     {
         _current = v;
         _paint = null;
+        _result.IsVisible = false;
         (_name.Text, _about.Text) = (v.Title, v.Subtitle);
         _model.SelectedItem = null;
         FillModels(v);
@@ -164,7 +173,7 @@ public sealed class VehiclesPage : PageBase
         View.Say(View.Scene != null ? "" : $"Opening {part?.Label ?? car?.Name ?? v.Title}…", busy: true);
         try
         {
-            var glb = part != null ? await Vehicles.ConvertAsync(part.Entry!) : await WholeAsync(v, entry, car);
+            var glb = part != null ? (car?.PlainFileOf(part.Entry!) is { } own ? await Vehicles.ConvertModAsync(part.Entry!, own, car.Name) : await Vehicles.ConvertAsync(part.Entry!)) : await WholeAsync(v, entry, car);
             // the next one is made into the same file: this one is read before another can be asked for
             if (asked != _asked || !await View.ShowAsync(glb, keep) || asked != _asked) return;
             _shown = glb;
@@ -189,7 +198,7 @@ public sealed class VehiclesPage : PageBase
 
     private void Buttons()
     {
-        _export.IsEnabled = _shown != null;
+        _export.IsEnabled = _bring.IsEnabled = _shown != null && !_working;
         _edit.IsEnabled = _current?.Models.Count > 0;
         _model.IsEnabled = _detail.IsEnabled = _part.IsEnabled = _current != null;
         if (_current == null) _model.IsVisible = _part.IsVisible = false;
@@ -204,9 +213,61 @@ public sealed class VehiclesPage : PageBase
         await (car != null ? page.OpenSavedAsync(car.Folder) : page.OpenAsync(v, paint));
     }
 
-    private async Task ExportAsync()
+    /// <summary>The model that is chosen: an add-on part, or the vehicle at the chosen distance.</summary>
+    private string? Chosen => ((_part.SelectedItem ?? _detail.SelectedItem) as Choice)?.Entry;
+
+    private async Task WorkAsync(string doing, string failed, Func<Task> work)
     {
-        if (_shown is not { } glb || _current is not { } v) return;
-        if (await Ui.SaveAsAsync(v.Name + ".glb", "glb") is { } to) await Task.Run(() => File.Copy(glb, to, true));
+        if (_working) return;
+        _working = true;
+        Buttons();
+        _result.Show(Severity.Info, doing);
+        try { await work(); }
+        catch (Exception ex)
+        {
+            App.Log($"vehicles: {failed}: {ex}");
+            _result.Show(Severity.Error, failed, ex.Message.Trim());
+        }
+        finally { _working = false; Buttons(); }
+    }
+
+    /// <param name="to">where to, asked for when not given</param>
+    internal async Task ExportAsync(string? to = null)
+    {
+        if (_working || _current == null || Chosen is not { } entry) return;
+        var car = (_model.SelectedItem as Choice)?.Car;
+        if ((to ?? await Ui.SaveAsAsync(Path.GetFileNameWithoutExtension(entry) + (car == null ? "" : "-" + car.Name) + ".glb", "glb")) is not { } file) return;
+        await WorkAsync("Exporting…", "Not exported", async () =>
+        {
+            var done = await BlenderTrip.ExportAsync(entry, car, file);
+            _result.Show(Severity.Success, $"Exported {Path.GetFileName(done.File)}", $"{done.Pieces} pieces, {done.Vertices:N0} points{(done.Textures == null ? "" : ", textures in the folder beside it")}.\nIn Blender leave the material names and the UV map \"UVMap.001\" as they are, and export as glTF Binary (.glb).");
+        });
+    }
+
+    /// <param name="glb">the edited file, and <paramref name="name"/> the new mod's name; asked for when not given</param>
+    internal async Task BringAsync(string? glb = null, string? name = null)
+    {
+        if (_working || _current is not { } v || Chosen is not { } entry) return;
+        var car = (_model.SelectedItem as Choice)?.Car;
+        if ((glb ?? await Ui.PickModelAsync($"The edited .glb of {Path.GetFileNameWithoutExtension(entry)}")) is not { } file) return;
+        if (car == null && (name ??= (await Choose.TextAsync("Name of the new mod", ModInstaller.NameOf($"{v.Title}-edited"), "Letters, numbers, - and _. To put it into a mod you have, choose that mod above first.", "Make the mod"))?.Trim()) == null) return;
+        BlenderTrip.Brought? done = null;
+        await WorkAsync("Putting it back…", "Not put back", async () => done = await BlenderTrip.BringAsync(v, entry, car, file, name ?? "", () =>
+            App.ConfirmAsync("Use it for this car?", $"{Path.GetFileName(file)} was exported from another car, or from this one before it was saved again in the Part Editor or Car Converter.\n\nIt can be put on the {v.Title} all the same. Its materials are then matched by their numbers and may be the wrong ones.", "Use it", careful: true)));
+        if (done == null) return;
+        if (done.Folder == null) { _result.Show(done.Unchanged ? Severity.Info : Severity.Error, done.Unchanged ? "Nothing to put back" : "Not put back", done.Said); return; }
+        var lines = new List<string> { $"{done.Edited} edited, {done.Same} exactly as before{(done.Gone > 0 ? $", {done.Gone} taken off" : "")}. {done.Folder}" };
+        if (!done.Exact) lines.Add("The file has no point numbers (an older export, or its UV maps were taken out): pieces were matched by their materials and nearness.");
+        if (done.Older) lines.Add("The file was exported from an earlier version of this mod's model: what was changed in the model since then is not in it.");
+        lines.AddRange((done.Refused ?? Array.Empty<string>()).Take(4).Select(r => "Left as it was: " + r));
+        if (_part.SelectedItem == null && _detail.ItemCount > 1) lines.Add("From other distances the car looks as before: do the same for the other details.");
+        lines.Add("Install or share it with Edit its parts, or in the Mod Manager.");
+        _result.Show(!done.Exact || done.Refused is { Count: > 0 } ? Severity.Warning : Severity.Success, $"Saved in {Path.GetFileName(done.Folder)}", string.Join("\n", lines));
+        if (_current != v) return;
+        FillModels(v);
+        _filling = true;
+        _model.SelectedItem = _model.Items.OfType<Choice>().FirstOrDefault(c => c.Car?.Folder == done.Folder) ?? _model.SelectedItem;
+        _filling = false;
+        await ShowAsync(keep: true);
     }
 }

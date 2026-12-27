@@ -277,7 +277,7 @@ fn lighter(m: &GeomMesh, want: usize) -> GeomMesh {
         uv: keep.iter().map(|&v| m.uv[v]).collect(),
         paint: keep.iter().map(|&v| m.paint.get(v).copied().flatten()).collect(),
         idx,
-        grain: Vec::new(),
+        ..Default::default()
     }
 }
 

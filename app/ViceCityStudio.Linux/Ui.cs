@@ -138,6 +138,12 @@ public static class Ui
         return found.Count == 0 ? null : found[0].TryGetLocalPath();
     }
 
+    public static async Task<string?> PickModelAsync(string title)
+    {
+        var found = await App.MainWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, FileTypeFilter = new[] { new FilePickerFileType("glTF binary (.glb)") { Patterns = new[] { "*.glb", "*.GLB" } } } });
+        return found.Count == 0 ? null : found[0].TryGetLocalPath();
+    }
+
     public static async Task<string?> SaveAsAsync(string name, string extension)
     {
         var to = await App.MainWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { SuggestedFileName = name, DefaultExtension = extension });

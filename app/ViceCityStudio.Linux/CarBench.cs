@@ -72,6 +72,7 @@ public sealed partial class CarBench
         // what isn't on the car is read when it is fitted
         foreach (var p in parts.Where(p => p.Option != null && p.Source is { FromGame: false } s && !File.Exists(s.From))) lost.Add($"{p.Label}: {p.Source!.From} is gone.");
         foreach (var (p, ex) in await b.ReadAsync(parts.Where(p => !p.IsStock && p.Option == null))) lost.Add($"{p.Label}: {ex.Message}");
+        if (BlenderTrip.IsEdited(folder)) lost.Add("Its model was edited in Blender. That isn't seen here, and saving here takes it out: do the parts first, then export for Blender.");
         b.Project.Forza = forza;
         int missing = b.Project.Restore(parts.Where(p => p.IsStock || (p.Option == null ? b._shapes.ContainsKey(KeyOf(p.Source!)) : p.Source!.FromGame || File.Exists(p.Source.From))).ToArray());
         if (missing > 0) lost.Add($"{missing} of the vehicle's parts were not found.");
@@ -636,6 +637,7 @@ public sealed partial class CarBench
             if (Project.Plate?.Picture is { } platePicture) await Plates.PutPictureAsync(build, platePicture, again ? folder : null);
             await Task.Run(() => PartProject.OwnFiles(build));
             if (again && await Task.Run(() => PartProject.KeepOthers(folder, build)) > 0) await KeepLiveryAsync(build, notes, say);
+            BlenderTrip.Forget(build);
             if (again && AddOn != null) await Handling.KeepOwnAsync(folder, build, Project.Vehicle, AddOn);
             ModActions.WriteCar(build, AddOn, Project.Vehicle);
             // the wheels it is shown with are its own from now on, and rims it no longer has go

@@ -392,7 +392,7 @@ public sealed partial class PartsPage : PageBase
             Take(bench, Path.GetFileName(folder), true);
             await CheckAsync();
         });
-        if (lost.Count > 0) _result.Show(Severity.Warning, "Not all of it was found", string.Join("\n", lost.Take(6)));
+        if (lost.Count > 0) _result.Show(Severity.Warning, "Not all of it is shown here", string.Join("\n", lost.Take(6)));
     }
 
     /// <summary>Goes on with a car another page has on its bench.</summary>
@@ -1002,6 +1002,8 @@ public sealed partial class PartsPage : PageBase
 
     internal Task SaveAsync() => _desk is not { } d ? Task.CompletedTask : WhileAsync("Building…", "Not saved", async () =>
     {
+        if (ModInstaller.FolderOf((_name.Text ?? "").Trim()) is var into && BlenderTrip.IsEdited(into)
+            && !await App.ConfirmAsync("Take out the edits from Blender?", $"The model of {Path.GetFileName(into)} was edited in Blender. The Part Editor makes the model anew, without those edits. To keep them, save under another name.", "Save without them", careful: true)) return;
         var saved = await d.Bench.SaveAsync((_name.Text ?? "").Trim(), Say, _engine);
         if (saved.Folder == null) { _result.Show(Severity.Error, "Not saved", saved.Wrong ?? ""); return; }
         (d.Saved, _engine) = (true, null);

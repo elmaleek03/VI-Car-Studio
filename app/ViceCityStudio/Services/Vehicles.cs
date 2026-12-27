@@ -165,6 +165,8 @@ public static class Vehicles
 
     private static async Task<string> MakeAsync(VehicleInfo vehicle, string entry, string? paint, SavedPartsMod? car, ShownWheels? wheels)
     {
+        // one whose models were edited apart from each other has those, and the game's own for the rest
+        if (car is { HasEdited: true } && car.PlainFileOf(entry) == null) car = null;
         var file = car == null ? null : car.PlainFileOf(entry) ?? throw new ToolException($"{car.Name} has no {Path.GetFileName(entry)}. Save it again in the Part Editor.");
         var raw = wheels != null ? await ConvertWheeledAsync(entry, file, car?.Name, wheels) : file == null ? await ConvertAsync(entry) : await ConvertModAsync(entry, file, car!.Name);
         var output = Path.Combine(S.WorkFolder, "vehicles", "whole", $"{Path.GetFileNameWithoutExtension(entry)}{(car == null ? "" : "@" + car.Name)}.glb");
@@ -177,7 +179,7 @@ public static class Vehicles
     }
 
     /// <summary>A mod's version of the game's model <paramref name="entry"/> as a glTF.</summary>
-    private static async Task<string> ConvertModAsync(string entry, string file, string mod)
+    internal static async Task<string> ConvertModAsync(string entry, string file, string mod)
     {
         var folder = Path.Combine(S.WorkFolder, "vehicles", "converted", mod);
         var glb = Path.Combine(folder, Backend.NormalizePath(entry)) + ".glb";

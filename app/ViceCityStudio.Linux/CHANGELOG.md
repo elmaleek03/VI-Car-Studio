@@ -1,5 +1,20 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.14 (2026-12-27)
+
+- **Vehicle Browser, Export for Blender…**: a `.glb` with the model's whole mesh, all its UV maps, vertex colours, bones and shader values, and the textures it finds as `.png` beside it (a few may be missing). It was only what the preview shows.
+- **Vehicle Browser, Put back from Blender…**: puts the edited `.glb` into a new mod or one you have.
+  - What wasn't edited stays exactly as the game has it. What was keeps its shader, textures, bones and colours.
+  - Works for the game's vehicles, their add-on parts, and your own mods and converted cars.
+- Fixed: on boats and open cars, the shape that keeps water out was put onto the body when an edited model came back.
+
+Known limits:
+
+- Checked with the game's files and Blender 4.5, not yet in the running game.
+- Textures, material settings and bone weights changed in Blender aren't taken.
+- Each distance (high, medium, low detail) is a model of its own: edit and put back each one.
+- Saving the car in the Part Editor afterwards takes the Blender edits out (it asks first): do the parts first.
+
 ## 0.7.1-linux.13 (2026-12-27)
 
 - **Part Editor, Wheels**: other rims and tyres, their colours and sizes, and rims of your own from a `.glb` or from Forza Horizon 6.

@@ -125,6 +125,7 @@ mod toc;
 mod vehicle;
 mod wear;
 mod wheel;
+mod whole;
 mod xma;
 mod xma_tables;
 
@@ -168,7 +169,7 @@ struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "swap-side", "cutout", "joined", "collision", "new-car", "original", "windows"];
+const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "swap-side", "anyway", "cutout", "joined", "collision", "new-car", "original", "windows"];
 
 impl Args {
     fn parse(raw: &[String]) -> Result<Self> {
@@ -590,7 +591,9 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             let virt: usize = args.opt("virt")?.parse().context("--virt")?;
             let gltf = args.path("gltf")?;
             let glb = std::fs::read(&gltf).with_context(|| format!("reading {}", gltf.display()))?;
-            let mut moved = if geometry_edit::same_mesh(&bytes, virt, &glb)? {
+            // of model-export: nothing of it has to be guessed
+            let exact = whole::bring(&bytes, virt, &glb)?;
+            let mut moved = if exact.is_none() && geometry_edit::same_mesh(&bytes, virt, &glb)? {
                 let mut d = bytes.clone();
                 // a vertex the glTF has no more: its UVs were changed, which only a new mesh can hold
                 geometry_edit::import(&mut d, virt, &glb).ok().filter(|r| r.lost == 0).map(|r| (d, r))
@@ -602,6 +605,10 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             }
             let (out_bytes, report, rebuilt) = match moved {
                 Some((d, r)) => (d, serde_json::to_value(r)?, false),
+                None if exact.is_some() => {
+                    let (d, r) = exact.unwrap();
+                    (mesh_store::finish(d, virt, bytes.len()), serde_json::to_value(r)?, true)
+                }
                 None => {
                     let mut d = bytes.clone();
                     let r = geometry_edit::replace_all(&mut d, virt, &glb)?;
@@ -869,6 +876,106 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             }
             std::fs::write(&out, done)?;
             json!({ "out": out, "report": report })
+        }
+
+        // A model as a glTF that Blender gives back whole (whole.rs), from vicerpf's of it. --textures: a folder for all its pictures.
+        "model-export" => {
+            let game = args.path("game")?;
+            let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
+            let input = args.word(0, "file.glb")?;
+            let mut glb = std::fs::read(input).with_context(|| format!("reading {input}"))?;
+            let (bytes, virt, _) = parts::resource(&reader, &game, args.opt("entry")?, args.opts.get("from").map(Path::new))?;
+            let own = args.opts.get("pictures").map(Path::new);
+            if let Some(folder) = own {
+                glb = vehicle::with_pictures(glb, folder)?;
+            }
+            let (done, mut report, textures) = whole::export(&glb, &bytes, virt)?;
+            write_out(&args.path("out")?, &done)?;
+            if let Some(folder) = args.opts.get("textures") {
+                let (written, missing) = whole::write_textures(&game, own, &textures, Path::new(folder))?;
+                report["textures"] = json!(written);
+                report["missing"] = json!(missing);
+            }
+            // a mod's model, for when it is another by the time the file comes back
+            if let (Some(keep), Some(from)) = (args.opts.get("keep"), args.opts.get("from")) {
+                whole::keep(Path::new(keep), args.opt("entry")?, &std::fs::read(from)?)?;
+            }
+            report["bytes"] = json!(done.len());
+            report
+        }
+
+        // An edited glTF of model-export put back into its model: the game's, or with --from a mod's; or one of those kept in the
+        // folder --bases (files named after the entry). --keep: a folder that gets the model it was put into, for the next time.
+        "model-bring" => {
+            let game = args.path("game")?;
+            let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
+            let (entry, gltf) = (args.opt("entry")?, args.path("gltf")?);
+            let glb = std::fs::read(&gltf).with_context(|| format!("reading {}", gltf.display()))?;
+            let from = args.opts.get("from").map(PathBuf::from);
+            let mut files = vec![from.clone()];
+            let stem = format!("{}.", entry.rsplit('/').next().unwrap_or(entry));
+            if let Some(Ok(list)) = args.opts.get("bases").map(std::fs::read_dir) {
+                let mut kept: Vec<PathBuf> = list.filter_map(|f| Some(f.ok()?.path())).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&stem) && n.ends_with(".base"))).collect();
+                kept.sort();
+                files.extend(kept.into_iter().map(Some));
+            }
+            let read = |f: &Option<PathBuf>| parts::resource(&reader, &game, entry, f.as_deref());
+            let models = files.iter().map(|f| read(f).map(|(d, virt, _)| (f.clone().unwrap_or_default(), d, virt))).collect::<Result<Vec<_>>>()?;
+            let found = whole::origin(&glb, models)?;
+            let exact = found.is_some();
+            let older = found.as_ref().is_some_and(|f| Some(&f.0) != from.as_ref().or(Some(&PathBuf::new())));
+            // of another model, or of this one before it was made anew: not without asking
+            if !exact && !args.flag("anyway") && whole::numbered(&glb)? {
+                return Ok(json!({ "foreign": true }));
+            }
+            let file = found.map_or(from, |f| Some(f.0).filter(|p| !p.as_os_str().is_empty()));
+            let (bytes, virt, uses) = read(&file)?;
+            let (new, report) = match whole::bring(&bytes, virt, &glb)? {
+                Some(done) => done,
+                None => {
+                    // of an older export, or its numbers are gone: matched by its materials' names and by nearness
+                    ensure!(geometry_edit::names_pieces(&glb)?, "This file was not made from this model: none of its materials or vertices are the model's.");
+                    let mut d = bytes.clone();
+                    let mut r = geometry_edit::replace_all(&mut d, virt, &glb)?;
+                    geometry_edit::keep_shape(&mut d, virt, &bytes)?;
+                    r.changed = true;
+                    (d, r)
+                }
+            };
+            let of_a_mod = file.is_some();
+            let mut d = if new.len() == bytes.len() && !of_a_mod { new } else { mesh_store::finish(new, virt, usize::MAX) };
+            if !uses.is_empty() {
+                let (mut plain, grown) = mesh_store::open(d);
+                for hash in &uses {
+                    plain.extend_from_slice(b"VCSDEP\0\0");
+                    plain.extend_from_slice(&hash.to_le_bytes());
+                }
+                plain.extend_from_slice(b"VCSVIRT\0");
+                plain.extend_from_slice(&(grown.unwrap_or(virt) as u64).to_le_bytes());
+                d = plain;
+            }
+            // nothing changed: the file as it was
+            if let Some(f) = file.as_ref().filter(|_| !report.changed) {
+                d = std::fs::read(f)?;
+            }
+            write_out(&args.path("out")?, &d)?;
+            if let Some(keep) = args.opts.get("keep") {
+                let base = match &file {
+                    Some(f) => std::fs::read(f)?,
+                    None => mesh_store::finish(bytes, virt, usize::MAX),
+                };
+                whole::keep(Path::new(keep), entry, &base)?;
+            }
+            json!({ "bytes": d.len(), "exact": exact, "older": older, "report": report })
+        }
+
+        // What two files of the same model differ in, geometry by geometry.
+        "model-compare" => {
+            let game = args.path("game")?;
+            let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
+            let read = |from: Option<&String>| parts::resource(&reader, &game, args.opt("entry")?, from.map(Path::new));
+            let ((a, virt, _), (b, _, _)) = (read(args.opts.get("a"))?, read(args.opts.get("b"))?);
+            whole::compare(&a, &b, virt)?
         }
 
         // A car's glTF, whole or in pieces, with upgrades on it.

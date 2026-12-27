@@ -1540,6 +1540,19 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
 - No angle or speed of the sweep was found in the data. The converter does nothing for these bones, so the wipers of an imported model probably stay still.
 - How far doors, hood and trunk open is in the car's `_hi.zft`: records of 11 values, then the bone's hash (Drafter about 72 to 75 degrees). The app's Animations tab guesses 65, 50 and 55 (`Openings`).
 
+### A model through Blender and back (`whole.rs`, 2026-12-27)
+
+- Blender 4.5 keeps of a glTF's vertex its place, normal, UV sets, weights and colours it knows. `extras` become custom properties and
+  attributes with `_` come in, but it writes neither without being asked, nor tangents. Sets of UVs always go through, to the bit for whole
+  numbers up to 2^24 (v is turned over, `1 - v`, both ways). So a vertex's number is a set of UVs: `(number, mark)`, the mark 20 bits of a hash
+  of the number and the model's mesh. An edge cut in two gives a middle whose mark is wrong: taken as new.
+- What it changes unasked: 1 to 8 normals of a piece (corners of slivers), the vertices' order and count (one more where a normal differs), and
+  a triangle with the same corners as another goes (a sheet drawn from both sides). `settle` and `twins` put those right.
+- All 327 vehicles' high models: export and put back without Blender, the same to the byte; 40 of them through Blender with nothing done, the same **[offline]**.
+- `rebind` changed stream 33 on buses and aircraft that nobody had touched: the game has vertices there whose bone has them in another place. What
+  has its old place and old stream 33 is left now.
+- Boats and open cars have two geometries of three floats a place and nothing else (`Layout::odd`), the shape that keeps the water out. They stay the game's.
+
 ## Menus, scripts and buttons
 
 - Menus are `pause_menu/screens/...zmt` in `data.rpf/data/ui/ui_content.rpf`, with textures in

@@ -594,7 +594,7 @@ return (what == "window" ? app.UsePlatformDetect().With(new X11PlatformOptions
 }) : app.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })).WithInterFont().AfterSetup(_ =>
     Dispatcher.UIThread.Post(async () =>
     {
-        try { await (what == "files" ? Scenario() : what == "export" ? ExportScenario() : what is "wheels" or "reopen" ? new WheelsCheck(output, what, Check, Until, Shot).RunAsync() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what == "tuning" ? new TuningCheck(output, Check, Until, Shot).RunAsync() : what == "livery" ? new LiveryCheck(output, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
+        try { await (what == "files" ? Scenario() : what == "export" ? ExportScenario() : what == "blender" ? new BlenderCheck(output, Check, Until, Shot, Answer).RunAsync() : what is "wheels" or "reopen" ? new WheelsCheck(output, what, Check, Until, Shot).RunAsync() : what is "parts" or "pieces" ? new PartsCheck(output, what, Check, Until, Shot).RunAsync() : what == "tuning" ? new TuningCheck(output, Check, Until, Shot).RunAsync() : what == "livery" ? new LiveryCheck(output, Check, Until, Shot).RunAsync() : what is "convert" or "newcar" or "kn5" ? ConvertScenario() : VehicleScenario()); }
         catch (Exception ex) { Check("the run goes to its end", false, ex.ToString()); }
         var log = File.Exists(App.LogPath) ? File.ReadAllLines(App.LogPath).Where(l => l.Contains("UI error")).ToList() : new();
         Check("no errors in the window", log.Count == 0, string.Join("\n", log));

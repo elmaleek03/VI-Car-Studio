@@ -6,6 +6,7 @@ Every car, bike, boat, aircraft and train, whole, with its wheels, glass, interi
 - **Model** below the list shows the car you [converted](07-cars.md) onto it, or the game's own.
 - **Edit parts** opens the vehicle in the [Part Editor](06-parts.md).
 - **Export GLB** saves the whole vehicle as one `.glb` with its textures, to look at or render elsewhere. To change a car and bring it back, see [Cars in Blender](07-editing-cars.md).
+- On Linux, **Export for Blender…** and **Put back from Blender…** do both here, without losing anything of the model.
 - **Use in Car Converter** hands it to the [Car Converter](07-cars.md).
 
 The extra parts listed below a vehicle (hoods, splitters, roof racks, truck bodies) open on their own.

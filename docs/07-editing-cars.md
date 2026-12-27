@@ -10,6 +10,27 @@ How the game's cars are put together, which tool to use, and how to change a car
 
 **Export GLB** in the [Vehicle Browser](05-vehicles.md) is for taking a car out of the game, to render it for example. To bring changes back in, use the export button of Model Swap.
 
+## On Linux
+
+The Linux app has this in the [Vehicle Browser](05-vehicles.md), for the game's vehicles and your own mods:
+
+1. Choose the car, and above it the mod and the detail. Press **Export for Blender…**. You get a `.glb`, and a folder with the textures it finds (a few may be missing).
+2. In Blender: **File**, **Import**, **glTF 2.0**. Make your changes.
+3. **File**, **Export**, **glTF 2.0**, format **glTF Binary (.glb)**, under a new name.
+4. Press **Put back from Blender…** and choose the file. With *The game's own* chosen it becomes a new mod, else it goes into the chosen mod.
+
+What you didn't touch comes back exactly as it was. For that, leave two things alone in Blender: the **names of the materials** and the UV map **UVMap.001**. It isn't a picture's: it holds each point's number, by which the studio finds the point's own shading, bones and colours again.
+
+| In Blender | In the game |
+| --- | --- |
+| `UVMap` | the UVs of the pictures |
+| `UVMap.001` | the points' numbers: leave as they are |
+| `UVMap.002` to `.004` | the game's UV sets 29 to 31 |
+| `_GAME_COLOR_24` to `_26` | the points' colours, to look at |
+| a material's custom property `game` | its shader, values and textures, to look at |
+
+The rules below hold here too.
+
 ## How a car of the game is made up
 
 Forza has a file for each part. Here one file holds nearly the whole car: body, doors, glass, lights, seats, dashboard, steering wheel and engine. So there is one `.glb` to edit, and the interior is in it.

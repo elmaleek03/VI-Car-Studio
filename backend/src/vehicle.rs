@@ -287,13 +287,8 @@ fn flat_textures(doc: &Value, rest: &[u8], like: fn([u8; 3]) -> bool) -> HashSet
     doc["textures"].as_array().into_iter().flatten().enumerate().filter(|(_, t)| flat(t).is_some()).map(|(i, _)| i as u64).collect()
 }
 
-/// The glTF binary with a mod's pictures in place of the game's: vicerpf names a picture by its texture, and a mod has
-/// its own as `<texture>.png` somewhere in its folder (a converted car's livery).
-pub fn with_pictures(glb: Vec<u8>, folder: &Path) -> Result<Vec<u8>> {
-    ensure!(glb.len() >= 20 && glb.starts_with(b"glTF"), "not a glTF binary");
-    let n = u32::from_le_bytes(glb[12..16].try_into()?) as usize;
-    let mut doc: Value = serde_json::from_slice(glb.get(20..20 + n).context("glTF: JSON chunk cut short")?)?;
-    let mut bin = glb.get(28 + n..).unwrap_or_default().to_vec();
+/// The pictures (`.png`) anywhere in a folder, by their names without the ending, in small letters.
+pub(crate) fn pictures_in(folder: &Path) -> Result<HashMap<String, std::path::PathBuf>> {
     let mut pictures: HashMap<String, std::path::PathBuf> = HashMap::new();
     let mut folders = vec![folder.to_path_buf()];
     while let Some(f) = folders.pop() {
@@ -308,6 +303,17 @@ pub fn with_pictures(glb: Vec<u8>, folder: &Path) -> Result<Vec<u8>> {
             }
         }
     }
+    Ok(pictures)
+}
+
+/// The glTF binary with a mod's pictures in place of the game's: vicerpf names a picture by its texture, and a mod has
+/// its own as `<texture>.png` somewhere in its folder (a converted car's livery).
+pub fn with_pictures(glb: Vec<u8>, folder: &Path) -> Result<Vec<u8>> {
+    ensure!(glb.len() >= 20 && glb.starts_with(b"glTF"), "not a glTF binary");
+    let n = u32::from_le_bytes(glb[12..16].try_into()?) as usize;
+    let mut doc: Value = serde_json::from_slice(glb.get(20..20 + n).context("glTF: JSON chunk cut short")?)?;
+    let mut bin = glb.get(28 + n..).unwrap_or_default().to_vec();
+    let pictures = pictures_in(folder)?;
     let mut changed = false;
     for i in 0..doc["images"].as_array().map_or(0, Vec::len) {
         let Some(path) = doc["images"][i]["name"].as_str().and_then(|s| pictures.get(&s.to_ascii_lowercase())) else { continue };

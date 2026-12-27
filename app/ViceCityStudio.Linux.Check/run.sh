@@ -5,6 +5,7 @@
 # parts: the Part Editor used on a car of the game, saved and read back; pieces: a model of one's own cut up, the doors, and the lamps at night.
 # tuning: the Car Tuning Shop: runs, sound, sliders and backfire, saved and read back.
 # livery: the Livery Editor: pictures, the template, a shop livery and window stickers, built, saved and read back.
+# blender: a car exported, edited in Blender and put back; BLENDER: the program (4.5 was used), BLENDER_LIBS: folders of libraries it lacks.
 # export: the files to share made of the finished mod in the folder MOD; needs no game (any folder will do).
 # LIST=<list.txt of an earlier run's studio/work/files> saves making the list of files again.
 set -euo pipefail
