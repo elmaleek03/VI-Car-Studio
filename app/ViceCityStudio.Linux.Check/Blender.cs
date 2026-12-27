@@ -23,7 +23,12 @@ internal sealed class BlenderCheck(string output, Action<string, bool, string> c
         a, b, edit = sys.argv[sys.argv.index('--') + 1:]
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(filepath=a)
-        if edit != 'no':
+        if edit == 'material':
+            o = bpy.data.objects['bonnet_mesh']
+            plastic = next(m for m in bpy.data.materials if m.name.startswith('Black plastic [0.'))
+            for i, s in enumerate(o.material_slots):
+                if s.material.name.startswith('Body paint'): s.material = next((m for m in bpy.data.materials if m.name.startswith('Black plastic ' + s.material.name.split(' ')[-1])), plastic)
+        elif edit != 'no':
             o = max((o for o in bpy.data.objects if o.type == 'MESH' and len(o.data.uv_layers) > 1), key=lambda o: len(o.data.vertices))
             top = max(v.co.z for v in o.data.vertices)
             for v in o.data.vertices:
@@ -31,17 +36,26 @@ internal sealed class BlenderCheck(string output, Action<string, bool, string> c
         bpy.ops.export_scene.gltf(filepath=b, export_format='GLB')
         """;
 
-    private async Task<string> InBlenderAsync(string from, string to, bool edit)
+    private async Task<string> InBlenderAsync(string from, string to, bool edit, bool material = false)
     {
         var script = Path.Combine(output, "edit.py");
         await File.WriteAllTextAsync(script, Script);
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("BLENDER")!) { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { "-b", "--factory-startup", "-P", script, "--", from, to, edit ? "yes" : "no" }) start.ArgumentList.Add(a);
+        foreach (var a in new[] { "-b", "--factory-startup", "-P", script, "--", from, to, material ? "material" : edit ? "yes" : "no" }) start.ArgumentList.Add(a);
         if (Environment.GetEnvironmentVariable("BLENDER_LIBS") is { } libs) start.Environment["LD_LIBRARY_PATH"] = libs;
         using var p = Process.Start(start)!;
         var said = await Task.WhenAll(p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
         await p.WaitForExitAsync();
         return File.Exists(to) ? to : throw new IOException("Blender wrote nothing: " + string.Join("\n", said));
+    }
+
+    /// <summary>The names of the materials in a .glb; of one part only with <paramref name="part"/>.</summary>
+    private static HashSet<string> MaterialsOf(string glb, string? part = null)
+    {
+        var bytes = File.ReadAllBytes(glb);
+        var doc = JsonNode.Parse(bytes.AsSpan(20, BitConverter.ToInt32(bytes, 12)))!;
+        var names = doc["materials"]!.AsArray().Select(m => (string)m!["name"]!).ToList();
+        return part == null ? names.ToHashSet() : doc["meshes"]!.AsArray().Where(m => (string?)m!["name"] == part).SelectMany(m => m!["primitives"]!.AsArray()).Select(p => names[(int)p!["material"]!]).ToHashSet();
     }
 
     /// <summary>The names of the meshes' nodes in a .glb, without the number Blender gives a second of the same name.</summary>
@@ -71,6 +85,8 @@ internal sealed class BlenderCheck(string output, Action<string, bool, string> c
         check("exported", File.Exists(File1("akane.glb")) && page.Result.Title.StartsWith("Exported"), page.Result.Message);
         var parts0 = PartsOf(File1("akane.glb"));
         check("its parts have their names", parts0.Count > 100 && new[] { "bodyshell", "bonnet_mesh", "door_dside_f", "bumper_f" }.All(parts0.Contains) && !parts0.Any(n => n.StartsWith("drawable")), $"{parts0.Count}: {string.Join(", ", parts0.Take(5))}");
+        var made = MaterialsOf(File1("akane.glb"));
+        check("its materials are called what they are", new[] { "Body paint", "Black plastic", "Chrome", "Window glass", "Lamp glass", "Leather", "Tyre", "Rim" }.All(n => made.Any(m => m.StartsWith(n + " ["))) && !made.Any(m => m.StartsWith("drawable") || m.StartsWith("Other")), string.Join(", ", made.OrderBy(m => m)));
         check("its textures are beside it", Directory.GetFiles(File1("akane textures"), "*.png").Length > 20, "");
         await shot("exported");
 
@@ -107,6 +123,19 @@ internal sealed class BlenderCheck(string output, Action<string, bool, string> c
         check("an older file goes into the model it was made of", (await CompareAsync(car.High!, null, mod.FileOf(car.High!)!))["changed"]!.AsObject().Count == 0 && page.Result.Message.Contains("earlier version"), page.Result.Message);
         await page.BringAsync(edited);
         check("and the edited one again", (await CompareAsync(car.High!, File1("first.zft"), mod.FileOf(car.High!)!))["changed"]!.AsObject().Count == 0, page.Result.Message);
+
+        // the hood of black plastic, chosen among the materials in Blender
+        var hood = await InBlenderAsync(File1("akane.glb"), File1("hood.glb"), true, material: true);
+        page.ModelBox.SelectedIndex = 0;
+        await until(() => page.CanTrip, "the game's own again", 60);
+        await page.BringAsync(hood, "akane-hood");
+        await until(() => page.CanTrip, "the car with another hood", 60);
+        await page.ExportAsync(File1("hood-again.glb"));
+        var (hoodWas, hoodIs) = (MaterialsOf(File1("akane.glb"), "bonnet_mesh"), MaterialsOf(File1("hood-again.glb"), "bonnet_mesh"));
+        check("another material chosen in Blender is the car's", hoodWas.Any(m => m.StartsWith("Body paint")) && !hoodIs.Any(m => m.StartsWith("Body paint")) && hoodIs.Any(m => m.StartsWith("Black plastic")), $"{page.Result.Title}: {string.Join(", ", hoodWas)} -> {string.Join(", ", hoodIs)}");
+        check("the rest is as it was", MaterialsOf(File1("hood-again.glb"), "bodyshell").SetEquals(MaterialsOf(File1("akane.glb"), "bodyshell")), "");
+        await shot("hood");
+        using (var gl = new Holder()) File.WriteAllBytes(Path.Combine(output, "shots", "3d-hood.png"), OffScreen.Draw(gl.Draw, gl.Gl, page.View.Scene!, page.View.Camera));
 
         // a file of another car
         var other = page.All.First(v => v.IsCar && v != car);

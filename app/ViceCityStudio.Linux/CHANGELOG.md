@@ -1,5 +1,18 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.19 (2026-12-27)
+
+- **Export for Blender…**: materials are called what they are: `Body paint`, `Black plastic`, `Chrome`, `Leather`, `Window glass`, `Lamp glass`, `Tyre`. They were `drawable0_shader0` and so on. Each has a colour near its own.
+  - The numbers behind a name, as in `Black plastic [0.3]`, are how the studio finds the game's material: leave them.
+- **Put back from Blender…**: give a piece of the body another of these materials in Blender, and the car has it: a hood of black plastic, chrome trim.
+- Files exported with earlier versions can still be put back.
+
+Known limits:
+
+- Checked with the game's files and Blender 4.5, not yet in the running game.
+- Only the body's materials can be exchanged for one another this way (paint, plastics, metals, rubber, leather, fabric, carpet).
+- On some converted cars a piece counts as edited though nothing was: a few of its points come back from Blender with a slightly other shading.
+
 ## 0.7.1-linux.18 (2026-12-27)
 
 - Fixed: **Export for Blender…** gave the whole car as a few objects split only by material (`drawable0_shader3`). Each part is an object of its own again, with its name: `bodyshell`, `bonnet_mesh`, `door_dside_f`. Version linux.14 brought this in.

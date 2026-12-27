@@ -558,7 +558,11 @@ pub(crate) struct Prim {
 }
 
 /// `drawable0_shader3` and, as Blender names a second one, `drawable0_shader3.001`.
+/// Or as the file for Blender has it, `Black plastic [0.3]` (looks.rs).
 pub(crate) fn piece_named(name: &str) -> Option<(usize, usize)> {
+    if let Some(piece) = crate::looks::piece(name) {
+        return Some(piece);
+    }
     let name = match name.rsplit_once('.') {
         Some((n, copy)) if !copy.is_empty() && copy.bytes().all(|c| c.is_ascii_digit()) => n,
         _ => name,
@@ -1300,6 +1304,8 @@ pub(crate) struct GeomMesh {
     pub(crate) from: Vec<Option<u32>>,
     /// its places on UV sets 29 to 31, for those with `from`; none, or one for each of `pos`
     pub(crate) more: Vec<[Option<[f32; 2]>; 3]>,
+    /// the look (looks.rs) the material of each triangle says, for those with `from`; none, or one a triangle
+    pub(crate) look: Vec<Option<usize>>,
 }
 
 impl Layout {
@@ -1361,6 +1367,9 @@ pub(crate) fn write_mesh(d: &mut Vec<u8>, virt: usize, l: &mut Layout, bi: usize
             let at = new.push_copy(*v as usize, if place { was.pos[*v as usize] } else { *q }) as usize;
             if let Some(Some(n)) = m.nrm.get(i).filter(|_| !normal) {
                 new.set_normal(at, *n);
+            }
+            if let Some(Some(p)) = m.paint.get(i) {
+                new.set_paint(at, *p);
             }
             if let Some(Some(t)) = m.uv.get(i).filter(|_| !uv) {
                 new.set_uv(at, *t, 28..=28);
@@ -1780,6 +1789,7 @@ pub(crate) fn replace_prims(d: &mut Vec<u8>, virt: usize, prims: &[Prim], lod: u
         if given[k].iter().any(|g| !prims[g.0].ids.is_empty()) {
             let (old, mut m) = (mesh_store::read(d, virt, l.buffers[level[k]].g)?, gathered(prims, &given[k], level[k]));
             crate::whole::settle(&old, &mut m);
+            crate::whole::looks(&old, &mut m);
             if crate::whole::untouched(&old, &m) {
                 taken[k] = true;
                 report.untouched += 1;
@@ -1868,7 +1878,9 @@ pub(crate) fn replace_prims(d: &mut Vec<u8>, virt: usize, prims: &[Prim], lod: u
         }
         let mut m = gathered(prims, &given[k], bi);
         if !m.from.is_empty() {
-            crate::whole::settle(&mesh_store::read(d, virt, l.buffers[bi].g)?, &mut m);
+            let old = mesh_store::read(d, virt, l.buffers[bi].g)?;
+            crate::whole::settle(&old, &mut m);
+            crate::whole::looks(&old, &mut m);
         }
         match write_mesh(d, virt, &mut l, bi, &m) {
             Ok(meshlets) => {
@@ -1901,6 +1913,9 @@ fn gathered(prims: &[Prim], given: &[(usize, Vec<usize>)], bi: usize) -> GeomMes
     for (pi, triangles) in given {
         let p = &prims[*pi];
         let mut to = vec![u32::MAX; p.positions.len()];
+        if numbered {
+            m.look.extend(std::iter::repeat_n(p.material.as_deref().and_then(crate::looks::named), triangles.len()));
+        }
         for i in triangles.iter().flat_map(|&t| &p.indices[3 * t..3 * t + 3]).map(|&i| i as usize) {
             if to[i] == u32::MAX {
                 to[i] = m.pos.len() as u32;

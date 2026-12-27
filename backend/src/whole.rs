@@ -164,9 +164,61 @@ pub(crate) fn settle(old: &Mesh, m: &mut GeomMesh) {
     }
 }
 
+/// Where a triangle has the material of another look than its points have, or is new, its points get that look. A point that triangles which
+/// keep theirs share with it is there twice then.
+pub(crate) fn looks(old: &Mesh, m: &mut GeomMesh) {
+    use crate::looks::{LOOKS, of, of_triangle};
+    if m.look.len() * 3 != m.idx.len() || m.from.len() != m.pos.len() || old.pos.is_empty() || crate::parts::colours_of(old, 0).is_none() {
+        return;
+    }
+    let n = m.pos.len();
+    m.paint = vec![None; n];
+    let mut keeps = vec![false; n];
+    let mut new: Vec<(usize, usize)> = Vec::new();
+    for (t, look) in m.look.iter().enumerate() {
+        let c: [u32; 3] = std::array::from_fn(|k| m.idx[3 * t + k]);
+        let was = match c.map(|i| m.from[i as usize]) {
+            [Some(a), Some(b), Some(c)] => of_triangle(old, [a, b, c]),
+            // a new one's corners that are the game's points have what they had
+            _ => None,
+        };
+        match look {
+            Some(l) if was != Some(*l) => new.push((t, *l)),
+            _ => c.iter().for_each(|&i| keeps[i as usize] = true),
+        }
+    }
+    // (a point, its new look) -> where it is
+    let mut at: HashMap<(u32, usize), u32> = HashMap::new();
+    for (t, look) in new {
+        for k in 3 * t..3 * t + 3 {
+            let i = m.idx[k];
+            if m.from[i as usize].and_then(|v| crate::parts::colours_of(old, v as usize)).is_some_and(|c| of(c[3]) == look) {
+                keeps[i as usize] = true;
+                continue;
+            }
+            let taken = keeps[i as usize] || m.paint[i as usize].is_some_and(|p| of(p) != look);
+            m.idx[k] = *at.entry((i, look)).or_insert_with(|| {
+                if !taken {
+                    m.paint[i as usize] = Some(LOOKS[look].id);
+                    return i;
+                }
+                let i = i as usize;
+                m.pos.push(m.pos[i]);
+                m.nrm.push(m.nrm[i]);
+                m.uv.push(m.uv[i]);
+                m.from.push(m.from[i]);
+                m.more.push(m.more[i]);
+                m.paint.push(Some(LOOKS[look].id));
+                keeps.push(false);
+                (m.pos.len() - 1) as u32
+            });
+        }
+    }
+}
+
 /// Whether `m` is `old` as it was.
 pub(crate) fn untouched(old: &Mesh, m: &GeomMesh) -> bool {
-    m.from.len() == m.pos.len() && !m.pos.is_empty() && (0..m.pos.len()).all(|i| m.from[i].is_some_and(|v| still(old, v as usize, m, i) == [true; 4])) && twins(old, m).1
+    m.from.len() == m.pos.len() && !m.pos.is_empty() && m.paint.iter().all(Option::is_none) && (0..m.pos.len()).all(|i| m.from[i].is_some_and(|v| still(old, v as usize, m, i) == [true; 4])) && twins(old, m).1
 }
 
 /// Reads a glb's JSON and its buffer.
@@ -195,13 +247,34 @@ fn width(a: &Value) -> Result<usize> {
     Ok(one * many)
 }
 
-/// A part of the model in the file: its name, its skin, and of each primitive (mesh, number) the triangles it has.
-type Part = ((String, Option<u64>), Vec<((usize, usize), Vec<[u32; 3]>)>);
+/// A material of vicerpf's glTF under the name of what it is.
+fn material(was: &Value, look: Option<usize>, model: &crate::parts::Model) -> Value {
+    let mut m = was.clone();
+    let Some((drawable, shader)) = was["name"].as_str().and_then(ge::piece_named) else { return m };
+    let hash = model.shaders.get(drawable).and_then(|s| s.get(shader)).copied();
+    let what = match (look, hash) {
+        (Some(l), _) => crate::looks::LOOKS[l].name.to_owned(),
+        // the wheels' own, after the model's
+        _ if drawable >= model.shaders.len().max(1) => if was["pbrMetallicRoughness"]["baseColorFactor"] == json!(crate::vehicle::TYRE) { "Tyre" } else { "Rim" }.to_owned(),
+        (_, Some(h)) => crate::looks::shader(h).map_or_else(|| format!("Other {h:08x}"), String::from),
+        _ => "Other".to_owned(),
+    };
+    m["name"] = crate::looks::name(&what, drawable, shader).into();
+    // the paint keeps the car's colour, and what has a picture its picture
+    if let Some(l) = look.filter(|&l| l > 0 && was["pbrMetallicRoughness"]["baseColorTexture"].is_null()).map(|l| &crate::looks::LOOKS[l]) {
+        m["pbrMetallicRoughness"] = json!({ "baseColorFactor": crate::looks::linear(l.colour), "metallicFactor": l.metal, "roughnessFactor": l.rough });
+    }
+    m
+}
+
+/// A part of the model in the file: its name, its skin, and of each primitive (mesh, number) and look the triangles it has.
+type Part = ((String, Option<u64>), Vec<((usize, usize), Option<usize>, Vec<[u32; 3]>)>);
 
 /// vicerpf's glTF has a mesh a drawable, of a primitive a material: in Blender the whole car was one thing, with nothing but
 /// `drawable0_shader3` to tell its pieces by. This gives each part a node and mesh of its own, named after its bone (`door_dside_f`), as the
-/// preview has them. The points keep all they have, their numbers too, so that `bring` puts the parts together again.
-fn by_part(doc: &mut Value, bin: &[u8], d: &[u8], virt: usize) -> Result<Vec<u8>> {
+/// preview has them, and each material the name of what it is (looks.rs). The points keep all they have, their numbers too, so that `bring`
+/// puts the parts together again. `game`: the game's mesh each primitive is.
+fn by_part(doc: &mut Value, bin: &[u8], d: &[u8], virt: usize, game: &HashMap<(usize, usize), &Mesh>) -> Result<Vec<u8>> {
     let model = crate::parts::Model::new(d.to_vec(), virt)?;
     let names = crate::parts::Pieces::of(&model);
     // the bytes of an accessor, one element after the other
@@ -250,15 +323,18 @@ fn by_part(doc: &mut Value, bin: &[u8], d: &[u8], virt: usize) -> Result<Vec<u8>
             let drawable = crate::parts::Pieces::drawable(p["material"].as_u64().and_then(|m| doc["materials"][m as usize]["name"].as_str()));
             let of = |v: u32| Some(names.name(&joints, drawable, &pos, js.as_deref(), ws.as_deref(), v as usize)).filter(|n| !n.is_empty() && n != "body").unwrap_or_else(|| stem.clone());
             let one = (js.is_none() || skin.is_none()).then(|| of(0));
-            let mut split: BTreeMap<String, Vec<[u32; 3]>> = BTreeMap::new();
+            let mut split: BTreeMap<(String, Option<usize>), Vec<[u32; 3]>> = BTreeMap::new();
+            let shader = p["material"].as_u64().and_then(|m| ge::piece_named(doc["materials"][m as usize]["name"].as_str()?)).and_then(|(d, s)| model.shaders.get(d)?.get(s).copied());
+            let body = game.get(&(mesh, number)).filter(|_| shader.is_some_and(|s| crate::parts::BODY.contains(&s)));
             for t in idx.chunks_exact(3) {
-                split.entry(one.clone().unwrap_or_else(|| of(t[0]))).or_default().push([t[0], t[1], t[2]]);
+                let t = [t[0], t[1], t[2]];
+                split.entry((one.clone().unwrap_or_else(|| of(t[0])), body.and_then(|m| crate::looks::of_triangle(m, t)))).or_default().push(t);
             }
-            for (name, triangles) in split {
+            for ((name, look), triangles) in split {
                 let key = (name, skin);
                 match parts.iter_mut().find(|x| x.0 == key) {
-                    Some(x) => x.1.push(((mesh, number), triangles)),
-                    None => parts.push((key, vec![((mesh, number), triangles)])),
+                    Some(x) => x.1.push(((mesh, number), look, triangles)),
+                    None => parts.push((key, vec![((mesh, number), look, triangles)])),
                 }
             }
         }
@@ -300,11 +376,18 @@ fn by_part(doc: &mut Value, bin: &[u8], d: &[u8], virt: usize) -> Result<Vec<u8>
         }
     }
     let mut read: HashMap<u64, (usize, Vec<u8>)> = HashMap::new();
+    let (mut materials, mut list_of): (BTreeMap<(u64, Option<usize>), usize>, Vec<Value>) = Default::default();
     let (mut meshes, mut made, mut boxes) = (Vec::new(), Vec::new(), Vec::new());
     for ((name, skin), prims) in &parts {
         let mut list = Vec::new();
-        for ((mesh, number), triangles) in prims {
+        for ((mesh, number), look, triangles) in prims {
             let mut prim = old["meshes"][mesh]["primitives"][number].clone();
+            if let Some(m) = prim["material"].as_u64() {
+                prim["material"] = (*materials.entry((m, *look)).or_insert_with(|| {
+                    list_of.push(material(&old["materials"][m as usize], *look, &model));
+                    list_of.len() - 1
+                })).into();
+            }
             let mut used: Vec<u32> = triangles.iter().flatten().copied().collect();
             used.sort_unstable();
             used.dedup();
@@ -366,6 +449,9 @@ fn by_part(doc: &mut Value, bin: &[u8], d: &[u8], virt: usize) -> Result<Vec<u8>
         s["nodes"] = roots;
     }
     all.extend(made);
+    if !list_of.is_empty() {
+        doc["materials"] = list_of.into();
+    }
     (doc["nodes"], doc["meshes"], doc["accessors"], doc["bufferViews"]) = (all.into(), meshes.into(), accessors.into(), views.into());
     Ok(out)
 }
@@ -377,6 +463,8 @@ pub fn export(raw: &[u8], d: &[u8], virt: usize) -> Result<(Vec<u8>, Value, Vec<
     let prims = ge::read_glb(raw)?;
     let own = ge::own_prims(d, &l, &prims, false);
     let (mut doc, mut bin) = open(raw)?;
+    // the colours the preview shows them with: what the paint's shader names as its picture is none
+    doc["materials"] = open(&crate::vehicle::finish(raw, d, virt, None, None)?.0)?.0["materials"].take();
     let meshes: Vec<(usize, usize, Mesh)> = numbers.runs.iter().map(|&(b, first, _)| Ok((b, first, ms::read(d, virt, l.buffers[b].g)?))).collect::<Result<_>>()?;
     let last = meshes.iter().flat_map(|m| m.2.streams.iter().map(|s| s.slot)).filter(|s| (28..=31).contains(s)).max().unwrap_or(28);
     let mut put = |doc: &mut Value, bytes: Vec<u8>, count: usize, mut told: Value| -> Result<Value> {
@@ -439,7 +527,8 @@ pub fn export(raw: &[u8], d: &[u8], virt: usize) -> Result<(Vec<u8>, Value, Vec<
     textures.sort_unstable();
     textures.dedup();
 
-    let mut bin = by_part(&mut doc, &bin, d, virt)?;
+    let game: HashMap<(usize, usize), &Mesh> = meshes.iter().filter_map(|(b, _, m)| Some((prims[own[*b]?].from, m))).collect();
+    let mut bin = by_part(&mut doc, &bin, d, virt, &game)?;
     bin.resize(bin.len().next_multiple_of(4), 0);
     doc["buffers"][0]["byteLength"] = json!(bin.len());
     let mut text = serde_json::to_vec(&doc)?;
@@ -574,6 +663,32 @@ mod tests {
     }
 
     #[test]
+    fn another_material_is_another_look() {
+        // paint, paint, plastic, paint
+        let mut old = sheet();
+        old.idx.truncate(6);
+        old.streams.push(ms::Stream { slot: 24, size: 4, format: 0, data: [1, 0, 7, 0].iter().flat_map(|&id| [0, 0, 0, id]).collect() });
+        let file = |look: [usize; 2]| {
+            let mut m = back(vec![0, 1, 2, 2, 3, 0], (0..4).map(Some).collect());
+            (m.nrm, m.uv, m.more, m.look) = (vec![None; 4], vec![None; 4], vec![[None; 3]; 4], look.map(Some).to_vec());
+            looks(&old, &mut m);
+            m
+        };
+        // a corner of another look is no change of the triangle's
+        let same = file([0, 0]);
+        assert!(same.paint.iter().all(Option::is_none) && untouched(&old, &same));
+        // the second one chrome: the two points it shares with the first are there twice
+        let m = file([0, 4]);
+        assert!(!untouched(&old, &m));
+        assert_eq!((m.pos.len(), &m.idx[..3]), (6, &[0, 1, 2][..]));
+        let id = |i: u32| m.paint[i as usize];
+        assert_eq!((m.idx[..3].iter().map(|&i| id(i)).collect::<Vec<_>>(), m.idx[3..].iter().map(|&i| id(i)).collect::<Vec<_>>()), (vec![None; 3], vec![Some(0x0b); 3]));
+        assert_eq!(m.idx[3..].iter().map(|&i| m.from[i as usize]).collect::<Vec<_>>(), [Some(2), Some(3), Some(0)]);
+        // all plastic: the point that is has nothing to change
+        assert_eq!(file([1, 1]).paint, [Some(7), Some(7), None, Some(7)]);
+    }
+
+    #[test]
     fn what_blender_leaves_out_is_no_edit() {
         // turned, in another order, a corner there twice, without the back and the one of no size
         let same = back(vec![4, 1, 3, 1, 2, 0], vec![Some(0), Some(1), Some(2), Some(3), Some(0)]);
@@ -587,5 +702,40 @@ mod tests {
         let mut moved = same;
         moved.pos[0][2] += 0.001;
         assert!(!untouched(&sheet(), &moved));
+    }
+
+    /// Research: the shaders of the game's vehicles in high detail, by how many have them, and the parts they are on.
+    #[test]
+    #[ignore = "needs the game"]
+    fn shaders_of_the_vehicles() {
+        use rayon::prelude::*;
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = crate::toc::Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
+        let all: Vec<String> = std::fs::read_to_string(std::env::var("VCS_LIST").unwrap()).unwrap().lines().map(String::from).collect();
+        let each: Vec<HashMap<u32, HashMap<String, usize>>> = all.par_iter().filter_map(|e| {
+            let m = crate::parts::Model::open(&reader, &game, e).ok()?;
+            let mut out: HashMap<u32, HashMap<String, usize>> = HashMap::new();
+            for (g, shader) in m.level(0) {
+                let x = m.mesh(g).ok()?;
+                for t in x.idx.chunks_exact(3) {
+                    *out.entry(shader).or_default().entry(m.bone_name(x.triangle_bone(t).or(x.follows))).or_default() += 1;
+                }
+            }
+            Some(out)
+        }).collect();
+        let mut sum: HashMap<u32, (usize, usize, HashMap<String, usize>)> = HashMap::new();
+        for (shader, bones) in each.iter().flatten() {
+            let s = sum.entry(*shader).or_default();
+            (s.0, s.1) = (s.0 + 1, s.1 + bones.values().sum::<usize>());
+            bones.iter().for_each(|(b, n)| *s.2.entry(b.clone()).or_default() += n);
+        }
+        let mut sum: Vec<_> = sum.into_iter().collect();
+        sum.sort_by_key(|s| std::cmp::Reverse(s.1.1));
+        println!("== {} models", each.len());
+        for (shader, (cars, triangles, bones)) in sum {
+            let mut b: Vec<_> = bones.into_iter().collect();
+            b.sort_by_key(|b| std::cmp::Reverse(b.1));
+            println!("== {shader:08x} on {cars}, {triangles} triangles: {:?}", b.iter().take(9).map(|b| &b.0).collect::<Vec<_>>());
+        }
     }
 }

@@ -107,6 +107,7 @@ mod kit;
 mod layers;
 mod livery;
 mod map;
+mod looks;
 mod mesh_store;
 mod opus;
 mod parts;

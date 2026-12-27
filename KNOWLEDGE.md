@@ -1568,6 +1568,11 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
   a triangle with the same corners as another goes (a sheet drawn from both sides). `settle` and `twins` put those right.
 - vicerpf's glTF has a mesh a drawable and a primitive a material, so linux.14 to .17 gave the whole car as one object or two. `by_part` gives each bone's part a node of its own (akane_hi 205),
   as the preview has them; a point two parts share is in both and `gathered` makes it one again. 15 models (cars, a bike, aircraft, parts, a medium and a far one) through Blender 4.5: the same **[offline]**.
+- Materials are named by what they are (`looks.rs`): the body's by its points' surface numbers (CarSurfaceTable.cs), one of the game's becoming up to 13; the others by their shader. `[drawable.shader]` behind the name
+  is what `piece_named` reads. A triangle's look is what most of its corners are. On the way back one with another look's material gets that look's number (`whole::looks`). That the game shows it so is UNVERIFIED.
+- Shaders of all 10,854 high vehicle models by the parts they are on (`shaders_of_the_vehicles`) **[offline]**: 03b27476 behind lamp glass, 469ebe36 seats and steering wheels, 4d2b05e7 grilles and decals, 35186d39 rust and dirt
+  overlays, 4dc0ac6a turning rotors, 921b19e5 and 17f62112 signs, e0166a30 canopies. f119f925, 31212453, 416806db, fc34f08b: not told, `Other <hash>`.
+- 21 of 8,332 points of one piece of a converted Tourer (lasso_hi) come back from Blender another, over `settle`'s limit: the piece is written anew, its triangles all there. The same in linux.18.
 - All 327 vehicles' high models: export and put back without Blender, the same to the byte; 40 of them through Blender with nothing done, the same **[offline]**.
 - `rebind` changed stream 33 on buses and aircraft that nobody had touched: the game has vertices there whose bone has them in another place. What
   has its old place and old stream 33 is left now.

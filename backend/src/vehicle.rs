@@ -33,7 +33,7 @@ const WIPER: u32 = 0xBD71_BDBF;
 
 /// What rims and tyres are shown with: the game's own colours for them are not known. Linear, as glTF's factors are.
 const RIM: [f64; 4] = [0.36, 0.37, 0.39, 1.0];
-const TYRE: [f64; 4] = [0.04, 0.04, 0.042, 1.0];
+pub(crate) const TYRE: [f64; 4] = [0.04, 0.04, 0.042, 1.0];
 /// Plastic whose colour the preview can't tell.
 const PLASTIC: [f64; 4] = [0.03, 0.03, 0.032, 1.0];
 

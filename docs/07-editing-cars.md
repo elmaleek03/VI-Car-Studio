@@ -19,7 +19,9 @@ The Linux app has this in the [Vehicle Browser](05-vehicles.md), for the game's 
 3. **File**, **Export**, **glTF 2.0**, format **glTF Binary (.glb)**, under a new name.
 4. Press **Put back from Blender…** and choose the file. With *The game's own* chosen it becomes a new mod, else it goes into the chosen mod.
 
-Each part is an object of its own, named after its bone: `bodyshell`, `bonnet_mesh`, `door_dside_f`. One that ends in `.001` is a second piece of the same part. The materials are called `drawable0_shader0` and so on.
+Each part is an object of its own, named after its bone: `bodyshell`, `bonnet_mesh`, `door_dside_f`. One that ends in `.001` is a second piece of the same part. The materials are called what they are, with two numbers the studio finds the game's own by: `Body paint [0.0]`, `Black plastic [0.3]`, `Window glass [0.12]`.
+
+To make a piece of the body of something else, give its faces another of the body's materials: paint, black or soft plastic, metal, chrome, copper, dark metal, engine metal, engine paint, rubber, leather, fabric or carpet. Take one with the same numbers where there is one. The car has it when the file is put back.
 
 What you didn't touch comes back exactly as it was. For that, leave two things alone in Blender: the **names of the materials** and the UV map **UVMap.001**. It isn't a picture's: it holds each point's number, by which the studio finds the point's own shading, bones and colours again.
 
@@ -31,7 +33,7 @@ What you didn't touch comes back exactly as it was. For that, leave two things a
 | `_GAME_COLOR_24` to `_26` | the points' colours, to look at |
 | a material's custom property `game` | its shader, values and textures, to look at |
 
-The rules below hold here too.
+The rules below hold here too, but for the names of the materials: `drawable0_shader0` is what Model Swap calls them.
 
 ## How a car of the game is made up
 
