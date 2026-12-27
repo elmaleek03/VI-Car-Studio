@@ -32,6 +32,8 @@ public sealed partial class CarTuningPage : PageBase
     private readonly Slider _volume = new() { Minimum = 0, Maximum = 100, Value = 70, Width = 90, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _shared = Ui.Text(size: 12, muted: true), _noRuns = Ui.Text("None yet. Do a run, then press Keep run.", 12, muted: true);
     private readonly SliderBox _torque = new("Torque", 50, 200, 1, 100), _final = new("Final drive", 1.5, 7, 0.01, 3.5);
+    private readonly PickBox _drive = new("Drive", "The wheels the engine drives");
+    private readonly SliderBox _front = new("Power to the front", 5, 95, 1, 30);
     private readonly StackPanel _ratioPanel = Ui.Column(2), _upgradePanel = Ui.Column(8), _slotPanel = Ui.Column(4);
     private readonly List<SliderBox> _ratios = new();
     private readonly Border _upgradeCard;
@@ -58,7 +60,7 @@ public sealed partial class CarTuningPage : PageBase
     private double _last, _still;
     private bool _filling, _slotsChanged;
     /// <summary>The engine or gearbox is shared with other vehicles, so it can't be changed here.</summary>
-    private bool _engineLocked, _gearsLocked;
+    private bool _engineLocked, _gearsLocked, _driveLocked;
     private string? _problem, _listedOf;
     /// <summary>The vehicle whose handling, upgrades and model have all been read.</summary>
     private string? _opened;
@@ -105,8 +107,11 @@ public sealed partial class CarTuningPage : PageBase
         ToolTip.SetTip(_stockButton, "The game's numbers");
         _torque.Changed += () => Tuned(d => d with { TorqueScale = (float)(_torque.Value / 100) });
         _final.Changed += () => Tuned(d => d with { FinalDrive = (float)_final.Value });
+        _drive.Picked += () => { Tuned(d => d with { Drive = (DriveKind)Math.Max(_drive.At, 0) }); ShowFront(); };
+        _front.Changed += () => Tuned(d => d with { FrontShare = (float)(_front.Value / 100) });
+        ToolTip.SetTip(_front, "How much of the engine's power the front wheels get; the rear ones get the rest");
         _upgradeCard = Section("Upgrades to try", null, null, Ui.Text("The game's own, to see what they would do. They aren't put into the mod.", 12, muted: true), _upgradePanel);
-        var power = Ui.Column(10, Section("Tune", null, _stockButton, _shared, _torque, _final, _ratioPanel), _upgradeCard, Section("Kept runs", null, null, _noRuns, _slotPanel));
+        var power = Ui.Column(10, Section("Tune", null, _stockButton, _shared, _drive, _front, _torque, _final, _ratioPanel), _upgradeCard, Section("Kept runs", null, null, _noRuns, _slotPanel));
         TabItem Tab(string name, Control content) => new() { Header = Ui.Text(name, 15), MinHeight = 36, Padding = new Thickness(6, 0), Content = new ScrollViewer { Content = content.With(c => c.Margin = new Thickness(0, 6, 12, 0)) } };
         _tabs = new TabControl { Padding = new Thickness(0), ItemsSource = new[] { Tab("Performance", power), Tab("Sound and backfire", MakeSound()) } };
 
@@ -139,6 +144,8 @@ public sealed partial class CarTuningPage : PageBase
     internal DynoRun? Run => _run;
     internal string Said => $"{_liveTitle.Text}: {_livePower.Text} hp {_powerAt.Text}, {_liveTorque.Text} N·m {_torqueAt.Text}";
     internal SliderBox TorqueSlider => _torque;
+    internal PickBox DriveBox => _drive;
+    internal SliderBox FrontSlider => _front;
     internal IReadOnlyList<SliderBox> Ratios => _ratios;
     internal TabControl Tabs => _tabs;
     internal string? Problem => _problem;
@@ -200,7 +207,7 @@ public sealed partial class CarTuningPage : PageBase
         _vehicle = vehicle;
         ConvertedCars.Vehicle = vehicle.Name;
         (_opened, _live, _liveDraft, _liveSeconds, _problem, _ghost, _handling, _tyre) = (null, new(), null, null, null, null, null, null);
-        _engineLocked = _gearsLocked = false;
+        _engineLocked = _gearsLocked = _driveLocked = false;
         _upgrades = new();
         Hint($"Loading {vehicle.Title}…", true);
         _slotsChanged = _projects.TryGetValue(vehicle.Name, out var kept);
@@ -239,18 +246,19 @@ public sealed partial class CarTuningPage : PageBase
         var lines = new List<string>();
         if (h.NewCar != null) lines.Add($"Tunes your new car {h.NewCar} only.");
         var names = (await Vehicles.AllAsync()).Select(v => v.Name).ToList();
-        async Task<bool> Say(bool engine, uint? from)
+        async Task<bool> Say(string what, Task<List<string>> sharing, uint? from)
         {
             // a new car's own numbers are nobody else's; only what its donor takes from another entry is still shared
             if (from == null && h.NewCar != null) return false;
-            var others = await Handling.SharingAsync(h.Vehicle, names, engine);
+            var others = await sharing;
             if (from == null && others.Count == 0) return false;
             string list = $"{string.Join(", ", others.Take(4))}{(others.Count > 4 ? $" and {others.Count - 4} more" : "")}";
-            lines.Add($"{(engine ? "Engine" : "Gearbox")} shared with {(others.Count == 0 ? "other vehicles" : list)}: locked.");
+            lines.Add($"{what} shared with {(others.Count == 0 ? "other vehicles" : list)}: locked.");
             return true;
         }
-        _engineLocked = await Say(true, h.EngineFrom);
-        _gearsLocked = await Say(false, h.GearsFrom);
+        _engineLocked = await Say("Engine", Handling.SharingAsync(h.Vehicle, names, true), h.EngineFrom);
+        _gearsLocked = await Say("Gearbox", Handling.SharingAsync(h.Vehicle, names, false), h.GearsFrom);
+        if (h.Game.Drive != null) _driveLocked = await Say("Drive", Handling.SharingDriveAsync(h.Vehicle, names), h.DriveFrom);
         return string.Join("\n", lines);
     }
 
@@ -267,6 +275,12 @@ public sealed partial class CarTuningPage : PageBase
             _final.Maximum = Math.Max(7, Math.Ceiling(Math.Max(_draft.FinalDrive, h.Game.FinalDrive) * 1.5));
             _final.Value = _draft.FinalDrive;
         }
+        _drive.IsVisible = h?.Game.Drive != null;
+        _drive.IsEnabled = _front.IsEnabled = !_driveLocked;
+        var kinds = new[] { DriveKind.Front, DriveKind.Rear, DriveKind.All }.Select(DriveNumbers.Name);
+        _drive.Fill(kinds.Prepend(h?.Game.Drive is { } own ? $"The game's own ({DriveNumbers.Name(own.Kind)}{(own.Kind == DriveKind.All ? $", {own.Front:P0} front" : "")})" : "").ToList(), (int)_draft.Drive);
+        _front.Value = Math.Round(_draft.FrontShare * 100);
+        ShowFront();
         _ratioPanel.Children.Clear();
         _ratios.Clear();
         for (int i = 0; i < _draft.Ratios.Length; i++)
@@ -281,8 +295,11 @@ public sealed partial class CarTuningPage : PageBase
         UpdateHeaders();
     }
 
+    private void ShowFront() => _front.IsVisible = _drive.IsVisible && _draft.Drive == DriveKind.All;
+
     private void UpdateHeaders()
     {
+        _front.Head = $"Power: {_front.Value:0} % front · {100 - _front.Value:0} % rear";
         static string N(double v) => v.ToString("0.00", CultureInfo.CurrentCulture);
         if (_handling is not { } h) { (_torque.Head, _final.Head) = ("Torque", "Final drive"); return; }
         _torque.Head = $"Torque: {_draft.TorqueScale * 100:0} % · {h.Game.PeakTorque * _draft.TorqueScale:0} N·m";
@@ -303,7 +320,7 @@ public sealed partial class CarTuningPage : PageBase
     internal void Stock()
     {
         if (_handling is not { } h) return;
-        _draft = _draft with { TorqueScale = 1, FinalDrive = h.Game.FinalDrive, Ratios = h.Game.Ratios.ToArray() };
+        _draft = _draft with { Drive = DriveKind.Own, TorqueScale = 1, FinalDrive = h.Game.FinalDrive, Ratios = h.Game.Ratios.ToArray() };
         FillControls();
         UpdateButtons();
     }
@@ -568,7 +585,7 @@ public sealed partial class CarTuningPage : PageBase
         _runButton.IsEnabled = _stage.Scene != null && CarNow() != null;
         _gears.IsEnabled = !going;
         _keepButton.IsVisible = !going && _live.Count > 1 && _liveDraft != null;
-        _stockButton.IsEnabled = _handling is { } h && (!_engineLocked || !_gearsLocked) && _draft.Fits(h) && !_draft.Values(h).Same(h.Game);
+        _stockButton.IsEnabled = _handling is { } h && (!_engineLocked || !_gearsLocked || !_driveLocked) && _draft.Fits(h) && !_draft.Values(h).Same(h.Game);
         Mod.Unsaved = HandlingChanged || _slotsChanged || BackfireChanged || TunesChanged || _drafts.Keys.Any(k => k != _vehicle?.Name) || _projects.Keys.Any(k => k != _vehicle?.Name);
     }
 

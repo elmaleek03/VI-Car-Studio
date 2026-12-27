@@ -20,6 +20,16 @@ the car for each distance.
 
 **Stop** ends a run early. Drag in the view to look around the car, and double-click to go back.
 
+## Which wheels are driven
+
+On Linux, **Drive** under **Tune** makes the car **FWD**, **RWD** or **AWD**. The first choice is the game's own, and says which that is. With **AWD** a
+slider sets how much of the power goes to the front wheels and how much to the rear.
+
+- The other drivetrain numbers (the differentials at the front, the rear and between them) become those most of the game's cars of that kind have.
+- Weight and grip stay as they were, so a car made RWD may slide more than one the game made so.
+- The dyno runs the same with each: it only measures the engine.
+- Read from the game's files, and not yet tested in the running game.
+
 ## Comparing runs
 
 **Keep run** puts the run in the list on the right. Click a kept run to draw it dashed behind the next ones, and to see

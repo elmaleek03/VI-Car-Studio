@@ -1527,6 +1527,16 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
     gear, akane final drive; tu3).
   - Whether the game drives differently with them is **UNVERIFIED**. Game proof waits for the owner's run.
 
+- **Which wheels are driven (2026-12-27) [offline].** Block `_0xEDF48412`, in 226 of the 258 vehicles looked at (the rest are boats). `_0xBD115D49` reads as the
+  front wheels' share of the power: 0 on Banshee, Dominator, Futo and 131 more, 1 on Akane, Blista, Asterope, Bogan and 12 more, between on 76
+  (Elegy 0.1, Drafter 0.225, Sultan 0.24, Baller 0.5). With it go, in nearly all of them:
+  - `_0x241B25DE`: 0, 1, and mostly 0.5.
+  - The front, rear and middle differentials `_0xE43AEF0E`, `_0x93F0D90A` and `_0xDD53A106`. Two equal numbers (`_0x0688BAF8`, `_0x42B73DB6`) and a 0 or 1
+    (`_0xE30880C6`) are 0.75 0.75 1 at the front of FWD, 0.36 0.36 1 at the rear of RWD and 0.7 0.7 1 at both ends of AWD, else 0. `_0xD430CAE1` of the middle
+    one is true for AWD only.
+  - The Car Tuning Shop on Linux sets these nine (`DriveNumbers`). `vcsadd` values can be true or false (1, 0) for it.
+  - `_0xD1E587F0` differs by kind too (0.12 to 0.2 for FWD, about 0.35 for RWD), but AWD cars overlap with both: left alone.
+
 ### Linux app: wheels, reopened conversions, the steering wheel's side (0.7.1-linux.13), 2026-12-27, all **[offline]**
 
 - **Wheels belong to the open car** (`CarBench.Wheels.cs`), not to the one mod being edited as on Windows. Imported rims wait in the work folder (`parts/rims/`) and go into the mod when the car is saved; a rim that is no longer on goes out of it then.

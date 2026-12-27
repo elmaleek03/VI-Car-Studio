@@ -294,6 +294,15 @@ async Task ConvertScenario()
     foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.Contains("vcs-sources")).Take(40)) Console.WriteLine($"        {new FileInfo(f).Length,10:N0} {Path.GetRelativePath(folder, f)}");
     Check("what is told fits on the page", page.Result.Message.Split('\n').Length < 5, page.Result.Message);
     Check("as whole copies it would take 81 GB, and it isn't installed so", Room.Copied(folder) > 80_000_000_000 && Room.Needed(folder) == 0, $"{Room.Copied(folder) / 1e9:0} GB");
+    if (fresh)
+    {
+        // the new car's own handling: driven by its rear wheels; its Akane stays as it is
+        await EditMod.OpenAsync(Path.GetFileName(folder));
+        var h = (await Handling.OfAsync(akane.Name))!;
+        await Handling.SaveAsync(akane.Name, new TuneDraft { FinalDrive = h.Game.FinalDrive, Ratios = h.Game.Ratios, Drive = DriveKind.Rear }.Values(h));
+        var rear = (await Handling.OfAsync(akane.Name))!;
+        Check("the new car can have rear wheel drive", rear.NewCar != null && h.Values.Drive!.Kind == DriveKind.Front && rear.Values.Drive!.Kind == DriveKind.Rear && !File.Exists(Path.Combine(folder, "data.rpf", "data", "vehiclehandling.zmt.xml")), $"{rear.NewCar}: {string.Join(" ", rear.Values.Drive!.All)}");
+    }
     // all of it, small
     var few = Path.Combine(output, "small-mods");
     Directory.CreateDirectory(few);

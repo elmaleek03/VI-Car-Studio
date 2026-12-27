@@ -78,6 +78,14 @@ internal sealed class TuningCheck(string output, Action<string, bool, string> ch
         check("the torque can be changed", free, _page.SharedText);
         _page.TorqueSlider.Value = 150;
         check("the slider sets the torque", Math.Abs(_page.Draft.TorqueScale - 1.5f) < 0.001 && _page.TorqueSlider.Head.Contains("150"), _page.TorqueSlider.Head);
+        // which wheels are driven
+        check("it says which wheels are driven", _page.DriveBox.IsEnabled && _page.DriveBox.Box.Items[0]!.ToString() == "The game's own (FWD)" && !_page.FrontSlider.IsVisible, $"{_page.DriveBox.Box.Items[0]}");
+        _page.DriveBox.At = (int)DriveKind.Rear;
+        check("it can be made rear wheel drive", _page.Draft.Values(h).Drive is { Kind: DriveKind.Rear } && !_page.FrontSlider.IsVisible, "");
+        _page.DriveBox.At = (int)DriveKind.All;
+        _page.FrontSlider.Value = 40;
+        check("and all wheel drive with a split", _page.FrontSlider.IsVisible && _page.Draft.Values(h).Drive is { Kind: DriveKind.All, Front: 0.4f }, _page.FrontSlider.Head);
+        await shot("tuning-drive");
         float gear2 = _page.Draft.Ratios[1];
         _page.Ratios[0].Value = 3;
         check("a gear changes only itself", _page.Draft.Ratios[0] == 3 && _page.Draft.Ratios[1] == gear2, _page.Ratios[0].Head);
@@ -114,6 +122,11 @@ internal sealed class TuningCheck(string output, Action<string, bool, string> ch
         check("the mod holds it", EditMod.Files().Count >= 2, string.Join(", ", EditMod.Files()));
         var saved = await Handling.OfAsync(h.Vehicle);
         check("the mod has the new numbers", saved != null && Math.Abs(saved.Values.PeakTorque / h.Game.PeakTorque - 1.5f) < 0.01 && Math.Abs(saved.Values.Ratios[0] - 3) < 0.01, $"{saved?.Values.PeakTorque} N·m, first gear {saved?.Values.Ratios[0]}");
+        check("the mod has the drive", saved?.Values.Drive is { } d && d.All.SequenceEqual(new[] { 0.4f, 0.5f, 0.7f, 0.7f, 1, 0.7f, 0.7f, 1, 1 }) && TuneDraft.Of(saved) is { Drive: DriveKind.All, FrontShare: 0.4f }, string.Join(" ", saved?.Values.Drive?.All ?? Array.Empty<float>()));
+        // only those numbers, and only of this car
+        var (stock, mine) = (File.ReadLines((await GameFiles.OpenAsync(Handling.Entry)).Stock).ToList(), File.ReadLines((await GameFiles.OpenAsync(Handling.Entry)).In(EditMod.Folder)).ToList());
+        int lines = stock.Count == mine.Count ? stock.Zip(mine).Count(l => l.First.Trim() != l.Second.Trim()) : -1;
+        check("nothing else of the game's handling is changed", lines == 11, $"{lines} lines: torque, a gear and 9 of the drive");
         check("the mod has the backfire", Backfire.Read(EditMod.Folder) is { Size: 2.5 } b && b.Colour?[2] == 1, "");
         check("the mod has the run", (await TuneProject.LoadAsync(EditMod.Folder, h.Vehicle)).Slots.Count == 1, "");
 

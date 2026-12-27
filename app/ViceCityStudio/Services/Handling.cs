@@ -14,17 +14,59 @@ public sealed record TorquePoint(float Rpm, float Fraction);
 /// <param name="PeakTorque">the engine's torque at the top of its curve; read as N·m (fits the cars: futo 147, bogan 240, mule 877), not checked in the game</param>
 /// <param name="Ratios">the forward gears, first gear first</param>
 /// <param name="TopSpeed">a number of the gearbox's that reads as a top speed in m/s (bogan 54.43); what the game does with it is not known</param>
-public sealed record HandlingValues(TorquePoint[] Curve, float PeakTorque, float FinalDrive, float[] Ratios, float? Reverse, float? TopSpeed, float? Mass)
+/// <param name="Drive">which wheels are driven; null for what has no such numbers (boats)</param>
+public sealed record HandlingValues(TorquePoint[] Curve, float PeakTorque, float FinalDrive, float[] Ratios, float? Reverse, float? TopSpeed, float? Mass, DriveNumbers? Drive = null)
 {
     public bool Same(HandlingValues o) =>
-        PeakTorque == o.PeakTorque && FinalDrive == o.FinalDrive && Ratios.SequenceEqual(o.Ratios) && Curve.SequenceEqual(o.Curve);
+        PeakTorque == o.PeakTorque && FinalDrive == o.FinalDrive && Ratios.SequenceEqual(o.Ratios) && Curve.SequenceEqual(o.Curve)
+        && (Drive == null ? o.Drive == null : o.Drive != null && Drive.Same(o.Drive));
+}
+
+/// <summary>The wheels an engine drives. <see cref="Own"/>: as the game has the vehicle.</summary>
+public enum DriveKind { Own, Front, Rear, All }
+
+/// <summary>
+/// The numbers of a handling's drivetrain block that follow which wheels are driven, in the order of <see cref="Paths"/>. Read off the game's cars:
+/// the front wheels' share of the power is 0, 1 or between, and the rest goes with it in nearly all of them. Not checked in the game.
+/// </summary>
+public sealed record DriveNumbers(float[] All)
+{
+    /// <summary>By members of the block: the front's share, a second share that is 0, 1 or mostly 0.5, then the front, rear and middle differentials'
+    /// (two numbers that are equal, and whether it is there; the middle one has only a true or false).</summary>
+    public static readonly string[] Paths =
+    {
+        "BD115D49", "241B25DE", "E43AEF0E/0688BAF8", "E43AEF0E/42B73DB6", "E43AEF0E/E30880C6",
+        "93F0D90A/0688BAF8", "93F0D90A/42B73DB6", "93F0D90A/E30880C6", "DD53A106/D430CAE1"
+    };
+
+    /// <summary>The part of the power that goes to the front wheels.</summary>
+    public float Front => All[0];
+    public DriveKind Kind => Front <= 0 ? DriveKind.Rear : Front >= 1 ? DriveKind.Front : DriveKind.All;
+    public bool Same(DriveNumbers o) => All.SequenceEqual(o.All);
+
+    /// <summary>These numbers made another kind's, as most of the game's cars of that kind have them. What is of the kind already keeps its own.</summary>
+    /// <param name="front">for <see cref="DriveKind.All"/>: the front wheels' share</param>
+    public DriveNumbers As(DriveKind kind, float front)
+    {
+        if (kind == DriveKind.Own || kind == Kind && kind != DriveKind.All) return this;
+        if (kind == DriveKind.All && Kind == DriveKind.All) return new(All.Skip(1).Prepend(front).ToArray());
+        return new(kind switch
+        {
+            DriveKind.Front => new[] { 1, 1, 0.75f, 0.75f, 1, 0, 0, 0, 0 },
+            DriveKind.Rear => new[] { 0, 0, 0, 0, 0, 0.36f, 0.36f, 1, 0 },
+            _ => new[] { front, 0.5f, 0.7f, 0.7f, 1, 0.7f, 0.7f, 1, 1 }
+        });
+    }
+
+    public static string Name(DriveKind kind) => kind switch { DriveKind.Front => "FWD", DriveKind.Rear => "RWD", DriveKind.All => "AWD", _ => "" };
 }
 
 /// <summary>A vehicle's handling: its numbers, and where each block of them comes from.</summary>
 /// <param name="EngineFrom">null when the vehicle's own entry has its engine; else the entry it takes it from (other vehicles share it)</param>
 /// <param name="GearsFrom">the same for its gearbox</param>
+/// <param name="DriveFrom">the same for which wheels are driven</param>
 /// <param name="NewCar">the new car the open mod makes of the vehicle, when these are that car's own numbers and not the vehicle's</param>
-public sealed record VehicleHandling(string Vehicle, HandlingValues Values, HandlingValues Game, uint? EngineFrom, uint? GearsFrom, string? NewCar = null)
+public sealed record VehicleHandling(string Vehicle, HandlingValues Values, HandlingValues Game, uint? EngineFrom, uint? GearsFrom, string? NewCar = null, uint? DriveFrom = null)
 {
     public bool OwnEngine => EngineFrom == null;
     public bool OwnGears => GearsFrom == null;
@@ -85,14 +127,14 @@ public static class Handling
 
     // the fields' names are known by their hashes only
     private const string List = "_0xD7D2768D", Name = "_0x93DB5464", Parent = "_0x49A01A86", Blocks = "_0x41C8DEC7";
-    private const string EngineBlock = "_0x88D3A1A3", GearBlock = "_0x6FDD2F18", BodyBlock = "_0xB4E0F8B0", ModifierBlock = "_0xE6CE26EA";
+    private const string EngineBlock = "_0x88D3A1A3", GearBlock = "_0x6FDD2F18", BodyBlock = "_0xB4E0F8B0", DriveBlock = "_0xEDF48412", ModifierBlock = "_0xE6CE26EA";
     private const string CurvePoint = "_0x175B6EEB", Rpm = "_0x4AA61533", Fraction = "_0x38CF7186", Peak = "_0x81B322E1";
     private const string Ratios = "_0x15ADD5EF", FinalDrive = "_0x50FEE6C4", TopSpeed = "_0xB52D7A76", Mass = "_0x23762435";
     private const string Modifier = "_0x53902009", ModifierKind = "_0x98B0F52D", ModifierValue = "_0xD76D5429";
 
     private sealed record Engine(TorquePoint[] Curve, float Peak);
     private sealed record Gears(float[] All, float FinalDrive, float TopSpeed);
-    private sealed record Raw(uint Parent, Engine? Engine, Gears? Gears, float? Mass, List<HandlingModifier> Modifiers);
+    private sealed record Raw(uint Parent, Engine? Engine, Gears? Gears, float? Mass, DriveNumbers? Drive, List<HandlingModifier> Modifiers);
 
     private static Dictionary<uint, Raw>? _game;
     private static string? _gameFile;
@@ -106,6 +148,17 @@ public static class Handling
         ? BitConverter.ToUInt32(Convert.FromHexString(hex)) : WheelCatalog.Hash(name.Value.Trim());
 
     private static XElement? Block(XElement item, string type) => item.Element(Blocks)?.Elements("Item").FirstOrDefault(b => (string?)b.Attribute("type") == type);
+
+    /// <summary>The drivetrain's numbers in its block, in the order of <see cref="DriveNumbers.Paths"/>; null when one isn't there.</summary>
+    private static XElement[]? DriveIn(XElement? block)
+    {
+        if (block == null) return null;
+        var found = DriveNumbers.Paths.Select(p => p.Split('/').Aggregate((XElement?)block, (e, s) => e?.Element("_0x" + s))).ToArray();
+        return found.All(e => e != null) ? found! : null;
+    }
+
+    private static DriveNumbers? DriveOf(XElement? block) =>
+        DriveIn(block) is { } all ? new(all.Select(e => e.Value.Trim() switch { "true" => 1f, "false" => 0f, _ => F(e) }).ToArray()) : null;
 
     private static Dictionary<uint, Raw> Read(XDocument doc)
     {
@@ -121,7 +174,7 @@ public static class Handling
                 engine == null ? null : new(engine.Descendants("Item").Where(i => (string?)i.Attribute("type") == CurvePoint)
                     .Select(i => new TorquePoint(F(i.Element(Rpm)), F(i.Element(Fraction)))).ToArray(), F(engine.Element(Peak))),
                 gears == null ? null : new(gears.Element(Ratios)?.Elements("Item").Select(F).ToArray() ?? Array.Empty<float>(), F(gears.Element(FinalDrive)), F(gears.Element(TopSpeed))),
-                body?.Element(Mass) is { } m ? F(m) : null,
+                body?.Element(Mass) is { } m ? F(m) : null, DriveOf(Block(item, DriveBlock)),
                 modifiers?.Descendants("Item").Where(i => (string?)i.Attribute("type") == Modifier)
                     // the field's hash as the file's bytes (hex="1"): e122b381 is 0x81B322E1
                     .Select(i => new HandlingModifier(FieldOf(i.Element("name")!), (int)F(i.Element(ModifierKind)), F(i.Element(ModifierValue)))).ToList() ?? new()));
@@ -169,7 +222,7 @@ public static class Handling
         var gears = all[g].Gears!;
         float? mass = Owner(all, key, r => r.Mass != null) is { } b ? all[b].Mass : null;
         return new(engine.Curve, engine.Peak, gears.FinalDrive, gears.All.Where(r => r > 0).ToArray(), gears.All.Where(r => r < 0).Select(r => (float?)r).FirstOrDefault(),
-            gears.TopSpeed, mass);
+            gears.TopSpeed, mass, Owner(all, key, r => r.Drive != null) is { } d ? all[d].Drive : null);
     }
 
     /// <summary>A vehicle's handling, with the mod's changes; null when the game has none for it (trailers, trains, …). For a vehicle the mod
@@ -182,14 +235,14 @@ public static class Handling
         var own = OwnOf(EditMod.Folder, vehicle);
         var now = own is { } car ? Changed(game, key, stock, car.Entry) : mine != null && ValuesOf(mine, key) is { } m ? m : stock;
         uint? From(Func<Raw, bool> has) => Owner(game, key, has) is { } o && o != key ? o : null;
-        return new(vehicle, now, stock, From(r => r.Engine != null), From(r => r.Gears != null), own?.Name);
+        return new(vehicle, now, stock, From(r => r.Engine != null), From(r => r.Gears != null), own?.Name, From(r => r.Drive != null));
     }
 
     // ---- a new car's own ----
 
     // vicerpf (`mod addon`, src/pso/handling.rs) gives a new car a copy of its donor's entry; the file beside the handling says so and holds
     // what is changed in the copy, by path
-    private const string PeakPath = "88D3A1A3/81B322E1", FinalPath = "6FDD2F18/50FEE6C4", RatioPath = "6FDD2F18/15ADD5EF";
+    private const string PeakPath = "88D3A1A3/81B322E1", FinalPath = "6FDD2F18/50FEE6C4", RatioPath = "6FDD2F18/15ADD5EF", DrivePath = "EDF48412/";
 
     private static string OwnFile(string folder) => Path.Combine(folder, Entry.Replace('/', Path.DirectorySeparatorChar)) + ".vcsadd";
 
@@ -222,7 +275,8 @@ public static class Handling
         {
             PeakTorque = at.TryGetValue(PeakPath, out var peak) ? peak : stock.PeakTorque,
             FinalDrive = at.TryGetValue(FinalPath, out var final) ? final : stock.FinalDrive,
-            Ratios = ratios
+            Ratios = ratios,
+            Drive = stock.Drive is { } drive ? new(drive.All.Select((v, i) => at.TryGetValue(DrivePath + DriveNumbers.Paths[i], out var n) ? n : v).ToArray()) : null
         };
     }
 
@@ -236,6 +290,8 @@ public static class Handling
         var list = new JsonArray();
         void Set(string at, float was, float now) { if (was != now) list.Add(new JsonObject { ["at"] = at, ["now"] = double.Parse(Text(now), CultureInfo.InvariantCulture) }); }
         if (game[key].Engine != null) Set(PeakPath, stock.PeakTorque, values.PeakTorque);
+        if (game[key].Drive is { } drive && values.Drive is { } wanted)
+            for (int i = 0; i < DriveNumbers.Paths.Length; i++) Set(DrivePath + DriveNumbers.Paths[i], drive.All[i], wanted.All[i]);
         if (game[key].Gears == null) return list;
         Set(FinalPath, stock.FinalDrive, values.FinalDrive);
         var places = Forward(game, key);
@@ -266,10 +322,15 @@ public static class Handling
     }
 
     /// <summary>The vehicles of <paramref name="names"/> whose block comes from the same entry as <paramref name="vehicle"/>'s.</summary>
-    public static async Task<List<string>> SharingAsync(string vehicle, IEnumerable<string> names, bool engine)
+    public static Task<List<string>> SharingAsync(string vehicle, IEnumerable<string> names, bool engine) =>
+        SharingAsync(vehicle, names, engine ? r => r.Engine != null : r => r.Gears != null);
+
+    /// <summary>The same for which wheels are driven.</summary>
+    public static Task<List<string>> SharingDriveAsync(string vehicle, IEnumerable<string> names) => SharingAsync(vehicle, names, r => r.Drive != null);
+
+    private static async Task<List<string>> SharingAsync(string vehicle, IEnumerable<string> names, Func<Raw, bool> has)
     {
         var (game, _, _) = await OpenAsync();
-        Func<Raw, bool> has = engine ? r => r.Engine != null : r => r.Gears != null;
         var owner = Owner(game, Vehicles.Joaat(vehicle), has);
         return owner == null ? new() : names.Where(n => !n.Equals(vehicle, StringComparison.OrdinalIgnoreCase) && Owner(game, Vehicles.Joaat(n), has) == owner).ToList();
     }
@@ -342,6 +403,10 @@ public static class Handling
                     Set(points[i].Element(Fraction), values.Curve[i].Fraction);
                 }
         }
+        if (values.Drive is { } drive && DriveIn(Block(item, DriveBlock)) is { } parts)
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i].Value.Trim() is "true" or "false") { if ((parts[i].Value.Trim() == "true") != drive.All[i] > 0) parts[i].Value = drive.All[i] > 0 ? "true" : "false"; }
+                else Set(parts[i], drive.All[i]);
         if (Block(item, GearBlock) is { } gears)
         {
             Set(gears.Element(FinalDrive), values.FinalDrive);

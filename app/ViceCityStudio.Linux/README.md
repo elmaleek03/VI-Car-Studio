@@ -22,7 +22,7 @@ Mods made on Windows install with *Mod Manager › Install a mod…*. Their scri
 
 **Part Editor** changes the parts, upgrades, lamps, license plates and paint of a car of the game, or of one made with the Car Converter. Click a part and drag its handles, or type the numbers. Keys: G move, R rotate, S scale, Q select, P pieces, F come near, Del remove, Ctrl+D duplicate, Ctrl+Z and Ctrl+Y. [How it works](../../docs/06-parts.md) is written for the Windows app, which has the same tools.
 
-**Car Tuning Shop** runs a car on a dyno and changes its torque, gears, turbo sound and backfire. [How it works](../../docs/09-tuning.md).
+**Car Tuning Shop** runs a car on a dyno and changes its drive (FWD, RWD, AWD), torque, gears, turbo sound and backfire. [How it works](../../docs/09-tuning.md).
 
 **Livery Editor** puts pictures on a car's paint and windows. Press *Build into mod* before *Install*. [How it works](../../docs/09-livery.md).
 

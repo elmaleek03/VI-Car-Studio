@@ -16,6 +16,10 @@ public sealed record TuneDraft
     public float FinalDrive { get; init; }
     /// <summary>The forward gears, first gear first.</summary>
     public float[] Ratios { get; init; } = Array.Empty<float>();
+    /// <summary>The wheels driven; a tune kept before 0.7.1-linux.15 has the game's own.</summary>
+    public DriveKind Drive { get; init; }
+    /// <summary>For <see cref="DriveKind.All"/>: the front wheels' share of the power.</summary>
+    public float FrontShare { get; init; } = 0.3f;
     /// <summary>The level (0: the first) of each kind of upgrade put on, by <see cref="UpgradeSlot.Kind"/>.</summary>
     public Dictionary<string, int> Upgrades { get; init; } = new();
 
@@ -24,7 +28,9 @@ public sealed record TuneDraft
     {
         TorqueScale = h.Game.PeakTorque > 0 ? h.Values.PeakTorque / h.Game.PeakTorque : 1,
         FinalDrive = h.Values.FinalDrive,
-        Ratios = h.Values.Ratios.ToArray()
+        Ratios = h.Values.Ratios.ToArray(),
+        Drive = h.Values.Drive is not { } drive || h.Game.Drive is not { } game || drive.Same(game) ? DriveKind.Own : drive.Kind,
+        FrontShare = h.Values.Drive is { Kind: DriveKind.All } shared ? shared.Front : 0.3f
     };
 
     /// <summary>Made for this vehicle's gearbox (an old slot, or another vehicle's, isn't).</summary>
@@ -35,10 +41,11 @@ public sealed record TuneDraft
     {
         PeakTorque = MathF.Round(h.Game.PeakTorque * TorqueScale, 1),
         FinalDrive = MathF.Round(FinalDrive, 3),
-        Ratios = Ratios.Select(r => MathF.Round(r, 3)).ToArray()
+        Ratios = Ratios.Select(r => MathF.Round(r, 3)).ToArray(),
+        Drive = h.Game.Drive?.As(Drive, MathF.Round(FrontShare, 2))
     };
 
-    public bool SameAs(TuneDraft o) => TorqueScale == o.TorqueScale && FinalDrive == o.FinalDrive && Ratios.SequenceEqual(o.Ratios)
+    public bool SameAs(TuneDraft o) => TorqueScale == o.TorqueScale && FinalDrive == o.FinalDrive && Ratios.SequenceEqual(o.Ratios) && Drive == o.Drive && (Drive != DriveKind.All || FrontShare == o.FrontShare)
         && Upgrades.Count == o.Upgrades.Count && Upgrades.All(u => o.Upgrades.TryGetValue(u.Key, out var l) && l == u.Value);
 }
 

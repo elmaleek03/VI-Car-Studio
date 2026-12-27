@@ -1,5 +1,16 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.15 (2026-12-27)
+
+- **Car Tuning Shop, Drive**: make a car FWD, RWD or AWD. AWD has a slider for how much power goes to the front and the rear.
+  - The first choice shows what the game's car has. The Akane is FWD, so cars converted onto it are too until you change it.
+  - Saved, installed and exported with the mod like the rest of the tune. A car added as a new car has its own.
+
+Known limits:
+
+- Checked with the game's files, not yet in the running game.
+- Weight and grip stay as they were, and the dyno shows no difference between them.
+
 ## 0.7.1-linux.14 (2026-12-27)
 
 - **Vehicle Browser, Export for Blender…**: a `.glb` with the model's whole mesh, all its UV maps, vertex colours, bones and shader values, and the textures it finds as `.png` beside it (a few may be missing). It was only what the preview shows.

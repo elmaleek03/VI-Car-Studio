@@ -259,7 +259,7 @@ public sealed partial class CarTuningPage : Page
     private void Stock_Click(object sender, RoutedEventArgs e)
     {
         if (_handling is not { } h) return;
-        _draft = _draft with { TorqueScale = 1, FinalDrive = h.Game.FinalDrive, Ratios = h.Game.Ratios.ToArray() };
+        _draft = _draft with { Drive = DriveKind.Own, TorqueScale = 1, FinalDrive = h.Game.FinalDrive, Ratios = h.Game.Ratios.ToArray() };
         FillControls();
         UpdateButtons();
     }

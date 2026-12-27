@@ -304,6 +304,7 @@ fn one(game: &[u8], now: &[u8], a: &Entry) -> Result<Vec<u8>> {
         let places = a.values.iter().map(|(path, v)| find(&doc, t, p, path).map(|x| (x, *v, path))).collect::<Result<Vec<_>>>()?;
         for ((at, ty), v, path) in places {
             match ty {
+                1 if v == 0.0 || v == 1.0 => out[at] = v as u8,
                 33 => out[at..at + 4].copy_from_slice(&(v as f32).to_le_bytes()),
                 20 | 21 if v.fract() == 0.0 => out[at..at + 4].copy_from_slice(&(v as i64 as u32).to_le_bytes()),
                 _ => bail!("{path}: not a number that can be set (type {ty})"),
@@ -360,6 +361,17 @@ mod tests {
         let differ: Vec<(&str, &str)> = own.lines().zip(new.lines()).filter(|(a, b)| a != b).map(|(a, b)| (a.trim(), b.trim())).collect();
         println!("{differ:?}");
         assert_eq!(differ.len(), 3);
+        // from front to four wheel drive: numbers in blocks inside the block, and a true or false
+        let set = [("BD115D49", 0.3), ("93F0D90A/0688BAF8", 0.7), ("93F0D90A/E30880C6", 1.0), ("DD53A106/D430CAE1", 1.0)];
+        let set = set.iter().map(|(p, v)| (format!("EDF48412/{p}"), *v)).collect();
+        let four = add(&game, game.clone(), &[Entry { like: "akane".into(), name: "akn2".into(), values: set }]).unwrap();
+        let is = split(&xml(&four));
+        assert!(is[..was.len()] == was[..]);
+        let own = was.iter().find(|x| x.contains(&format!("<_0x93DB5464>{}<", hash(joaat("akane"))))).unwrap();
+        let differ: Vec<(&str, &str)> = own.lines().zip(is[was.len()].lines()).filter(|(a, b)| a != b).map(|(a, b)| (a.trim(), b.trim())).collect();
+        println!("{differ:?}");
+        assert_eq!(differ.len(), 5);
+        assert!(differ.contains(&("<_0xD430CAE1>false</_0xD430CAE1>", "<_0xD430CAE1>true</_0xD430CAE1>")));
         assert_eq!(add(&game, out.clone(), &[Entry { like: "futo".into(), name: "bgn2".into(), values: vec![] }]).unwrap(), out);
         println!("{} -> {} bytes", game.len(), out.len());
     }
