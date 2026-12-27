@@ -1180,6 +1180,8 @@ struct EntryDone {
     notes: Vec<String>,
     /// how many bones its held list has moved along with (held.rs)
     held: usize,
+    /// how many of them stay with a body that doesn't bend
+    still: usize,
     /// the triangles printed with the livery picture
     livery: usize,
     /// the points of light of its new lamps, by their bones (glow.rs), for the vehicle's class list
@@ -2190,6 +2192,14 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 }
             }
             r.held = held::follow(&mut x, &moved).with_context(|| entry.to_owned())?;
+            let mut tied: HashMap<usize, (usize, usize)> = HashMap::new();
+            for m in meshes.values().filter(|m| m.bends()) {
+                for v in 0..m.pos.len() {
+                    let n = tied.entry(m.bone(v).unwrap_or(0) as usize).or_default();
+                    *(if m.bound(v).is_some() { &mut n.0 } else { &mut n.1 }) += 1;
+                }
+            }
+            r.still = held::still(&mut x, &tied);
             x.place(&moved, &lights)?;
             x.dark(&lights).with_context(|| entry.to_owned())?;
             let l = ge::layout(&x.d, x.virt)?;

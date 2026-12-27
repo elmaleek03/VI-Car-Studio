@@ -1,5 +1,15 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.16 (2026-12-27)
+
+- Fixed: after a small hit, the plates, the red lamp glass and other lamps of a converted car went out of place. They now stay with the body.
+  - Cars made with an earlier version keep the fault: convert them again, then install or export them again.
+
+Known limits:
+
+- Checked with the game's files and a simulated knock, not yet in the running game.
+- The body of a converted car still doesn't dent. The hood, trunk and doors can still be pushed out of line by a hit.
+
 ## 0.7.1-linux.15 (2026-12-27)
 
 - **Car Tuning Shop, Drive**: make a car FWD, RWD or AWD. AWD has a slider for how much power goes to the front and the rear.
