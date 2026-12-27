@@ -218,7 +218,7 @@ pub(super) fn follow(x: &mut Model, moved: &[Option<Mat4>]) -> Result<usize> {
 
 /// What of the body hangs on the car itself and would show if it moved without it: not the suspension, the engine or the seats.
 fn on_the_body(name: &str) -> bool {
-    ["bodyshell", "chassis_lowlod", "bumper", "light", "indicator", "plate", "lamp", "reflector", "wing_", "grill", "windscreen", "window", "badge", "fuel_cap", "interior", "dials", "dashglow"]
+    ["bodyshell", "chassis_lowlod", "bumper", "light", "indicator", "plate", "lamp", "reflector", "wing_", "grill", "windscreen", "window", "badge", "fuel_cap"]
         .iter()
         .any(|w| name.contains(w))
 }
@@ -233,23 +233,38 @@ fn lid(name: &str) -> bool {
 fn to_still(names: &[&str], kinds: &[u16], parents: &[Option<usize>], solid: impl Fn(usize) -> Option<bool>) -> Vec<bool> {
     let up = |i: usize| parents[i].filter(|&p| p < i);
     let body = solid(0) == Some(true);
+    // the cabin goes with the seats, which are the game's to move: of what is in it only the body's own lamps stay
+    let outer = |n: &str| ["brakelight", "taillight", "reversinglight", "indicator", "headlight", "plate"].iter().any(|w| n.starts_with(w));
+    let mut cabin = vec![false; names.len()];
     let mut head = vec![0; names.len()];
     let mut still = vec![false; names.len()];
     for i in 1..names.len() {
         let own = kinds[i] & OWN != 0;
         head[i] = if own { i } else { up(i).map_or(0, |p| head[p]) };
         let h = head[i];
-        still[i] = !own && if h == 0 { body && on_the_body(names[i]) } else { lid(names[h]) && solid(h).unwrap_or(body) };
+        cabin[i] = names[i] == "interior" || up(i).is_some_and(|p| cabin[p]);
+        still[i] = (!cabin[i] || outer(names[i])) && !own && if h == 0 { body && on_the_body(names[i]) } else { lid(names[h]) && solid(h).unwrap_or(body) };
     }
     // what carries such a one stays too, up to the part's own bone
     for i in (1..names.len()).rev().filter(|&i| kinds[i] & OWN == 0) {
-        if let Some(p) = up(i).filter(|&p| still[i] && p > 0 && kinds[p] & OWN == 0) {
+        if let Some(p) = up(i).filter(|&p| still[i] && p > 0 && kinds[p] & OWN == 0 && !cabin[p]) {
             still[p] = true;
         }
     }
-    // and what rides on it, which had its cell from it
+    // all on it too, but parts' own bones
     for i in 1..names.len() {
-        still[i] |= kinds[i] & (RIDES | CELL) == RIDES && up(i).is_some_and(|p| still[p]);
+        still[i] |= kinds[i] & OWN == 0 && up(i).is_some_and(|p| still[p]);
+    }
+    // the game puts what has a cell relative to where its parent was put, and passes over a parent without one: with `interior` still, the
+    // seats on it went up by its height, and the driver through the roof (2026-12-27). So what carries one with a cell keeps its own
+    for i in (1..names.len()).rev().filter(|&i| kinds[i] & CELL != 0 && !still[i]).collect::<Vec<_>>() {
+        for p in std::iter::successors(up(i), |&p| up(p)).take_while(|&p| p > 0) {
+            still[p] = false;
+        }
+    }
+    // and what rides on such a one still has its cell from it
+    for i in 1..names.len() {
+        still[i] &= kinds[i] & (RIDES | CELL) != RIDES || up(i).is_some_and(|p| still[p]);
     }
     still
 }
@@ -261,7 +276,8 @@ fn to_still(names: &[&str], kinds: &[u16], parents: &[Option<usize>], solid: imp
 pub(super) fn still(x: &mut Model, tied: &HashMap<usize, (usize, usize)>) -> usize {
     let Some(at) = list(&x.d, x.virt, x.bones.len()) else { return 0 };
     let o = |i: usize| at + RECORD * (i - 1);
-    let names: Vec<&str> = x.bones.iter().map(|b| b.name.as_str()).collect();
+    let names: Vec<String> = x.bones.iter().map(|b| b.name.to_ascii_lowercase()).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let kinds: Vec<u16> = (0..x.bones.len()).map(|i| if i == 0 { 0 } else { u16::from_le_bytes([x.d[o(i)], x.d[o(i) + 1]]) }).collect();
     let parents: Vec<Option<usize>> = x.bones.iter().map(|b| b.parent).collect();
     let mut drawn: HashMap<usize, (usize, usize)> = HashMap::new();
@@ -312,7 +328,7 @@ mod tests {
 
     #[test]
     fn lamps_and_plates_stay_with_a_body_on_bones() {
-        let bones: [(&str, u16, Option<usize>); 13] = [
+        let bones: [(&str, u16, Option<usize>); 19] = [
             ("chassis", 0, None),
             ("bodyshell", CELL, Some(0)),
             ("boot", CELL | OPENS | OWN | 4, Some(0)),
@@ -325,7 +341,13 @@ mod tests {
             ("chassis_dummy", RIDES, Some(0)),
             ("camber_lf", CELL | RIDES, Some(0)),
             ("hub_lf", RIDES, Some(10)),
-            ("seat_base_lf", CELL | OWN, Some(0)),
+            ("interior", CELL, Some(0)),
+            ("seat_base_lf", CELL | OWN, Some(12)),
+            ("interiorlight", CELL | RIDES, Some(12)),
+            ("splitter", CELL, Some(5)),
+            ("bumper_r", CELL, Some(0)),
+            ("tow_bar", CELL | OWN, Some(16)),
+            ("brakelight_m", CELL | RIDES, Some(12)),
         ];
         let (names, kinds, parents) = (bones.map(|b| b.0), bones.map(|b| b.1), bones.map(|b| b.2));
         let of = |body: Option<bool>, boot: Option<bool>| -> Vec<&str> {
@@ -334,8 +356,8 @@ mod tests {
         };
         assert!(of(Some(false), None).is_empty() && of(None, None).is_empty());
         assert_eq!(of(Some(false), Some(true)), ["boot_mesh", "plate_r"]);
-        assert_eq!(of(Some(true), Some(false)), ["bodyshell", "bumper_f", "plate_f", "taillight_l", "taillight_l_glass"]);
-        assert_eq!(of(Some(true), None), ["bodyshell", "boot_mesh", "plate_r", "bumper_f", "plate_f", "taillight_l", "taillight_l_glass"]);
+        assert_eq!(of(Some(true), Some(false)), ["bodyshell", "bumper_f", "plate_f", "taillight_l", "taillight_l_glass", "splitter", "brakelight_m"]);
+        assert_eq!(of(Some(true), None), ["bodyshell", "boot_mesh", "plate_r", "bumper_f", "plate_f", "taillight_l", "taillight_l_glass", "splitter", "brakelight_m"]);
     }
 
     /// Every bone's record says where the skeleton has it, stock and after a move, and its cell says the same.
@@ -561,6 +583,7 @@ mod tests {
             assert_eq!(k & CELL != 0, r.u16(o + 8) != Some(NONE as usize), "{n}");
             assert!(k & (RIDES | CELL) != RIDES || kind(p) & RIDES != 0 || n == "chassis_dummy", "{n} rides on nothing");
             assert!(k & (RIDES | CELL) != RIDES | CELL || kind(p) & RIDES == 0, "{n} rides on what rides");
+            assert!(k & CELL == 0 || p == 0 || kind(p) & CELL != 0, "{n} has a cell, and {} that carries it has none", x.bones[p].name);
             assert!(k & RIDES != 0 || r.u32(o + 4) != Some(u32::MAX), "{n} has no part");
         }
     }
@@ -647,6 +670,30 @@ mod tests {
                     .collect();
                 far.sort_by(|a, b| b.0.total_cmp(&a.0));
                 println!("  {way}: {} of {} leave it by over 1 mm: {}", far.iter().filter(|f| f.0 > 1.0).count(), far.len(), far.iter().take(9).map(|f| format!("{} {:.0} mm", f.1, f.0)).collect::<Vec<_>>().join(", "));
+            }
+        }
+    }
+
+    /// Research: where the records have the bones of VCS_WHAT (seat), and where their cell puts them. VCS_BUILT; the game's own beside it.
+    #[test]
+    #[ignore = "needs the game"]
+    fn where_the_cage_puts_bones() {
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
+        let what = std::env::var("VCS_WHAT").unwrap_or("seat".into());
+        for b in std::env::var("VCS_BUILT").unwrap().split(';') {
+            let (entry, file) = b.split_once('=').unwrap();
+            for (n, x) in [("stock", Model::open(&reader, &game, entry).unwrap()), ("built", Model::open_from(&reader, &game, entry, Some(Path::new(file))).unwrap().0)] {
+                let (at, r, cage) = (list(&x.d, x.virt, x.bones.len()).unwrap(), Res(&x.d, x.virt), Cage::find(&x.d, x.virt).unwrap());
+                println!("== {n} {entry}");
+                for i in (1..x.bones.len()).filter(|&i| what.split(',').any(|w| std::iter::successors(Some(i), |&i| x.bones[i].parent).any(|i| x.bones[i].name.contains(w)))) {
+                    let o = at + RECORD * (i - 1);
+                    let v: [f32; 3] = std::array::from_fn(|a| f32::from_bits(r.u32(o + 16 + 4 * a).unwrap()));
+                    let c = r.u16(o + 8).unwrap();
+                    let to = (c != NONE as usize).then(|| cage.place(c, std::array::from_fn(|a| r.u16(o + 10 + 2 * a).unwrap() as f32 / 65535.0)));
+                    println!("  {:32} on {:26} kind {:3x} part {:8x} cell {c:4x} at {v:.3?} bone {:.3?} goes {}", x.bones[i].name, x.bones[x.bones[i].parent.unwrap()].name, r.u16(o).unwrap(), r.u32(o + 4).unwrap(), &x.bones[i].world[3][..3],
+                        to.map_or("-".into(), |t| format!("{:.0?} mm", std::array::from_fn::<f32, 3, _>(|a| (t[a] - v[a]) * 1000.0))));
+                }
             }
         }
     }

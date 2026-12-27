@@ -1,5 +1,15 @@
 # Vice City Studio for Linux
 
+## 0.7.1-linux.17 (2026-12-27)
+
+- Fixed: once a converted car was hit, the driver sat too high, with the head through the roof. Version linux.16 brought this in.
+  - Cars converted with linux.16 have the fault: convert them again, then install or export them again.
+- Plates and lamps still stay in place after a hit, now also the high brake lamp on cars that have it on the cabin.
+
+Known limits:
+
+- The driver's place was checked with the game's files, not yet in the running game.
+
 ## 0.7.1-linux.16 (2026-12-27)
 
 - Fixed: after a small hit, the plates, the red lamp glass and other lamps of a converted car went out of place. They now stay with the body.

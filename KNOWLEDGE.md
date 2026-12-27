@@ -852,7 +852,9 @@ Compared with Jason (outfit 3ba7edf3) and Lucia (d67acc2d) in the game at 13:00,
   `brakelight_m` 20, rear lamps 4 to 12 **[offline]**, seen by a user as plates and red glass out of place after light damage **[game]**.
 - **A bone that stays with its parent**: kind 0 (2 on a lid), a part, no cell, as `chassis` is in 56 of 56. All four callers of the above look at bit 1 and pass it over. It must not ride: the climb would find no cell.
   Lamps that don't ride break by sample points of their own (0x3D4FA02). `held.rs` `still` writes the body's bone, lamps, plates, bumpers and what is on lids so where the body is on bones: 0 of 54 leave it in the
-  same knock, and all 232 vehicles keep the rules above **[offline]**. The lids' own bones (0x400) still go by the cage.
+  same knock, and all 232 vehicles keep the rules above **[offline]**. The lids' own bones (0x400) still go by the cage. Plates and lamps stay **[game]**.
+- **What has a cell hangs only on what has one, or on `chassis`** (232 of 232 stock vehicles). The game works out a bone's place on its parent from where the cage put the parent, and passes over a parent without a cell. linux.16
+  wrote `interior` so: the seats (0x407) on it went up by its height, 0.42 m on lasso, and the driver's head came through the roof after a hit **[game]**. The cabin keeps its cells now, and `keeps_the_rules` looks for it.
 - **The damage cage**: three lists of (address, u16 count, u16 room, u32): corners (12 bytes), one a cell, cells (32 bytes, eight u16 corners first, the first axis the slowest).
 - **The parts' matrices**: 64 bytes a part of the physics (groups at +0x20, 0x70 each; children at +0x28, 0x50 each), each its bone's place in the vehicle.
 - **Stream 33 of a vehicle's vertices** says what each follows when the car is dented: a bone (0x8000 | bone, its place there in 1/8192 m) or a cell. Moved or new vertices
