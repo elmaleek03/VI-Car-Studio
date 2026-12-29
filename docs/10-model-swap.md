@@ -27,7 +27,7 @@ If you only moved points, everything else stays exactly as it was. If you added 
 - Textures, colours and bone weights from Blender aren't carried over. New points follow the bones of the old points nearest to them.
 - One material holds up to 65,535 points and as many triangles. If it is too much, use Blender's **Decimate**.
 - Clothes, heads and hair have room for about as many points as they had. A heavier mesh is made lighter to fit.
-- New clothes, longer sleeves and whole characters belong in the [Outfit Editor](11-outfits.md): it fits them to the body and keeps the picture. Here a longer sleeve would bend with the upper arm. The app says so when a new mesh lies far from the old one.
+- The app says so when a new mesh lies far from the old one: it then moves with bones that are far from it.
 - Water can't be edited this way.
 
 For cars there is more to know, such as the three files of each car: see [Cars in Blender](07-editing-cars.md).

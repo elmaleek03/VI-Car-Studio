@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace ViceCityStudio.Setup;
+namespace VICarStudio.Setup;
 
 public partial class MainWindow : Window
 {
@@ -24,7 +24,7 @@ public partial class MainWindow : Window
         FolderBox.Text = folder;
         if (update) Loaded += (_, _) => Go_Click(this, new RoutedEventArgs());
         if (_install) return;
-        Title = "Remove Vice City Studio";
+        Title = "Remove VICS - VI Car Studio";
         AskPane.Visibility = Visibility.Collapsed;
         RemoveText.Visibility = Visibility.Visible;
         GoButton.Content = "Remove";
@@ -87,7 +87,7 @@ public partial class MainWindow : Window
             }
             WorkText.Text = _install ? "Installed" : "Removed";
             Bar.Visibility = FileText.Visibility = Visibility.Collapsed;
-            GoButton.Content = _install ? "Open Vice City Studio" : "Close";
+            GoButton.Content = _install ? "Open VICS - VI Car Studio" : "Close";
             CancelButton.Content = "Close";
             if (!_install) CancelButton.Visibility = Visibility.Collapsed;
         }

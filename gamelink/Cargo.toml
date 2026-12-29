@@ -1,6 +1,6 @@
 [package]
 name = "vcs-gamelink"
-description = "What the Lua scripts of Vice City Studio's mod loader can do in the game"
+description = "What the Lua scripts of VICS's mod loader can do in the game"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"

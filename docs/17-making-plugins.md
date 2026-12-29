@@ -10,7 +10,7 @@ The program can be written in anything:
 
 ## Starting
 
-Press **New plugin** on the **Plugins** page. This makes a working example in Python under the name you choose, in `Documents\Vice City Studio\Plugins`. Change it and press **Refresh** after changing `plugin.json`. The program itself is read anew at each run.
+Press **New plugin** on the **Plugins** page. This makes a working example in Python under the name you choose, in `Documents\VICS - VI Car Studio\Plugins`. Change it and press **Refresh** after changing `plugin.json`. The program itself is read anew at each run.
 
 ## plugin.json
 

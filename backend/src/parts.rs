@@ -699,7 +699,7 @@ pub fn scene(reader: &Reader, game: &Path, entry: &str, from: Option<&Path>, glb
         }
     }
     let surfaces: BTreeMap<String, usize> = surfaces.into_iter().map(|(id, n)| (format!("{id:02x}"), n)).collect();
-    Ok((out.finish("Vice City Studio (a vehicle in pieces)")?, json!({ "pieces": list, "attach": kit, "surfaces": surfaces, "lights": lights, "bones": m.bones.iter().map(|b| &b.name).collect::<Vec<_>>() })))
+    Ok((out.finish("VICS (a vehicle in pieces)")?, json!({ "pieces": list, "attach": kit, "surfaces": surfaces, "lights": lights, "bones": m.bones.iter().map(|b| &b.name).collect::<Vec<_>>() })))
 }
 
 /// The models a recipe names with the bone each hangs on: (the model's name64, joaat of the bone).
@@ -904,7 +904,7 @@ pub fn source_glb(reader: &Reader, game: &Path, from: &str, bones: &[String]) ->
         "triangles": parts.iter().map(|p| p.idx.len() / 3).sum::<usize>(),
         "names": parts.iter().map(|p| &p.name).collect::<Vec<_>>(),
     });
-    Ok((out.finish("Vice City Studio (a part)")?, report))
+    Ok((out.finish("VICS (a part)")?, report))
 }
 
 // ---- the edits ----

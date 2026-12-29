@@ -1,7 +1,7 @@
 # Getting started
 
 1. Open **Game Setup**. The game folder is found by itself; if not, choose the folder that holds `game_scarlett_master.exe`.
-2. Press **Set up**. It installs the mod loader. Mods need it; looking at models and saves doesn't.
+2. Press **Set up**. It installs the mod loader. Mods need it; looking at models doesn't.
 
 Then pick a tool on the left. The round **?** beside a page's title opens its documentation.
 

@@ -1,6 +1,6 @@
 # vicerpf_mods
 
-## In Vice City Studio
+## In VICS and Vice City Studio
 
 This copy started from vicerpf's loader, described below, and does more:
 

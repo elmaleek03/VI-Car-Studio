@@ -70,7 +70,7 @@ fn open(file: &Path) -> io::Result<Option<Rest>> {
     f.seek(SeekFrom::Start(at))?;
     let mut rest = GzDecoder::new(BufReader::with_capacity(1 << 16, f.take(len)));
     if &word::<4>(&mut rest)? != b"vcs1" {
-        return Err(bad("made by a newer Vice City Studio"));
+        return Err(bad("made by a newer VICS"));
     }
     Ok(Some(rest))
 }

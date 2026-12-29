@@ -1,7 +1,7 @@
 //! An OBJ with its materials and pictures (the `.mtl` it names, and the PNG, JPEG, TGA, BMP or DDS files that names) as
-//! one `.glb` with the pictures in it: the Map Editor takes a model of your own as a `.glb`. One mesh per material,
+//! one `.glb` with the pictures in it. One mesh per material,
 //! the material that covers most first, less what its picture cuts away (a model built for the game shows the first
-//! material's picture, map.rs `write_picture`).
+//! material's picture).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -92,7 +92,7 @@ pub fn obj_to_glb(obj: &Path, out: &Path) -> Result<Value> {
     order.sort_by(|a, b| area[*b].total_cmp(&area[*a]));
     let mut slots: Vec<Option<Group>> = groups.into_iter().map(Some).collect();
     let groups: Vec<Group> = order.iter().filter_map(|&i| slots[i].take()).collect();
-    write_glb(out, &groups, "Vice City Studio (OBJ)")?;
+    write_glb(out, &groups, "VICS (OBJ)")?;
     Ok(json!({
         "glb": out,
         "materials": groups.len(),

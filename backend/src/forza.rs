@@ -293,8 +293,6 @@ struct Mesh {
     layout: i32,
     /// vertex buffer id, slot, stride, offset
     buffers: Vec<(i32, u32, usize, usize)>,
-    /// the list of weights its vertices have, -1: none
-    skin: i32,
     scale: [f32; 4],
     translate: [f32; 4],
     /// of each UV set: where u starts, how far it goes, and the same of v
@@ -348,7 +346,7 @@ impl Mesh {
             buffers.push((id, slot, stride, offset));
         }
         r.i32()?;
-        let skin = r.i32()?;
+        let _skin = r.i32()?;
         let n = r.count(4)?;
         r.take(n * 4 + 4)?;
         let mut uvs = [[0.0; 4]; 5];
@@ -356,7 +354,7 @@ impl Mesh {
             *uv = r.floats()?;
         }
         let (scale, translate) = (r.floats()?, r.floats()?);
-        Ok(Mesh { material, bone, detail, bucket, index_buffer, first_index: (a + c).max(0) as usize, base_vertex, indices, layout, buffers, skin, scale, translate, uvs })
+        Ok(Mesh { material, bone, detail, bucket, index_buffer, first_index: (a + c).max(0) as usize, base_vertex, indices, layout, buffers, scale, translate, uvs })
     }
 }
 
@@ -1273,7 +1271,7 @@ pub fn car(path: &Path, stock: Option<&Path>, out: &Path, keep_side: bool) -> Re
         }
     }
     lights.extend(hung);
-    write_glb_lit(out, &groups, &lights, told.clone(), "Vice City Studio (a Forza car)")?;
+    write_glb_lit(out, &groups, &lights, told.clone(), "VICS (a Forza car)")?;
     let groups = groups.iter().filter(|g| !matches!(g.tag, Some(Tag::Upgrade(..)))).collect::<Vec<_>>();
     Ok(json!({
         "forza": told,
@@ -1485,7 +1483,7 @@ pub fn wheel(zip: &Path, out: &Path) -> Result<Value> {
             tag: None,
         })
         .collect();
-    write_glb(out, &groups, "Vice City Studio (a Forza wheel)")?;
+    write_glb(out, &groups, "VICS (a Forza wheel)")?;
     let all: Vec<[f32; 3]> = groups.iter().flat_map(|g| g.pos.iter().copied()).collect();
     let b = bbox(all.iter()).context("no vertices")?;
     Ok(json!({
@@ -1517,33 +1515,7 @@ fn rim(bytes: &[u8]) -> Result<Shape> {
 
 // ---- clothes ----
 
-pub struct GarmentPart {
-    pub name: String,
-    pub material: String,
-    pub pos: Vec<[f32; 3]>,
-    pub nrm: Vec<[f32; 3]>,
-    pub uv: Vec<[f32; 2]>,
-    pub idx: Vec<u32>,
-    pub skin: Vec<Vec<(u16, f32)>>,
-    /// the file name of the picture of its colours
-    pub diffuse: Option<String>,
-    /// and of its folds
-    pub bump: Option<String>,
-}
-
-pub struct Garment {
-    pub parts: Vec<GarmentPart>,
-    /// name, parent, place
-    pub bones: Vec<(String, i16, [f32; 3])>,
-}
-
 const UNORM16X2: i32 = 35;
-
-fn half(b: &[u8]) -> f32 {
-    let h = u16::from_le_bytes([b[0], b[1]]);
-    let (sign, e, m) = (if h >> 15 == 1 { -1.0 } else { 1.0 }, (h >> 10 & 31) as i32, (h & 1023) as f32);
-    sign * if e == 0 { m * 2f32.powi(-24) } else { (1.0 + m / 1024.0) * 2f32.powi(e - 15) }
-}
 
 /// A mesh's first UV set, a UV each of `numbers` (the vertices of its buffers).
 fn uv0(mesh: &Mesh, blobs: &[Blob], numbers: &[usize]) -> Option<Vec<[f32; 2]>> {
@@ -1583,69 +1555,6 @@ fn names_in(b: &Blob) -> Vec<String> {
         at = i + n;
     }
     names
-}
-
-/// The picture a material has its colours from. Its parameters name their pictures; which is which their names say.
-fn diffuse(b: &Blob) -> Option<String> {
-    let names = names_in(b);
-    let file = |n: &str| n.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
-    let wanted = |n: &&String| ["_diff", "basecolor", "base_color", "albedo", "_color", "_colour"].iter().any(|w| file(n).contains(w));
-    let plain = |n: &&String| !["detail", "logo", "mask", "pattern"].iter().any(|w| file(n).contains(w));
-    names.iter().find(|n| wanted(n) && plain(n)).or_else(|| names.iter().find(wanted)).cloned()
-}
-
-/// The bump map of a garment's folds, laid by the same UVs: not that of its weave, which has a scale of its own, nor the sheets of
-/// stitches and trimmings that many garments share, which are laid by other UVs (a jacket had ribs and bands all over [game]).
-fn folds(b: &Blob) -> Option<String> {
-    let file = |n: &str| n.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
-    let bump = |n: &String| ["_nrm", "_norm", "_bump"].iter().any(|w| file(n).contains(w)) && !["detail", "logo", "mask", "pattern", "weave", "fabric", "tile", "stitch", "trim"].iter().any(|w| file(n).contains(w));
-    names_in(b).into_iter().find(bump)
-}
-
-/// A `.modelbin` of the characters' clothes, at its finest detail, with the bones its vertices follow.
-pub fn garment(bytes: &[u8]) -> Result<Garment> {
-    let blobs = bundle(bytes)?;
-    let bones = blobs.iter().find(|b| &b.tag == b"Skel").map(skeleton).transpose()?.unwrap_or_default();
-    let meshes: Vec<(&Blob, Mesh)> = blobs.iter().filter(|b| &b.tag == b"Mesh").map(|b| Ok((b, Mesh::read(b)?))).collect::<Result<_>>()?;
-    let size = |bit: u16| meshes.iter().filter(|m| m.1.detail & bit != 0).map(|m| m.1.indices).sum::<usize>();
-    let detail = (0..16).map(|b| 1u16 << b).rev().max_by_key(|b| size(*b)).unwrap_or(1);
-    let text = |b: &Blob| b.meta.get(b"Name").map_or(String::new(), |n| String::from_utf8_lossy(n).trim_end_matches('\0').to_owned());
-    let mut parts = Vec::new();
-    for (blob, mesh) in meshes.iter().filter(|m| m.1.detail & detail != 0 && m.1.indices >= 3) {
-        let (shape, numbers) = numbered(mesh, &blobs)?;
-        let own = usize::try_from(mesh.bone).ok().and_then(|i| bones.get(i)).map_or(IDENTITY, |b| b.2);
-        let turn = normal_matrix(&own).0;
-
-        // the first UV set
-        let uv = uv0(mesh, &blobs, &numbers).unwrap_or_default();
-
-        // weights: pairs of halves, the weight and the number of the bone
-        let mut skin = Vec::new();
-        if let Some(b) = blobs.iter().find(|b| &b.tag == b"Skin" && b.id() == mesh.skin) {
-            let (count, stride) = (R::new(b.data, 0).u32()? as usize, R::new(b.data, 8).u16()? as usize);
-            if numbers.iter().all(|&v| v < count) && stride >= 4 && stride % 4 == 0 {
-                for &v in &numbers {
-                    let raw = R::new(b.data, 16 + v * stride).take(stride)?;
-                    let all = raw.chunks_exact(4).map(|p| (half(&p[2..]), half(p)));
-                    skin.push(all.filter(|(j, w)| *w > 0.0 && *j >= 0.0 && (*j as usize) < bones.len()).map(|(j, w)| (j as u16, w)).collect());
-                }
-            }
-        }
-        let material = blobs.iter().find(|b| &b.tag == b"MatI" && b.id() == mesh.material);
-        parts.push(GarmentPart {
-            name: text(blob),
-            material: material.map(text).unwrap_or_default(),
-            pos: shape.pos.iter().map(|p| apply(&own, *p)).collect(),
-            nrm: shape.nrm.iter().map(|n| normalize(std::array::from_fn(|k| turn[k][0] * n[0] + turn[k][1] * n[1] + turn[k][2] * n[2]))).collect(),
-            uv,
-            idx: shape.idx,
-            skin,
-            diffuse: material.and_then(diffuse),
-            bump: material.and_then(folds),
-        });
-    }
-    ensure!(!parts.is_empty(), "the garment has no mesh");
-    Ok(Garment { parts, bones: bones.into_iter().map(|(n, p, m)| (n, p, [m[3][0], m[3][1], m[3][2]])).collect() })
 }
 
 /// A `.swatchbin`'s picture: width, height, RGBA.

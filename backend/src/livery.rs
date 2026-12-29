@@ -581,9 +581,9 @@ pub fn guide(reader: &Reader, game: &Path, entry: &str, from: Option<&Path>, car
         }
     }
     let triangles = skin.idx.len() / 3;
-    crate::car_convert::write_glb(&out.with_extension("skin.glb"), &[skin], "Vice City Studio")?;
+    crate::car_convert::write_glb(&out.with_extension("skin.glb"), &[skin], "VICS")?;
     let glass = panes(&x, &meshes);
-    crate::car_convert::write_glb(&out.with_extension("glass.glb"), &glass, "Vice City Studio")?;
+    crate::car_convert::write_glb(&out.with_extension("glass.glb"), &glass, "VICS")?;
     img.save(out).with_context(|| format!("writing {}", out.display()))?;
     mask.save(out.with_extension("mask.png"))?;
     let mut layout = serde_json::to_value(&l)?;
@@ -825,11 +825,11 @@ pub fn compose(f: &Frame, layers: &[Layer], size: u32) -> Result<image::RgbaImag
     Ok(img)
 }
 
-/// Has the clear part of a livery's square picture take the colours beside it, still clear (decor.rs `spill`): the game draws the
+/// Has the clear part of a livery's square picture take the colours beside it, still clear: the game draws the
 /// smaller copies of it from afar, and black came into the edges there.
 pub(crate) fn edges(img: &mut image::RgbaImage) {
     let mut px: Vec<[u8; 4]> = img.pixels().map(|p| p.0).collect();
-    crate::decor::spill(&mut px, img.width() as usize);
+    spill(&mut px, img.width() as usize);
     img.pixels_mut().zip(px).for_each(|(p, c)| p.0 = c);
 }
 
@@ -1425,7 +1425,7 @@ fn spread(cells: &mut [Option<[f32; 4]>], n: usize, by: usize) {
 }
 
 /// Points the picture parameters of shader `index` of the drawable's group at texture `hash`. A shader's texture
-/// entry: its parameter slots at +0x10, each to its texture at +0x30, which holds the hash at +8 (as map.rs
+/// entry: its parameter slots at +0x10, each to its texture at +0x30, which holds the hash at +8 (as
 /// `set_diffuse`); every slot of a vehicle's shaders has a texture of its own (bogan_hi), so no other shader changes.
 pub(crate) fn point(d: &mut [u8], virt: usize, index: usize, hash: u64) -> Result<usize> {
     let r = sixng_core::resource::Resource { sys: d[..virt].to_vec(), gfx: Vec::new(), gfx_base: 0 };
@@ -1456,6 +1456,32 @@ pub(crate) fn point(d: &mut [u8], virt: usize, index: usize, hash: u64) -> Resul
         d[x + 8..x + 16].copy_from_slice(&PLAIN_BUMP.to_le_bytes());
     }
     Ok(at.len())
+}
+
+/// Gives what is clear the colour of the picture's edge beside it, still clear: where the game takes a colour between
+/// two pixels, or a smaller copy of the picture, black would show around it.
+fn spill(px: &mut [[u8; 4]], n: usize) {
+    let mut known: Vec<bool> = px.iter().map(|p| p[3] > 0).collect();
+    let mut edge: Vec<usize> = (0..px.len()).filter(|&i| known[i]).collect();
+    while !edge.is_empty() {
+        let mut next = Vec::new();
+        for i in edge {
+            let (x, y) = (i % n, i / n);
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let (a, b) = (x as i32 + dx, y as i32 + dy);
+                if a < 0 || b < 0 || a >= n as i32 || b >= n as i32 {
+                    continue;
+                }
+                let j = b as usize * n + a as usize;
+                if !known[j] {
+                    known[j] = true;
+                    px[j] = [px[i][0], px[i][1], px[i][2], 0];
+                    next.push(j);
+                }
+            }
+        }
+        edge = next;
+    }
 }
 
 #[cfg(test)]

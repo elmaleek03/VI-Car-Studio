@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 
-namespace ViceCityStudio.Setup;
+namespace VICarStudio.Setup;
 
 /// <summary>
 /// Puts the program in a folder of the user's choice, for this Windows user only, so no administrator is needed.
@@ -17,10 +17,10 @@ namespace ViceCityStudio.Setup;
 /// </summary>
 public static class Installer
 {
-    public const string AppName = "Vice City Studio";
+    public const string AppName = "VICS - VI Car Studio";
     private const string AppExe = AppName + ".exe";
     private const string ListName = "files.txt";
-    private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ViceCityStudio";
+    private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VICarStudio";
 
     /// <summary>For tests: shortcuts and the entry in Windows' list of programs are left out.</summary>
     public static bool FilesOnly;

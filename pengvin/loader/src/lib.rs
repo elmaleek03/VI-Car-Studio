@@ -1,11 +1,11 @@
-//! Vice City Studio's mod loader for PengVIn, in place of `modloader/` (Windows).
+//! VICS's mod loader for PengVIn, in place of `modloader/` (Windows).
 //!
 //! `vicerpf mod install --mods <this package's folder>` writes rebuilt archives and texture stores to
 //! `rpf/`, at their paths in the game's folder. This mod shows each of them to the game in place of its
 //! own (`files.overlay`) and turns off the check of archive signatures in memory, which a rebuilt archive
 //! cannot pass. Both happen before the game starts; nothing in the game's folder is changed.
 //!
-//! The same library is in the mods made with *Export for PengVIn*, which need no Vice City Studio: see `shared`.
+//! The same library is in the mods made with *Export for PengVIn*, which need no VICS: see `shared`.
 
 mod carried;
 mod shared;
@@ -115,7 +115,7 @@ impl NativeMod for Loader {
             Ok(Some(rpf)) => rpf,
             Ok(None) => return Ok(Self),
             Err(why) => {
-                host.toast(&format!("Vice City Studio mods not loaded: {why}"), 12_000);
+                host.toast(&format!("VICS mods not loaded: {why}"), 12_000);
                 return Err(why);
             }
         };

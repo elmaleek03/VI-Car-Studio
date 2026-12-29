@@ -1,24 +1,12 @@
 # Game Setup
 
-## Vice City Studio
+## VICS - VI Car Studio
 
-- **Accent colour**: the colour of buttons, marks and the picture on the Home page. **Windows colour** goes back to the one Windows uses.
-- **Check for updates** looks for a newer version on GitHub. If there is one, the app can download and install it, and opens again afterwards. It only looks when you press the button.
-- **Join Discord** opens the invitation in your browser.
+- **Accent colour**: the colour of buttons and marks, VICS's orange until you pick another. **Windows colour** takes the one Windows uses.
 
 ## Game installation
 
-The folder with `game_scarlett_master.exe` and the `.rpf` archives. Vice City Studio reads your own copy of the game and never writes to its archives.
-
-### Reading the game ahead
-
-The first time Vice City Studio starts with a game folder, and again after an update of the game, it reads the game's archives in the background. That is what the Character, Outfit and Map editors would otherwise read the first time they open. A bar at the top shows how far it is. You can go on working meanwhile.
-
-If you open one of those editors before it is done, the editor waits and shows how far the reading is, and what it needs is read first. On our test PC this took about 4 minutes for the characters and outfits, and about 10 more for the map. After that, those editors open in seconds.
-
-**People and clothes** and **Map** in Game Setup choose what is read ahead. What you leave out is read when its editor first opens.
-
-**Stop** ends it. The editors then read what they need when they open, as before. **Read the game ahead** in Game Setup starts it again. It keeps what it read in the work folder. If you delete that folder, it reads the game again the next time the app starts.
+The folder with `game_scarlett_master.exe` and the `.rpf` archives. VICS reads your own copy of the game and never writes to its archives.
 
 ## Compatibility layer and mods folder
 
@@ -32,10 +20,6 @@ Installed mods take little room: only what is new in them is kept in the mods fo
 
 **Open loader log** shows what the loader did in the last run. If it says that it registered and nothing more, the game was started in a way it doesn't know; send that file with your report.
 
-## Map Editor
-
-**Use placed stock props for my own map models** is for programs that start the game without Vice City Studio's mod loader. Each model of your own then takes over a prop of the game that is placed only a few times, and that prop goes from its old places. Leave it off otherwise: your models are then added, and the game's world stays as it is. See [Map Editor](09-map.md#your-own-models).
-
 ## File names
 
 The archives hold numbers instead of names. A list with most of the names comes with the program. After a game update, **Update name list** reads your copy of the game for new ones. It takes 15 to 20 minutes and needs a lot of memory.
@@ -44,3 +28,11 @@ The archives hold numbers instead of names. A list with most of the names comes 
 
 - **Work folder**: scans, previews and converted files. It can be deleted at any time; it fills again.
 - **Mod projects folder**: your mods. Keep this one.
+
+## Coming from Vice City Studio
+
+VICS is a fork of Vice City Studio (VCS) and can be installed beside it.
+
+- **Settings and folders are its own**: `%LOCALAPPDATA%\VICS - VI Car Studio` and `Documents\VICS - VI Car Studio`. Nothing of VCS is moved. To work on your VCS mods here, choose its `Mods` folder as the mod projects folder.
+- **The mod loader and the installed mods are shared**: both apps install into the same mods folder, and each sees what the other installed. The loader of the app you used last to install it is the one that runs.
+- Mods that also change characters, maps or menus still install, but here only their cars can be edited.

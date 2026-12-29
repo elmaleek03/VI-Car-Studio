@@ -13,7 +13,7 @@ Changed files are listed on the left. **Back to original** takes a change back.
 
 ## The mod you work on
 
-Its name is at the bottom right, the same in the File Editor and the [Menu Editor](09-menus.md).
+Its name is at the bottom right, the same in all editors.
 
 - Type a **new name** to go on under it. Everything the mod holds is copied; the old mod stays as it is.
 - Type the name of **another mod** to open that one. What you changed is saved into the old one first.
@@ -22,4 +22,4 @@ Its name is at the bottom right, the same in the File Editor and the [Menu Edito
 ## Tips
 
 - Change numbers a little at a time, and test.
-- Most data files take new values, not new lines. Menus are the exception: they can be rebuilt freely, best in the [Menu Editor](09-menus.md).
+- Most data files take new values, not new lines. Menus are the exception: they can be rebuilt freely.

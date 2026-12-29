@@ -1,0 +1,120 @@
+<Page
+    x:Class="GTA6TechStudio.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:GTA6TechStudio.Views">
+
+    <Page.Resources>
+        <Style x:Key="BayStyle" TargetType="Button">
+            <Setter Property="Width" Value="300"/>
+            <Setter Property="Height" Value="206"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- the street outside, painted by CarPicture -->
+            <Grid Height="330" CornerRadius="11,0,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="3*"/>
+                </Grid.ColumnDefinitions>
+                <Image x:Name="Street" Grid.Column="1" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                <Border Grid.Column="1">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#FF0B0C0E" Offset="0"/>
+                            <GradientStop Color="#660B0C0E" Offset="0.12"/>
+                            <GradientStop Color="#000B0C0E" Offset="0.3"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="110">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#000B0C0E" Offset="0"/>
+                            <GradientStop Color="#FF0B0C0E" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+                <StackPanel Grid.ColumnSpan="2" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="40,0" Spacing="10">
+                    <TextBlock Text="VI CAR STUDIO" Style="{StaticResource EyebrowStyle}"/>
+                    <TextBlock x:Name="Headline" FontFamily="{StaticResource DisplayFont}" FontSize="46" FontWeight="SemiBold" Text="Your garage"/>
+                    <TextBlock x:Name="StatusText" Opacity="0.75" MaxWidth="440" TextWrapping="Wrap" HorizontalAlignment="Left"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,10,0,0">
+                        <Button x:Name="MainButton" Style="{StaticResource AccentButtonStyle}" Padding="20,9" Click="Main_Click"/>
+                        <Button Content="Convert a car" Padding="20,9" Tag="Cars" Click="Go_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Margin="40,14,40,40" Spacing="30">
+                <!-- First steps; gone once all are done -->
+                <Border x:Name="StepsCard" Style="{StaticResource CardBorderStyle}" Padding="20,16" CornerRadius="10" Visibility="Collapsed" MaxWidth="1240" HorizontalAlignment="Left">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="60">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*" MinWidth="200"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="First steps" FontFamily="{StaticResource DisplayFont}" FontSize="18"/>
+                            <ProgressBar x:Name="StepsBar" Grid.Column="1" Maximum="4" VerticalAlignment="Center"/>
+                        </Grid>
+                        <StackPanel x:Name="Steps" Orientation="Horizontal" Spacing="12"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Spacing="14">
+                    <TextBlock Text="CARS" Style="{StaticResource EyebrowStyle}"/>
+                    <ItemsRepeater x:Name="Bays">
+                        <ItemsRepeater.Layout>
+                            <UniformGridLayout MinItemWidth="300" MinItemHeight="206" MinRowSpacing="14" MinColumnSpacing="14"/>
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="local:Bay">
+                                <Button Style="{StaticResource BayStyle}" Tag="{x:Bind}" Click="Bay_Click" AutomationProperties.Name="{x:Bind Title}">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <!-- a car seen from the side, in the paint the mod was saved with -->
+                                        <Viewbox Margin="34,20,34,4" Visibility="{x:Bind IsCar}">
+                                            <Canvas Width="202" Height="62">
+                                                <Path Data="M6,46 C2,44 3,35 8,32 C14,29 32,28 50,26 C64,16 78,8 104,8 C130,8 146,17 158,25 L184,27 C196,29 199,34 198,44 L194,46 Z" Fill="{x:Bind Paint}"/>
+                                                <Path Data="M60,26 C72,18 82,13 98,13 L98,26 Z M103,13 C122,13 134,18 146,26 L103,26 Z" Fill="#CC0B0C0E"/>
+                                                <Rectangle Canvas.Left="191" Canvas.Top="31" Width="7" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FF3B30"/>
+                                                <Rectangle Canvas.Left="6" Canvas.Top="33" Width="10" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFF3D6"/>
+                                                <Ellipse Canvas.Left="28" Canvas.Top="31" Width="28" Height="28" Fill="#0B0C0E" Stroke="#3A3E46" StrokeThickness="2"/>
+                                                <Ellipse Canvas.Left="36" Canvas.Top="39" Width="12" Height="12" Fill="#8A9099"/>
+                                                <Ellipse Canvas.Left="148" Canvas.Top="31" Width="28" Height="28" Fill="#0B0C0E" Stroke="#3A3E46" StrokeThickness="2"/>
+                                                <Ellipse Canvas.Left="156" Canvas.Top="39" Width="12" Height="12" Fill="#8A9099"/>
+                                            </Canvas>
+                                        </Viewbox>
+                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="34" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind IsAction}"/>
+                                        <StackPanel Grid.Row="1" Padding="16,10,16,14" Spacing="2">
+                                            <TextBlock Text="{x:Bind Title}" FontFamily="{StaticResource DisplayFont}" FontSize="17" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{x:Bind Detail}" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="-12,0,0,0">
+                    <HyperlinkButton Content="Documentation" Tag="Docs" Click="Go_Click"/>
+                    <HyperlinkButton Content="Work folder" Click="WorkFolder_Click"/>
+                    <HyperlinkButton x:Name="UpdateButton" Content="Check for updates" Click="Update_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

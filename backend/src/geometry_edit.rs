@@ -538,8 +538,6 @@ pub(crate) struct Prim {
     piece: Option<(usize, usize)>,
     /// the names of its material and of its mesh, as the file has them
     pub(crate) material: Option<String>,
-    /// its material's number in the file
-    pub(crate) material_index: Option<usize>,
     /// its material's colour, linear, where that is one colour or the file says what it is on the whole
     pub(crate) colour: Option<[f32; 4]>,
     pub(crate) mesh: Option<String>,
@@ -628,8 +626,9 @@ pub(crate) fn placed_meshes(json: &serde_json::Value) -> Result<Vec<(usize, Opti
 
 impl Prim {
     /// A primitive of these places and triangles, without names, normals or UVs.
+    #[cfg(test)]
     pub(crate) fn plain(positions: Vec<[f32; 3]>, indices: Vec<u32>) -> Self {
-        Self { from: (0, 0), piece: None, material: None, mesh: None, positions, normals: None, uvs: None, indices, uvs_at: None, material_index: None, colour: None, sets: Vec::new(), ids: Vec::new(), more: Vec::new() }
+        Self { from: (0, 0), piece: None, material: None, mesh: None, positions, normals: None, uvs: None, indices, uvs_at: None, colour: None, sets: Vec::new(), ids: Vec::new(), more: Vec::new() }
     }
 
     /// Moves it as its node says (a matrix in the glTF's axes).
@@ -789,7 +788,6 @@ pub(crate) fn read_glb(bytes: &[u8]) -> Result<Vec<Prim>> {
                 from: (mesh, number),
                 piece: p["material"].as_u64().and_then(|m| json["materials"][m as usize]["name"].as_str()).and_then(piece_named),
                 material: p["material"].as_u64().and_then(|m| json["materials"][m as usize]["name"].as_str()).map(String::from),
-                material_index: p["material"].as_u64().map(|m| m as usize),
                 colour: p["material"].as_u64().and_then(|m| {
                     let m = &json["materials"][m as usize];
                     let of = |c: &serde_json::Value| serde_json::from_value::<[f32; 4]>(c.clone()).ok();
@@ -1560,7 +1558,7 @@ fn write_worn(d: &mut Vec<u8>, virt: usize, l: &mut Layout, bi: usize, m: &GeomM
             }
         }
     }
-    // the bone numbers carry more on some vertices, which is about the old mesh (garment.rs, `formed`)
+    // the bone numbers carry more on some vertices, which is about the old mesh
     for s in new.streams.iter_mut().filter(|s| matches!(s.slot, 20 | 21) && s.size == 16) {
         for w in s.data.chunks_exact_mut(4) {
             let b = u32::from_le_bytes(w.try_into().unwrap()) & 0xFFF;
@@ -1781,7 +1779,7 @@ pub(crate) fn replace_prims(d: &mut Vec<u8>, virt: usize, prims: &[Prim], lod: u
     }
 
     // Clothes, heads and hair: the game makes room for the vertices each geometry of theirs has, and draws one with more as planes
-    // through the whole world (garment.rs, runs g5 to g12 and conv g3). So what goes to the geometries of one shader is shared
+    // through the whole world. So what goes to the geometries of one shader is shared
     // among all of them, and made lighter when they have no room for it.
     let mut taken = vec![false; level.len()];
     // what came back as it was isn't written at all
@@ -1965,21 +1963,6 @@ fn pieces(l: &Layout, lod: usize) -> Vec<(usize, Vec<(usize, usize)>)> {
         }
     }
     out.into_iter().collect()
-}
-
-/// The box about the meshes of `glb`, in the game's space (z up), where its nodes put them.
-pub fn glb_box(glb: &[u8]) -> Result<([f32; 3], [f32; 3])> {
-    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-    for p in read_glb(glb)? {
-        for v in &p.positions {
-            for a in 0..3 {
-                lo[a] = lo[a].min(v[a]);
-                hi[a] = hi[a].max(v[a]);
-            }
-        }
-    }
-    ensure!(lo[0] <= hi[0], "the glTF has no mesh");
-    Ok((lo, hi))
 }
 
 /// Whether `glb` (vicerpf's glTF of this entry, edited) still has the entry's own mesh: the same number of triangles
@@ -2236,7 +2219,7 @@ mod tests {
             { "children": [0], "translation": [1.0, 0.0, 0.0] } ] });
         let placed = placed_meshes(&json).unwrap();
         assert_eq!(placed.len(), 1);
-        let mut p = Prim { from: (0, 0), piece: None, material: None, material_index: None, colour: None, mesh: None, positions: vec![[1.0, 0.0, 0.0]], normals: Some(vec![[1.0, 0.0, 0.0]]), uvs: None, uvs_at: None, sets: vec![], ids: vec![], more: vec![], indices: vec![] };
+        let mut p = Prim { from: (0, 0), piece: None, material: None, colour: None, mesh: None, positions: vec![[1.0, 0.0, 0.0]], normals: Some(vec![[1.0, 0.0, 0.0]]), uvs: None, uvs_at: None, sets: vec![], ids: vec![], more: vec![], indices: vec![] };
         p.place(&placed[0].1.unwrap());
         // the glTF's (1, 0, 0) turns to (0, 0, -1), in the game's axes (0, 1, 0)
         let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-5);
@@ -2247,7 +2230,7 @@ mod tests {
     #[test]
     fn mirrored_meshes_keep_their_outside() {
         let json = serde_json::json!({ "nodes": [{ "mesh": 0, "scale": [-1.0, 1.0, 1.0] }] });
-        let mut p = Prim { from: (0, 0), piece: None, material: None, material_index: None, colour: None, mesh: None, positions: vec![[1.0, 0.0, 0.0]], normals: Some(vec![[1.0, 0.0, 0.0]]), uvs: None, uvs_at: None, sets: vec![], ids: vec![], more: vec![], indices: vec![0, 1, 2] };
+        let mut p = Prim { from: (0, 0), piece: None, material: None, colour: None, mesh: None, positions: vec![[1.0, 0.0, 0.0]], normals: Some(vec![[1.0, 0.0, 0.0]]), uvs: None, uvs_at: None, sets: vec![], ids: vec![], more: vec![], indices: vec![0, 1, 2] };
         p.place(&placed_meshes(&json).unwrap()[0].1.unwrap());
         assert_eq!((p.positions[0], p.normals.unwrap()[0], p.indices), ([-1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], vec![0, 2, 1]));
     }
@@ -2255,7 +2238,7 @@ mod tests {
     #[test]
     fn islands_weld_seams() {
         let p = |x: f32| [x, 0.0, 0.0];
-        let p = Prim { from: (0, 0), piece: None, material: None, material_index: None, colour: None, mesh: None, positions: vec![p(0.0), p(1.0), p(2.0), p(2.0), p(3.0), p(4.0), p(7.0), p(8.0), p(9.0)], normals: None, uvs: None, uvs_at: None, sets: vec![], ids: vec![], more: vec![], indices: (0..9).collect() };
+        let p = Prim { from: (0, 0), piece: None, material: None, colour: None, mesh: None, positions: vec![p(0.0), p(1.0), p(2.0), p(2.0), p(3.0), p(4.0), p(7.0), p(8.0), p(9.0)], normals: None, uvs: None, uvs_at: None, sets: vec![], ids: vec![], more: vec![], indices: (0..9).collect() };
         assert_eq!(p.islands(), vec![vec![0, 1], vec![2]]);
     }
 

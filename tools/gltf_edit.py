@@ -1,4 +1,4 @@
-"""Scripted edits of a glTF binary (.glb), standing in for an edit made in Blender, for testing Vice City Studio's
+"""Scripted edits of a glTF binary (.glb), standing in for an edit made in Blender, for testing VICS's
 glTF import (gta6ts-core model-import).
 
   python gltf_edit.py in.glb out.glb [--inflate METRES] [--shuffle]

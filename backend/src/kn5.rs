@@ -500,7 +500,7 @@ pub fn car(file: &Path, livery: Option<usize>, out: &Path) -> Result<Value> {
     }
     let groups: Vec<Group> = groups.into_values().collect();
     ensure!(!groups.is_empty(), "nothing of the car could be read");
-    write_glb(out, &groups, "Vice City Studio (an Assetto Corsa car)")?;
+    write_glb(out, &groups, "VICS (an Assetto Corsa car)")?;
     skipped.sort();
     skipped.dedup();
     Ok(json!({

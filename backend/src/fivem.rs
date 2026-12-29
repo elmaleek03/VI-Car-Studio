@@ -25,7 +25,6 @@ use sixng_core::texture::{Fmt, to_rgba};
 use crate::car_convert::{Group, IDENTITY, Mat4, Picture, Tag, apply, bbox, mul, names_place, names_say, screen_byte, normal_matrix, normalize, smooth_normals, write_glb_lit};
 use crate::shine::{self, Shine};
 
-pub mod clothes;
 mod design;
 mod kit;
 mod tidy;
@@ -231,7 +230,6 @@ struct Shader {
     /// drawn with the see-through things
     blended: bool,
     diffuse: String,
-    bump: String,
     /// what a livery is printed with
     second: String,
     specular: String,
@@ -267,7 +265,6 @@ fn shaders(r: &Res, group: u64) -> Result<Vec<Shader>> {
             file: r.u32(s + 0x18)?,
             blended: bucket == 1,
             diffuse: texture("diffusesampler")?,
-            bump: texture("bumpsampler")?,
             second: texture("diffusesampler2")?,
             specular: texture("specsampler")?,
         });
@@ -905,7 +902,7 @@ pub fn car(yft: &Path, livery: Option<usize>, out: &Path) -> Result<Value> {
         .chain(plates)
         .collect();
     let told = if upgrades.is_empty() { Value::Null } else { json!({ "upgrades": upgrades }) };
-    write_glb_lit(out, &groups, &lights, told, "Vice City Studio (a GTA V car)")?;
+    write_glb_lit(out, &groups, &lights, told, "VICS (a GTA V car)")?;
     missing.sort();
     Ok(json!({
         "file": out,
@@ -1065,7 +1062,7 @@ mod tests {
     use super::*;
 
     fn shader(file: &str, diffuse: &str, specular: &str, blended: bool) -> Shader {
-        Shader { file: joaat(&format!("{file}.sps")), blended, diffuse: diffuse.into(), bump: String::new(), specular: specular.into(), second: String::new(), slot: None }
+        Shader { file: joaat(&format!("{file}.sps")), blended, diffuse: diffuse.into(), specular: specular.into(), second: String::new(), slot: None }
     }
 
     #[test]

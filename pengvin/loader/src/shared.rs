@@ -1,9 +1,9 @@
-//! Mods that load on their own (*Export for PengVIn* in Vice City Studio): one file, this library with the mod's files and
+//! Mods that load on their own (*Export for PengVIn* in VICS): one file, this library with the mod's files and
 //! `vicerpf-<version>` behind it (`carried`), which builds the game's archives with them. Version 0.7.0-linux.8 made a folder
 //! of the same: the library, `mod/` and `vicerpf-<version>`.
 //!
 //! PengVIn shows a file of the game for one mod only, and two cars change the same archives. So the first of these mods to
-//! start does the work for all that are switched on, with those Vice City Studio installed on this computer; the others find
+//! start does the work for all that are switched on, with those VICS installed on this computer; the others find
 //! its lock and leave it at that. What was built is kept, in the data folder of the mod that did it, until a mod, the
 //! switches or the game's files change.
 
@@ -17,7 +17,7 @@ use pengvin_mod::{Host, LogLevel};
 
 use crate::carried;
 
-/// The folder of the mods Vice City Studio installs.
+/// The folder of the mods VICS installs.
 const STUDIO: &str = "vice-city-studio";
 const MANIFEST: &str = "vicerpf-mod.json";
 /// Beside the lock: the process and the mods its first one saw to.
@@ -25,7 +25,7 @@ const LOADED: &str = ".vcs-loaded";
 /// In a mod's data folder: what is built for all of them.
 const BUILT: &str = "vcs";
 
-/// The value of `key` under `[section]` (or before any) in a TOML file as PengVIn and Vice City Studio write them.
+/// The value of `key` under `[section]` (or before any) in a TOML file as PengVIn and VICS write them.
 fn setting(text: &str, section: &str, key: &str) -> Option<bool> {
     let mut at = String::new();
     for line in text.lines().map(str::trim) {
@@ -237,7 +237,7 @@ pub fn rpf(host: &Host) -> Result<Option<PathBuf>, String> {
         if !told(&data.join(LOADED), host.mod_id()) {
             return Err(format!("{} can't load beside a mod exported with version linux.8, which starts before it. Export that one again with this version", host.mod_id()));
         }
-        host.log(LogLevel::Info, "loaded together with the other mods from Vice City Studio: the log of the first of them says how");
+        host.log(LogLevel::Info, "loaded together with the other mods from VICS: the log of the first of them says how");
         return Ok(None);
     };
     std::mem::forget(lock);
@@ -258,7 +258,7 @@ pub fn rpf(host: &Host) -> Result<Option<PathBuf>, String> {
         return Ok(Some(rpf));
     }
 
-    host.log(LogLevel::Info, &format!("combining with the game's files: {names}{}", if studio.is_some() { ", and the mods installed with Vice City Studio" } else { "" }));
+    host.log(LogLevel::Info, &format!("combining with the game's files: {names}{}", if studio.is_some() { ", and the mods installed with VICS" } else { "" }));
     let begun = std::time::Instant::now();
     let _ = fs::remove_file(&stamped);
     let all_out = Gone(built.join("unpacked"));

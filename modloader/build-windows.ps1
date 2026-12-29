@@ -1,4 +1,4 @@
-# Builds what a mod exported for VODKA holds (app/ViceCityStudio.Linux/ModExport.cs) into pengvin/bin/windows. On Windows, with
+# Builds what a mod exported for VODKA holds (app/VICarStudio.Linux/ModExport.cs) into pengvin/bin/windows. On Windows, with
 # Rust and Visual Studio's C++ tools and CMake. -Work: where to build.
 param([string]$Work = "$env:LOCALAPPDATA\vcs-win", [string]$CMake = "cmake")
 $ErrorActionPreference = "Stop"

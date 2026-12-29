@@ -349,7 +349,7 @@ pub fn serve(files: Vec<Small>) -> Result<(), String> {
         all.next().filter(|&f| f != 0 && all.all(|x| x == f))
     };
     let (Some(pread), Some(read)) = (now(&slots.pread), now(&slots.read)) else {
-        return Err("this PengVIn reads files in another way, which small mod files need. Switch on whole copies in Vice City Studio's Game Setup and rebuild the mods".into());
+        return Err("this PengVIn reads files in another way, which small mod files need. Switch on whole copies in VICS's Game Setup and rebuild the mods".into());
     };
     // The functions put there are of this library: it stays loaded whatever becomes of the mod.
     // SAFETY: the address of a function here, and the name the loader gives for it.

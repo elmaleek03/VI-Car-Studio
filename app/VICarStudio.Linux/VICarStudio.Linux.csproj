@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Linux app: pages of its own (Avalonia), over the services of the Windows app that need no Windows. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>GTA6TechStudio</RootNamespace>
+    <AssemblyName>vi-car-studio</AssemblyName>
+    <!-- the Windows version it is made from, and a number that goes up with each package of this app (CHANGELOG.md, git tag v<version>) -->
+    <Version>0.1.0-linux.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+    <AvaloniaVersion>11.3.24</AvaloniaVersion>
+    <Tools Condition="'$(Tools)' == ''">$(MSBuildThisFileDirectory)../../pengvin/bin/</Tools>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../VICarStudio/Models/VehicleModels.cs;../VICarStudio/Services/Vehicles.cs;../VICarStudio/Services/SavedPartsMods.cs;../VICarStudio/Services/CarUpgrades.cs;../VICarStudio/Services/Lamps.cs;../VICarStudio/Services/PartProject.cs;../VICarStudio/Services/PartFinishes.cs;../VICarStudio/Services/CarSurfaceTable.cs;../VICarStudio/Services/VehicleData.cs;../VICarStudio/Services/CarOptions.cs;../VICarStudio/Services/Gltf.cs;../VICarStudio/Services/CarLights.cs" LinkBase="Shared" />
+    <Compile Include="../VICarStudio/Models/ArchiveItem.cs;../VICarStudio/Models/BackendModels.cs" LinkBase="Shared/Models" />
+    <Compile Include="../VICarStudio/Services/AppSettings.cs;../VICarStudio/Services/Backend.cs;../VICarStudio/Services/GameDetection.cs;../VICarStudio/Services/GameFiles.cs;../VICarStudio/Services/ModFormat.cs;../VICarStudio/Services/ModActions.cs;../VICarStudio/Services/ModInstaller.cs;../VICarStudio/Services/PengVin.cs;../VICarStudio/Services/ToolRunner.cs;../VICarStudio/Services/Vicerpf.cs" LinkBase="Shared/Services" />
+    <Compile Include="../VICarStudio/Services/CarWheels.cs;../VICarStudio/Services/WheelMod.cs;../VICarStudio/Services/WheelCatalog.cs;../VICarStudio/Services/WheelPictures.cs;../VICarStudio/Services/Plates.cs;../VICarStudio/Services/Handling.cs;../VICarStudio/Services/Liveries.cs;../VICarStudio/Services/LiveryProject.cs;../VICarStudio/Services/EngineSounds.cs;../VICarStudio/Services/EngineRecordings.cs;../VICarStudio/Services/EngineSound.cs;../VICarStudio/Services/BlowOff.cs;../VICarStudio/Services/Backfire.cs;../VICarStudio/Services/Forza.cs;../VICarStudio/Services/Fivem.cs;../VICarStudio/Services/Nfs.cs;../VICarStudio/Services/ModelFile.cs;../VICarStudio/Services/ConvertedCars.cs;../VICarStudio/Services/ProjectFolder.cs;../VICarStudio/Services/LoosePieces.cs;../VICarStudio/Services/WindowStickers.cs;../VICarStudio/Services/CarTuning.cs;../VICarStudio/Services/Dyno.cs;../VICarStudio/Services/Sounds.cs;../VICarStudio/Services/ShopLiveries.cs;../VICarStudio/Services/StoreTexture.cs;../VICarStudio/Services/NightLights.cs;../VICarStudio/Services/Silhouette.cs;../VICarStudio/Services/CarWorkshopReport.cs;../VICarStudio/Services/SceneBuilder.cs;../VICarStudio/Services/CarSurfaces.cs;../VICarStudio/Services/TransformGizmo.cs;../VICarStudio/Services/DynoRoom.cs;../VICarStudio/Services/DynoRoom.Props.cs;../VICarStudio/Services/DynoRoom.Backfire.cs;../VICarStudio/Services/BackfireFlame.cs;../VICarStudio/Services/BackfirePreview.cs" LinkBase="Shared/Cars" />
+    <Compile Include="../VICarStudio/Views/FileViews.cs" LinkBase="Shared/Views" />
+    <AvaloniaResource Include="../VICarStudio/Assets/logo.png" Link="Assets/logo.png" />
+    <Content Include="../VICarStudio/Assets/logo.png" Link="Assets/logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(Tools)vicerpf;$(Tools)gta6ts-core;$(Tools)libvice_city_studio.so" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(Tools)windows/vicerpf_mods.dll;$(Tools)windows/vicerpf.exe" LinkBase="tools/windows" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../pengvin/loader/mod.toml" Link="tools/mod.toml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../data/vehicles/*" LinkBase="data/vehicles" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../data/names.txt;../../data/license-plates.txt" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VICarStudio.Linux.Check" />
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="11.4.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+</Project>

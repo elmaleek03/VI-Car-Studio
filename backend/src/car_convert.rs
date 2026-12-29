@@ -1088,7 +1088,7 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
     let _ = std::fs::remove_file(&own_wheel);
     let own_wheel = match f.wheels.as_ref().and_then(|w| driver::wheel(&f.parts, w)) {
         Some(groups) => {
-            write_glb(&own_wheel, &groups, "Vice City Studio (a converted car's own wheel)")?;
+            write_glb(&own_wheel, &groups, "VICS (a converted car's own wheel)")?;
             Some(own_wheel)
         }
         None => None,
@@ -1236,7 +1236,7 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
         let file = out.join(format!("{}.glb", g.name));
         let triangles = g.idx.len() / 3;
         let name = g.name.clone();
-        write_glb(&file, &[g], "Vice City Studio (a converted car's parts)")?;
+        write_glb(&file, &[g], "VICS (a converted car's parts)")?;
         let (unit, upgrade, loose) = match tag {
             None => (None, None, false),
             Some(Tag::Unit(k, loose)) => (Some(k), None, loose),

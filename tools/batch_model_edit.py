@@ -1,4 +1,4 @@
-"""Batch model edit through glTF, for in-game tests of Vice City Studio's model import.
+"""Batch model edit through glTF, for in-game tests of VICS's model import.
 
 For each entry of a list (JSON: [{"path": "<archive path of a .zdr/.zdd/.zft>", "virt": <virtual block size>}]):
 extract it decoded (vicerpf cat), convert it to glTF (vicerpf convert), edit the glTF (gltf_edit.py), write the edited

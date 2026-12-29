@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs Vice City Studio mods for PengVIn. See pengvin/README.md.
+# Installs VICS mods for PengVIn. See pengvin/README.md.
 set -euo pipefail
 
 ID=vice-city-studio
@@ -105,7 +105,7 @@ case $command in
         cp -- "$lib" "$package/.new.so"; mv -f -- "$package/.new.so" "$package/libvice_city_studio.so"
         cp -- "$manifest" "$package/mod.toml"
         echo "The loader is in $package."
-        echo "Check that Vice City Studio is on in PengVIn's Mods page." ;;
+        echo "Check that VICS is on in PengVIn's Mods page." ;;
     install)   arg "install needs a mod's folder" "$@"; need_game; need_setup; not_running; current; vicerpf $small mod install "$game" "$1" --mods "$package" ;;
     uninstall) arg "uninstall needs a mod's name" "$@"; need_game; need_setup; not_running; current; vicerpf $small mod uninstall "$game" "$1" --mods "$package" ;;
     list)      need_setup; vicerpf mod list --mods "$package" ;;

@@ -1,6 +1,6 @@
 # Scripts
 
-Small programs in [Lua](https://www.lua.org/manual/5.4/) that run in the game. A button of a menu starts them ([Menu Editor](09-menus.md)), or they start with the game.
+Small programs in [Lua](https://www.lua.org/manual/5.4/) that run in the game. They start with the game. A [new car](18-add-on-vehicles.md) comes into the game with one.
 
 - **New script** has some that work. **Insert** writes a function for you.
 - `start.lua` runs by itself when the game has started. Every other script waits for a button, or for `include`.
@@ -58,11 +58,11 @@ A loop needs a `wait`, or the game stands still. A script that never waits is st
 - `player.heal()`, `player.invincible(true)`: health
 - `player.wanted()`, `player.wanted(0)`: reads or sets the stars
 - `player.weapon("WEAPON_PISTOL", 250)`: gives a weapon and ammunition
-- `player.outfit("3ba7edf3")`: puts an outfit on; the [Outfit Editor](11-outfits.md) shows its id
+- `player.outfit("3ba7edf3")`: puts an outfit on, by its id
 - `player.vehicle()`, `player.enter(car)`: the car you are in, or puts you into one
 - `player.walk_in(car)`: walks to the car and gets in by the door
 - `player.animation(group, clip)`: plays an animation once. `true` after them repeats it, a second `true` moves only the arms and chest, and a number
-  after that is the speed. `player.animation()` stops it. **Copy for a script** in the [Animation Editor](11-animations.md) gives the names
+  after that is the speed. `player.animation()` stops it.
 
 **Vehicles and other things**
 

@@ -3,7 +3,6 @@ bin/
 obj/
 target/
 build/
-!savetool/**/build/
 dist/
 packaging/cache/
 packaging/out/

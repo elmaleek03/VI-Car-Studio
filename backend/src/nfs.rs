@@ -20,7 +20,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 use crate::car_convert::{Group, bbox, smooth_normals, to_game, write_glb};
-use crate::motion::{Record, records};
+use crate::fbx::{Record, records};
 
 type V3 = [f32; 3];
 type Box3 = (V3, V3);
@@ -822,7 +822,7 @@ pub fn car(path: &Path, name: &str, out: &Path) -> Result<Value> {
         skipped.push("the wheels: the arches couldn't be made out".into());
     }
     let groups: Vec<Group> = groups.into_values().collect();
-    write_glb(out, &groups, "Vice City Studio (a Need for Speed car)")?;
+    write_glb(out, &groups, "VICS (a Need for Speed car)")?;
     Ok(json!({
         "file": out,
         "name": name,
@@ -851,7 +851,7 @@ fn add(g: &mut Group, m: &Mesh, place: impl Fn(V3) -> V3, turn: impl Fn(V3) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::motion::tests::{Rec, array, file, int, text};
+    use crate::fbx::tests::{Rec, array, file, int, text};
 
     // ---- a small car ----
 

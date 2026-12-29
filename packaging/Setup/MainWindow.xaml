@@ -1,7 +1,7 @@
-<Window x:Class="ViceCityStudio.Setup.MainWindow"
+<Window x:Class="VICarStudio.Setup.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Vice City Studio Setup" Width="560" Height="400" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Title="VICS - VI Car Studio Setup" Width="560" Height="400" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
         Background="{StaticResource Back}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Grid>
         <Grid.RowDefinitions>
@@ -12,7 +12,7 @@
         <Border Background="{StaticResource Accent}">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Image Source="logo.png" Width="64" Height="64" Margin="0,0,18,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <TextBlock Text="Vice City" FontSize="30" FontWeight="Bold" VerticalAlignment="Center"/>
+                <TextBlock Text="VICS" FontSize="30" FontWeight="Bold" VerticalAlignment="Center"/>
                 <TextBlock Text=" Studio" FontSize="30" FontWeight="Light" VerticalAlignment="Center"/>
             </StackPanel>
         </Border>
@@ -26,7 +26,7 @@
                 </DockPanel>
                 <CheckBox x:Name="DesktopBox" Margin="0,16,0,0" IsChecked="True" Foreground="White" Content="Shortcut on the desktop"/>
             </StackPanel>
-            <TextBlock x:Name="RemoveText" Visibility="Collapsed" TextWrapping="Wrap" Text="Remove Vice City Studio from this PC? Your mods, settings and saves stay."/>
+            <TextBlock x:Name="RemoveText" Visibility="Collapsed" TextWrapping="Wrap" Text="Remove VICS - VI Car Studio from this PC? Your mods and settings stay."/>
             <StackPanel x:Name="WorkPane" Visibility="Collapsed">
                 <TextBlock x:Name="WorkText" Margin="0,0,0,10" FontSize="16"/>
                 <ProgressBar x:Name="Bar" Height="6" Maximum="1" Foreground="{StaticResource Accent}" Background="{StaticResource Card}" BorderThickness="0"/>

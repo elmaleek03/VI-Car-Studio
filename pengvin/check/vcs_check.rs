@@ -194,7 +194,7 @@ fn main() {
     let off = site()[5..8] == [0x30, 0xD2, 0x90];
 
     let drive = fs::mount(game).unwrap();
-    // what exported mods built together, else what Vice City Studio installed
+    // what exported mods built together, else what VICS installed
     let rpf = std::fs::read_dir(mods.join(".pengvin/data")).into_iter().flatten().flatten().map(|e| e.path().join("vcs/rpf"))
         .find(|p| p.is_dir() && std::env::var_os("VCS_CHECK_INSTALLED").is_none()).unwrap_or_else(|| mods.join("vice-city-studio/rpf"));
     println!("shown: {}", rpf.display());

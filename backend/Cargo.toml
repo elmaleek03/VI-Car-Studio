@@ -1,7 +1,7 @@
 [package]
 name = "gta6ts-core"
 version = "0.1.0"
-description = "Vice City Studio backend: reads RPF9 archives of your own GTA VI install and answers the WinUI app as JSON"
+description = "VICS backend: reads RPF9 archives of your own GTA VI install and answers the WinUI app as JSON"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false

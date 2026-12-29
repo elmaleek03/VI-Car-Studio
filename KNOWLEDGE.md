@@ -4,16 +4,58 @@ Most detail lives in the code's own doc comments and in vicerpf's format notes. 
 and says where each is written down in full. Tags: **[game]** means seen in a game run; **[offline]** means
 checked on the files or with the tools; **[assumed]** means not checked.
 
+## VICS and Vice City Studio
+
+**VICS - VI Car Studio is a fork of [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** 0.7.1 (Linux app 0.7.1-linux.20, commit
+9d938cf), made on 2026-12-29 for car modification only. Notes older than that were written for VCS; "the owner" in them is VCS's.
+
+**What is in it.** Vehicle Browser, Part Editor (parts, wheels, upgrades, lights, plates), Car Converter, Livery Editor, Car Tuning Shop, Car Lights,
+Sound Editor, UV Editor, Model Swap, 3D Viewer, File, Texture and Archive pages, Scripts (a new car needs one: `vehicle.spawn`, docs/18), Mod Manager, Asset
+Library, Plugins. **Taken out**: characters, outfits, animations, the map, menus, saves, weather light and reading the game ahead, with their backend commands.
+What was known about those is in this file up to commit 9d938cf (`git show 9d938cf:KNOWLEDGE.md`); so is their code.
+
+**Where things went when the rest was cut:**
+
+| Was | Is |
+|---|---|
+| `Outfits.Json`, names of folders and files other editors leave in a mod | `Services/ModFormat.cs`, for both apps (the Linux app's `Compat.cs` is gone) |
+| `SaveTool.FindPython`, `JsonRead` in `SaveTool.cs` | `Services/Python.cs`, `Services/JsonRead.cs` |
+| `GizmoPaint`, `ToolLine`, `ToolCorner` in `Services/World` | `Services/GizmoPaint.cs`, still in the namespace `Services.World` |
+| the car half of the Lighting Editor | `Views/CarLightsPage`, over `Services/CarLights.cs` |
+| the FBX records in `motion.rs` | `backend/src/fbx.rs`, for Need for Speed cars |
+| `member_glb`, `place_glb` in `map.rs` | `backend/src/save_model.rs` |
+| `savetool/gta6save/data/vehicles.json` | `data/vehicles/vehicles.json`, with the notices its licence wants kept beside it |
+
+**Names that stay VCS's, on purpose.** VICS and VCS share one mod loader and one set of installed mods: two loaders in one game would each hand it their own
+rebuilt archives. So nothing that is on the disk of a game or in a mod was renamed:
+
+- the PengVIn package `vice-city-studio` and `libvice_city_studio.so`, `vicerpf_mods.dll`, `vcs_gamelink.dll`, the log `vice-city-studio.log`
+- the folders `vcs` and `vcs-shared` in the mods folder, the maps of small files (`:vcsmap`, `user.vcsmap`), `.vcsadd` files, the `VCSLIKE` and `VCSVIRT` tags,
+  the `564353` keys, `plugins/sdk/vcs.py` (plugins import it)
+- the variables for tests (`VCS_TEST`, `VCS_DATA`, `VCS_DOCUMENTS`, `VCS_SITE`)
+- the C# namespace `GTA6TechStudio`, an older name still, so that changes of VCS can be taken over with few conflicts
+
+Whoever changes the loader's version or its files has to keep both apps in mind. `ModFormat` has the names VCS's other editors use, so that their mods still install.
+
+**The Windows shell**: `ShellPage.Tools` is the one list of pages (rail section, tab, search words); a new page goes there and in `ShellPage.Pages`.
+The Wheels tab is the Part Editor with its wheels shown, so `PartsPage` calls `ShellPage.ShowPlace`. The colours are in `App.xaml` (`StageBrush`,
+`PanelBrush`, …), the accent in `Services/Accent.cs` (setting empty = VICS's orange, `windows` = Windows' own). The app is always dark. In the Part Editor the panels lie over
+the viewport: `PutCube` keeps the view cube beside them. The Linux app still has the old look.
+
+**What is its own**: the name, the logo, the exe and installer (`VICS - VI Car Studio`, Linux `vi-car-studio`), the uninstall key `VICarStudio`, the data folder and
+the Documents folder `VICS - VI Car Studio`. No folder of VCS is moved or read; a VCS user picks their mods folder in Game Setup.
+
+**Updates** (`Services/Updates.cs`): `Repository` is empty and the buttons are hidden, because VICS has no releases. Put "owner/repository" there once it has. It must
+never be VCS's: 0.7.1 is higher than 0.1.0, so its installer would be offered as an update.
+
 ## Where to read first
 
 - `third_party/vicerpf/docs/FORMAT.md`: RPF9 archives, the TOC, its columns and chunks, resources and their
   memory map, models, PSO/PSIN metadata, texture stores. Executable addresses are given for what was traced
   in the game's code. `docs/REFERENCE.md` covers the command line. `VCS-CHANGES.md` lists what we changed in vicerpf.
-- The `//!` header of every `backend/src/*.rs` file explains its format and method (kit.rs: outfit files;
-  wear.rs: the Outfit Editor; presets.rs: clothes colours; people.rs: characters in colour; parts.rs: car parts;
-  car_convert.rs and forza.rs: cars from outside the game and from Forza Horizon; garment.rs and
-  garment_source.rs: clothes from outside; mesh_store.rs and geometry_edit.rs: changing model geometry;
-  map.rs: the world; sounds.rs, bank.rs, xma.rs, opus.rs, grains.rs: audio).
+- The `//!` header of every `backend/src/*.rs` file explains its format and method (parts.rs: car parts;
+  car_convert.rs, forza.rs, fivem.rs, kn5.rs and nfs.rs: cars from outside the game; wheel.rs: rims and tyres;
+  livery.rs: liveries; mesh_store.rs and geometry_edit.rs: changing model geometry; backfire.rs: the backfire; sounds.rs, bank.rs, xma.rs, opus.rs, grains.rs: audio).
 - `modloader/README.md`: the loader, scripts and gamelink.
 - Local only: `IMPORTANT ARTIFACTS - KEEP/findings/FINDINGS-2026-12-11*.md` and `FINDINGS-2026-12-12.md`
   record the first proofs in game (loader under Darner, texture stores, car and character model edits) and the
@@ -82,51 +124,10 @@ checked on the files or with the tools; **[assumed]** means not checked.
   169 s; adding a car mod (333 MB) 6 s; uninstalling it 4 s; `verify` 0 problems; the game ran on the twice-patched
   file (g27) **[game]**.
 
-### Reading the game ahead (item 17, `gta6ts-core index`, `Services/GameIndex.cs`), 2026-12-19
-
-- Where first-open time goes: OpenVI's carving scan (sixng `scan::build_index` + `recover_names`), cached in
-  `work/index/<archive>.json`, plus lists built from it. Measured on this PC, empty work folder, same backend:
-  - Map Editor `map-serve` `open`: **611 s** cold. levels.rpf (76 GB): the carving took about 47 s and the naming
-    about 6.5 min (levels.json at +7 min 16 s). map4 took about 2.7 min, and world3/batches2 about 12 s more.
-    `ground-picture` and `ground` took under 1 s. The same open on that folder afterwards: **2.3 s**.
-  - `characters` 64 s cold, 2.2 s warm. `character-parts hc_colombians` 111 s cold: it builds
-    `asset_drawables.json`, `grooms_packs.json` and `hair_links_exact.json` (sixng pedlook/hairlink), which only a
-    character with outfit looks reaches (`people::parts` returns before them when it has none). `hc_colombians`
-    (`kind: character`, `outfits: 0` in the list) built them; the index tries `kind: model` characters with outfits
-    (the first is `a_f_o_beach_00`) until the three files exist: that run built them (129 s, scans already there). `character-parts hc_colombians` takes 2.9 s once they exist.
-  - `outfit-characters`, `outfit-wardrobe`, `outfit-closet`, `outfit-palettes` on a ready folder: 0.7 to 3.0 s.
-- The people archives (packs, textures, data) and the map's (levels, common) don't overlap, so the two parts never
-  build the same file.
-- **0.6.5 failed at every start** (2026-12-23, a user's picture: "the parts of crm_dolphin_shortbeakedcommon_m_00 ... has no parts in packs.rpf"): the loop over
-  characters waited for `grooms_packs.json`, which nothing writes since the links are exact, so it went on to the eighth, a dolphin with 3 outfits and no parts, and
-  the part was never marked as read. `People::prepare` makes the two files (`hair_links_exact.json`, `asset_drawables.json`) itself now, and what fails is left to the editor. From an empty folder the people part takes 148 s, with builds running beside it.
-- Stopping safely: the carving writes each 256 MB segment's streams aside and renames them (`<stem>.segs/NNNNN_size_mtime.json`)
-  and goes on from the whole ones; the final index is written aside and renamed too. So a scan may be killed at
-  any point. map4 (`ovf::map::map_index`) and others are plain `fs::write`s, and a cut map4.bin would be read as is
-  (`MapIndex::from_points`), so `index` exits at once only inside a scan's progress callback, otherwise between steps.
-- Two processes scanning one archive at once write the same `.tmp` names; the app avoids that by making the commands
-  that build a part's files wait while the index builds that part (`GameIndex.BeforeAsync` in `ToolRunner`).
-- New map areas (measured 2026-12-19, backend/examples/linkbench.rs, 1,261 levels.rpf models into fresh folders):
-  export + bake took 20.5 + 2.5 s with every store texture written as a PNG, 14.2 + 3.4 s with them linked
-  (vendored SixNG `link_store`, the map's bake only), and 3.7 + 0.7 s with no texture work at all. What is left is
-  reading each new texture from its store for the stats the export decides materials with (alpha constant -> opaque,
-  normal-map roles); the bake reads it again. Stats from a mip of at most 256 px flip 70 of 2,654 decisions (small
-  mips decode wrong on some textures): use the mip `write_png` uses. Stats are cached as `<hash>.json` beside the
-  PNGs, so only textures new to the work folder cost this.
-- **A new place in the Map Editor** (2026-12-23, 2,400 models into an empty folder): 22.9 s -> 17.2 to 17.7 s with the same answer; a place of 16,370 objects
-  in the app 78.4 -> 56.7 s. What did it: `ExportOptions::lean` (no buffers, system blocks or a `.json` per texture: 32,241 -> 13,803 files), the stats of
-  linked textures in one `linked.jsonl` per folder, and no lock held through an export (`area.rs` `Exported`: a model another request exports is waited
-  for). About 75% of the threads' time is still judging textures (`ttpf::link_png`), most of it decoding BC7. **Never wait for a lock inside a rayon job
-  that itself uses rayon**: the waiting thread steals work that wants the same lock, and all stand still (seen here).
-- Not a TOC index: vicerpf-core's TOC (backend `toc.rs`) gives every entry's offset at once, but the pages read
-  OpenVI's carved index (kinds, resource names from `recover_names`), which the TOC doesn't hold. Replacing the
-  carving with the TOC would mean rebuilding that index's fields from it; not done.
-
 ### Small checks around mods (2026-12-26, **[app]**, hidden app)
 
-- A map.json or layers.json that can't be read shows a red bar and is never written over (`MapEdits.Kept`). outfits.json and a livery's file still open as empty when damaged.
+- A livery's file still opens as empty when damaged.
 - A mod with scripts and a name with a space is refused before anything is built; if only the scripts can't be copied it says the mod is in the game (`ModInstaller.WithoutScripts`).
-- `ReadLater` in the settings (Game Setup, two boxes): those parts of the game are not read when the app starts. Seen with an empty work folder: only the ticked ones start.
 - `Community.Private` looks in the files that would be shared, those in vicerpf-mod.json, for the Windows user's name (texts only) and any `Users` folder (UTF-8, UTF-16, JSON).
 
 ### Small installs (0.6.9)
@@ -151,7 +152,7 @@ checked on the files or with the tools; **[assumed]** means not checked.
   (`*.zmt.xml` etc. in a mod). Items may be added at the end of an array: copy an `<Item>` and set `n`.
   References may not change.
 - The game's PSIN index files have a stride (struct size) per type. New items must be padded to it. When this
-  was wrong, the game crashed. `kit.rs` (`read_psin`, `finish_psin`, `push`) does it right **[game]**.
+  was wrong, the game crashed. vicerpf's `pso.rs` does it right **[game]**.
 - **Nothing in a PSO resource may lie across the line between its whole 64 KiB parts and the rest** (2026-12-20, the owner's crash after
   installing `NIS-GTR-17-on-zion2`: eight runs, 04:23 to 05:22, all at image+0x4E95730). The game gives a virtual block two pieces of memory,
   `virtual & 0x7FFF0000` and `virtual & 0xFFF0` (vicerpf `docs/FORMAT.md`, "Memory map of a resource"), which need not be neighbours. The
@@ -159,10 +160,10 @@ checked on the files or with the tools; **[assumed]** means not checked.
   2,686,976): region 6, 24-byte records, a record 8 bytes before the line; `common_vehicle.zmt` (17,937,248, line 17,891,328): region 92, 64-byte
   records, one 32 before it. The crash registers say the same: struct at ...fff8, its array field at the 64 KiB boundary, memory there never
   committed **[game, the owner's crash logs]**. The loader 0x4E95360 (image base 0) walks each region of structs, 0x4E95680 fixes the pointers.
-  Now whatever grows is padded to whole 64 KiB, one piece (`pso::one_block`; `kit.rs` `finish`; `anim.rs` `apply`), `verify --deep` and every
+  Now whatever grows is padded to whole 64 KiB, one piece (`pso::one_block`), `verify --deep` and every
   install refuse a list across the line (`pso::across`), and a mod's tagged file is padded on the way in (`modpack::settled`).
   The game loads the repaired files and runs on **[game, the owner's run of 05:42 and its loader log]**.
-- **A region is a whole number of its structs.** vicerpf's `Regions::append`/`append` and `kit.rs` `push` (resources) put added bytes at a
+- **A region is a whole number of its structs.** vicerpf's `Regions::append`/`append` put added bytes at a
   multiple of 16, which left 8 bytes over in regions of 24 and 40 byte structs. Every region of structs in the three stock files is whole
   (306 of 306) **[offline]**. Fixed (`Doc::unit`; one that isn't whole is refused). This was taken for the cause of the crash above at first:
   the mod was repaired for it at 04:44 and the game crashed at the same address. Compare the registers with the file before saying why.
@@ -174,470 +175,7 @@ checked on the files or with the tools; **[assumed]** means not checked.
   `SameInstalledPackage`. Both know the writer now: raise `WRITER` (`mods.rs`) and `Vicerpf.Writer` together whenever the same mod would be
   written differently. The Mod Manager then offers **Build again**.
 - A map file lists the ids of the type files it needs, in an array beside its header (`more_ids` in vicerpf
-  `src/pso.rs`). An entity whose archetype comes from a type file not on that list is probably not drawn **[assumed]**; the Map Editor adds the ids it needs.
-
-## The map
-
-- Map files (`.zmap`) live in `<area>_metadata.rpf` archives and come in kinds: `hd`, `lod`, `slod`,
-  `instances`, `instances_med`, `instances_long` (and `_hd`/`_lod` variants), `interior`. Entities: `_0xC8A7B90A` =
-  the entity's id (name64 hex) and `_0xA023A02C` = the joaat of its archetype.
-- Type files (`.ztyp`): archetype list `_0x018A3B1B`, items `_0x82D6FC83`. In each item:
-  - **`_0x8BFB6095` = name64 of the model (drawable)**: 474 of 475 in am_utilities.ztyp match an entry **[offline]**.
-  - `_0x99D56B7B` is usually the same. `_0x3594390A` is shared by many items, probably a texture dictionary.
-  - `name` / `_0x66D9CB52` / `_0xD3C717FC` / `_0x9A77C7C5` = joaat of the archetype's name.
-  - Box `_0xD9EF8236` (min) and `_0xE78AA618` (max), centre `_0xD61872FF`, radius `_0x82E8C5DE`, draw distance
-    `_0xBF74DFA7`. `guid` and `ID` are unique per item.
-- The app's Map Editor reads the world through `map-serve` (backend/src/map.rs) and writes edits into a mod
-  (`Services/World/MapEdits.cs`): changed map files, plus the type files they need.
-- Edits in game: the edited map and type files are read by the game (loader log) **[game]**. A moved entity, a
-  removed instance and a copied instance look as in the Map Editor, also after a restart (runs g1/g2, 2026-12-17,
-  frames in `IMPORTANT ARTIFACTS - KEEP/evidence/2026-12-17-run-g1-g2-map-car-clothes-menu`) **[game]**. Turn,
-  resize and the distant versions were not checked.
-- A test spot that frames reliably: on this test Larp's save the game starts in a car at (-1003, -807), with the
-  camera facing the Food & Pharmacy building to the west. It's the Map Editor's view from (-1003, -807, 3) with yaw
-  270 (Map Editor yaw: 0 north, 90 east). Anything placed between x -1030 and -1015, y -815 and -795 is in that frame.
-
-### Traffic nodes (road_nodes.rpf), 2026-12-18
-
-- `levels.rpf/levels/americas/road_nodes.rpf` holds `nodesNNNN.zmt` PSO tiles of 512 m: 784 tiles, 776 of them
-  with nodes, 219,087 nodes in all. Tile id = floor((y + 20480) / 512) · 60 + floor((x + 15360) / 512), which fits all 776
-  **[offline]**. Jason's spawn (-1004, -807) is in nodes2308.
-- Node struct `_0xA2A107F9`: position `_0x0C928991` ("x, y, z" text), flags `_0x4B621302` (hex), own address
-  `_0x65F1B6A3` {area `_0x9E70E58E`, index `_0x3DBCF2F4`}, first link `_0x83B2F509`, link count `_0x12F96053`.
-  Link struct `_0x7177E247`: from `_0xA0227AD4`, to `_0x888306FE`, length `_0x75B2CEA8` = the distance in metres
-  rounded (8.0 m gives 8), lanes `_0x5E323133` / `_0xD85153A7` **[offline]**.
-- A coarser world-wide graph sits beside the tiles (b5ba1e807ba60bba.zmt, 63,808 nodes; c27789d948118d8f.zmt,
-  145,518 links; also 17676d8d47281cdf.zmt and junctions.zmt). It was left alone: moving tile nodes alone was enough
-  for the traffic seen below. What reads it is UNVERIFIED.
-- Ambient traffic follows the tile nodes **[game]**: nodes 939/891/847 of nodes2308 moved 15 m east onto the
-  pavement. A scooter (rd3, hand-made tile) and a van (rd5, tile saved by the app) turned onto the pavement by the
-  hedge and stuck there; with the mod out (rd4) cars stayed on the road. One sample each. `game.traffic` takes a
-  density 0 to 1. Frames: `IMPORTANT ARTIFACTS - KEEP/evidence/2026-12-18-run-rd1-rd4-road-nodes`.
-- The app edits them in the Map Editor (Traffic nodes layer, `Services/World/RoadNodes.cs`): it moves nodes and
-  recomputes link lengths across the loaded 3×3 tiles. New nodes/links are not done.
-
-### Navmesh tiles (2026-12-19, all [offline]; nothing of it seen in game yet)
-
-Code: `backend/src/navmesh.rs`. Read and written unchanged, all 24,480 tiles are the same bytes.
-
-- `navmeshes.rpf/levels/americas/navmeshes/navmeshes<0-9>.rpf/navmesh[x][y].znv`, 128 m a tile: world x = (tx − 256)·128,
-  y = (ty − 256)·128, area id = ty·512 + tx. Beside them: `navmeshes_vehicles` (163), `navmeshes_swaps` (3,002),
-  `spatial<n>.rpf` `.zsp` (a sparse cell hash that names no polygons), `coverregions<n>.rpf`. None of those is edited.
-- Header: +0x60 size, lists +0x70 vertices (3 u16), +0x80 indices (u16), +0x88 edges (12 bytes), +0x98 polygons (44 bytes),
-  +0xA0 quad tree, +0xA8/+0xB0 links, +0x90 index count, +0xC0 vertex count, +0xC4 polygon count, +0xC8 area, +0xCC bytes.
-  A list head: +8 count, +0x10 parts {pointer, count}, +0x18 first items, +0x20 part count; a part is a 16 KiB page.
-- Polygon words: 0 area; 1 first index << 4 | count; 2 bit 0 = at most 2 m²; 3-5 box in whole metres, outward; 6 flags
-  (0x1000 pavement, 0x2000 road); 7 middle within the box; 8 portals (start << 6 | count); 9 low byte = index / 372, the
-  byte above it unknown.
-- Edge: area (0xFFFFFFFF = none), u16 neighbour polygon, 2 bytes of free space beyond it, flags.
-- Along a tile's border lie 4 m strip polygons: the first edge is the whole side and has no link, the others name the
-  tile's own inner polygons. Tiles never name each other's polygons, so one tile can be edited alone. That the game joins
-  them by place at run time is inferred, UNVERIFIED.
-- A tree leaf lists exactly the polygons whose box overlaps it. A polygon in no leaf is found by nobody: that is how
-  **Block it** works. 0 of 108,778 stock polygons in 9 tiles are in no leaf; strips are in none by design.
-- 1,560 of the 24,480 stock tiles have odd spots (links that go one way, links between edges that don't match, polygons
-  the wrong way round). They are kept as they are.
-- Cutting holes leaves slits about 2 cm wide at some tips without a link: about 30 m of edge after 360 cuts in 9 tiles.
-
-### Collision files (2026-12-19, [offline]; nothing of it seen in game yet)
-
-Code: `backend/src/collision.rs`. `.zbn` in levels.rpf, 88,719 files.
-
-- A composite (type 6) of 1-16 merged parts (type 5), each with 16 bytes of flags at +0x88. A triangle's +10 holds three
-  u16 neighbours, across edges v0v1, v1v2, v2v0. Other surfaces are boxes, capsules, cylinders and spheres.
-- `hi@X.zbn` is the twin of `X.zbn`, about 3 mm apart: both are edited. Files with `low_poly_collisions` in their name lie
-  over the real ground and are left alone; what the game uses them for is UNVERIFIED.
-- Taking a surface out writes a copy of the nearest one that stays over it, so sizes and the tree stay. A part with nothing
-  left gets its flags set to 0.
-- The Map Editor keeps the list of changes in the mod's `layers.json` and always builds from the stock files
-  (`backend/src/layers.rs`, `Services/World/LayerEdits.cs`), so saving twice changes nothing more.
-
-### Your own models (0.5.0): status and what was tried
-
-The idea: copy the stock drawable `prefab_am_concrete_base_01.zdr` (in
-`levels.rpf/levels/americas/props/roadside/am_utilities.rpf`), put the user's .glb geometry in it
-(`map-own` in the backend), and add it as a new entry `<name>.zdr` beside the stock one. Then add an archetype for it
-to `am_utilities.ztyp`, copied from the stock one with new ids, box and names (`Services/World/OwnModels.cs`), and
-place entities that use it in map files.
-
-The test run (Larp, downtown near (-1026, -830)) gave these results:
-
-- The edited map file, the edited type file and the stock block's model were all read. The new entry was never
-  read through `ReadFile`, in every run (r20 to r23).
-- r21: the new entry got the stock entry's inline columns (group tag) and no hash32, as the stock one. Still 0 reads.
-- r22: the **stock** archetype was pointed at the new model's name64. The new entry still had 0 reads, and the
-  stock model was still read twice.
-- r23: the new entry also got the carrier's dependency arrays (`VCSLIKE`). Still 0 reads.
-- **Caveat found afterwards**: the loader log doesn't see DirectStorage reads, and resources are read that way. So
-  these counts don't prove the model wasn't loaded. The runs' camera also faced away from the test spot, so no
-  frame shows the spot. **Status: unknown.** The user said they would test it in game themselves.
-- **2026-12-17 (runs g1/g2): not drawn.** An own model placed in the spawn view above did not show, before or after a
-  restart. In the same frames the mod's other map edits did show, and the new entry still had 0 reads **[game]**.
-- Next steps: if the models don't show (they don't), log DirectStorage
-  requests: VIctory has `VICTORY_DSTORAGE_LOG`; check whether Larp has something similar. Or change the design
-  so an own model **replaces** a stock model that no map uses, since replaced entries are proven to load. A
-  model's name is not in common.rpf, data.rpf or levels.rpf's own TOC. Where the game looks models up is not found.
-- **2026-12-17 (runs g3/g4): the donor design is built and still not drawn.** `map-donors` finds the named `.zdr`
-  entries of `am_utilities.rpf` whose archetype no map file places (5: `prefab_am_rumblepatch_01a/01b/02a/02b`,
-  `prop_am_carwash_wax_01a`). Each own model takes one (the mod's `own-models.json`); its drawable replaces the donor's
-  entry and the donor's `.ztyp` item gets the model's box and draw distance; map entities use the donor's model id
-  and archetype. In game the tower still didn't show, also with Larp's DirectStorage store set aside (g4), and Larp
-  logs no DirectStorage requests even at debug. Untried: a donor that stock maps *do* place (moved away from its
-  place); a modloader-side DirectStorage request trace **[game]**.
-- **2026-12-17 (runs g14 to g16): the cause, found.** The game **has no model** for an archetype that no map places,
-  even when that archetype is in a type file the game loads. Lua `model.info` (Z-ROX `lookup_model`, the game's
-  get-archetype-from-hash) said "not known" for `prefab_am_rumblepatch_01a/01b` and `prop_am_carwash_wax_01a`. It
-  said "known, loaded" for `prefab_am_concrete_base_01`, `prop_am_utilitypole_02a` and `veg_tree_crepemyrtle_med_01`.
-  All of them are items in the same `am_utilities.ztyp`, with the same item type and fields. The answers were the same
-  at time 0 and with no mod installed (g15). So an entity that uses an unplaced donor is dropped: `object.near` found
-  no entity of it at the spot. A hand-made variant (g16) put the same tower drawable in place of the **placed**
-  `prefab_am_concrete_base_01`, its `.ztyp` item given the tower's box, and pointed the entity at it. `object.near`
-  then listed `building aa9f659fdd536f63 (-1020.0, -812.0, 2.2) drawn`, and the frames show the tower there
-  **[game]**. So the drawable, the carrier layout and the map entity were right all along. Evidence:
-  `IMPORTANT ARTIFACTS - KEEP/evidence/2026-12-17-run-g14-g16-own-model-registered-donor`.
-  - Model ids: the game's 64-bit id of a model is MurmurHash3 x64-128 (low half) of its lower-case name. Map and type
-    files print it **byte-reversed**: `.ztyp`/`.zmap` `636f53dd9f659faa` is the game's `aa9f659fdd536f63`
-    (`OwnModels.ModelId` gives the file form, gamelink `name64` the game form).
-  - **Correction (2026-12-17):** the game knows the models that maps place **near the player** (whose type data the
-    loaded map sectors pulled in), not every placed model. Codex's fallback run with `VCS_KEEP_TYPES=0`:
-    `prop_am_utilitypole_policetape_01a`, placed once far away at (-6428.5, 3313.6), was unknown at the downtown
-    spot, and the own model over it wasn't there. Implication for placed donors (route 1): a donor only registers
-    where a map near the own model also places it, so the fallback can't work in general without the type-file keep,
-    and the keep only runs on 1.0.2.1. Route 1 code is left as it is until the owner decides to keep or drop it.
-  - Consequence for the design (first reading, see the correction above): a donor has to be a model some map places. Every placement of it then shows the own
-    model, so its stock placements have to be removed (map edits) or be few and out of the way. An add-on archetype
-    that the game registers would need the type file loaded as add-on types. VISE does that with a permanent
-    MapTypesStore request from its loader (github.com/letilav0/VISE issue #300, commit 6632fdb).
-- **2026-12-17 (runs g17, g18): fixed with the type-file keep.** The stock "listed type file" loader (`0x05807E81`)
-  looks the file up in MapTypesStore (`0x07C21AC8`, file type `0x4A`), sets bit 0 of the slot's byte at `+0xC`
-  (`GetModuleSlot` `0x04DA24A0`), makes the streaming index (`MakeStrIndex` `0x04D9EDB0`, base index at store `+8`,
-  pool id at `+0xC`), and calls `0x01A24810(&lookup, &store_index, &str_index, &flags=2)`. Our build has all of these
-  at VISE's addresses. The exception is the store's vtable as the game runs, `0x061CEEA0`: the static initializer at
-  `0x05BB1EA0` replaces the base class's `0x061D0ED0`. `am_utilities` was in the store but **not loaded** at start,
-  although the models maps place from it were known. After the request, its unplaced models were known within
-  2 s and an own model's entity was drawn **[game]**. The mod loader now does this for every `.ztyp` of the installed
-  packages on the first game ticks (`keepTypes`; `VCS_KEEP_TYPES=0` turns it off for tests), so own models are
-  add-ons by default (`OwnModels.AddOns`). With donors as the fallback, a donor must be placed and have no archetype
-  extensions (vicerpf can't shorten a type file's lists).
-- **Own-model collision (2026-12-17, run g21).** A prop's drawable holds its collision, as GTA V's `gtaDrawable`:
-  header `+0xC8` points at a composite bound (type 6 at `+0x10`). `prefab_am_concrete_base_01`'s has one box child
-  (type 3). `map.rs` `fit_collision` writes the box's size in every place it is kept, and the player then stands on
-  the own model's top **[game]**. The box follows the entity's scale. No `.zbn` is needed for props.
-- **An entity's flag 4 switches off the collision in its model (2026-12-26, runs n8 and n9).** `flags` of a map's entity: with 1573012 (0x180094) a player put on an own house's
-  roof fell through it and a car drove through its walls; with 1573008 (0x180090, what most entities have) he stands on it and the car stops **[game]**. As GTA V's "disable embedded
-  collision". Added objects had taken the flags of whichever entity they were copied from; `MapFile.Put` gives them 1573008 now. A house of 13 boxes (`Solid::Boxes`, one piece
-  each) is solid in all its parts tried: roof and front wall **[game]**.
-- **Own-model textures (2026-12-17, runs g22 to g26).** A drawable's shader names its textures by 64-bit hash
-  (32-byte records `{u32 6, u32 slot hash, ptr, u64 texture}`); the pictures are in the loose `data/ttdb/**/*.ttpf`
-  stores. **The game streams only the textures an entry lists**: column 0x97C27D974803FFEC's array of indexes into
-  the archive's chunk 4 (sorted u64 hashes) is the entry's dependency list. `prefab_am_concrete_base_01`'s list is
-  exactly its shader's textures (less the tint palette) plus one more. An own model pointed at another texture drew
-  **black** (g22) until vicerpf's `VCSDEP` tag put the texture into chunk 4 and the entry's own list (g23, g24: the
-  glb's picture shows, lit, near) **[game]**. The picture goes in place of a store texture that only unplaced props
-  use (`map-textures`), at that texture's size. A test cube wound clockwise drew dark on its sides: glTF wants
-  counter-clockwise faces.
-
-### Map files the story switches (2026-12-26, **[offline]**)
-
-- The first bit of a map file's own `flags` (0x80 into its root `_0xD3593FA6`) is on in files the game's scripts put in and take out. In Suburbs South and lo_slv it is on in 422 of
-  5,934 files, and their names tell of events (`airportheist_highwaydefault`, `druglab_burnt`, `house_party`, `sahara_delivery_3`); the rest are plain. The second bit goes with the distant levels.
-- The Map Editor says so of a selected object, and never puts a new object into such a file (it would come and go with it).
-
-### Own models: many materials, heavy ones, whole scenes (2026-12-26)
-
-- A model is built in at most 64 pieces, its collision among them. With more materials than fit, those with the same picture and colour go in together, and all plain colours on one
-  palette of 32 x 32 (`alike`, `on_palette`). A material over 65,535 points or 131,071 triangles becomes several pieces.
-- `map-scene` takes a .glb of several objects apart: each different mesh a model of its own (at most 256), copies share it when they are only moved, turned and evenly resized; what else
-  a node does (a mirror, uneven sizes) is built in. A mesh whose origin is away from it gets the middle of its foot as origin.
-  The size of the largest object is built into the model: collision is made in metres, and a house of a .glb in centimetres (nodes at scale 100) became one block.
-- The app's `OwnModels.Maker` says which version wrote an own model's `.json`: raise it when what is built changes, or Save finds nothing to do on older mods.
-- What was tried for the names of collision surfaces (none matches the hashes in the files): joaat, crc32, fnv1 and 1a, parts of murmur3, elf, x31, djb, x65599, shifts and remainders.
-
-### One spot, several entries (2026-12-25, **[offline]**)
-
-- The map has some objects several times on one spot, in several files or twice in one, sometimes with the quaternion's signs turned round (the same turn). All have to change together.
-- What the index has within 12 m of 0,0 is in a space of its own, not on the map. The index holds only what is placed one by one: most trees are in groups.
-- `prop_am_barrel_metal_01a`'s farthest version is `prop_am_barrel_metal_01_batch_slod`: the name doesn't follow from the model's, so it stays where it was.
-
-### Map Editor search boxes and models from an .obj, 2026-12-21, **[offline]**
-
-- An AppBarButton has AllowFocusOnInteraction False, and what is in its Flyout takes that on: the FlyoutPresenter and the
-  AutoSuggestBox reported False, so a click into the box gave it no focus and keys went elsewhere. Opening the flyout or focusing
-  the box from code worked, which is why the hidden app's typing test (WM_KEYDOWN posted to the input window) typed fine before the
-  fix. With AllowFocusOnInteraction="True" on GoButton and AddButton all report True. Posted mouse messages don't reach WinUI's
-  pointer input, so a real click wasn't tested.
-- The suggestion list of a box in a flyout is a windowed popup (IsConstrainedToRootBounds False): PrintWindow pictures don't show it.
-- openvi `bake::model` (the editor's own-model view) read only pictures beside the GLB (`images[].uri`); a picture inside it
-  (`bufferView`) was drawn as plain colour. Now baked too (`embedded_texture`); the model's cache key has "|embedded" so old bakes
-  go.
-- **Own models, one drawable a material (2026-12-21, runs st9 to st16, own lmb copy) [game].** A carrier has one shader, so each
-  material is a drawable of its own (`<name>_m<k>`, `map-own --material k`), all placed at the same spot (map marks: `MapFile.PieceMark`),
-  each with its own store texture and `VCSDEP`. Piece 0 (`<name>`, `map-own --collision`) is the concrete carrier with the model's box
-  collision (`fit_collision`) and one triangle without area from corner to corner of the box, so the drawable's bounds (which
-  `replace_prims` only grows) hold the model; it draws nothing. The pieces that show are on `CUTOUT_CARRIER`
-  (`am_signs_general.rpf/prop_am_sign_no_smoking_01a`, shader bcf03fc1 in the cut-out bucket, 1 geometry, LOD0 9998 m), with no
-  collision (bound pointer 0, as 16,378 of the 22,424 props of levels.rpf), their other textures repointed to the concrete carrier's of
-  the same parameter (its entry streams those, `VCSLIKE`), else NO_TEXTURE.
-  - Shader records: flags byte 4 is the render bucket (0x01 opaque, 0x02 alpha, 0x04 decal, 0x08 cut-out); bucket 0x08 always comes with
-    byte 1 = 0x03. Across props: 512937b5 (the concrete) only in 0x01 (3,278); bcf03fc1 0x01 7,660 / 0x08 896; 15305bec 2,216 / 1,690.
-  - With the concrete shader a piece's picture came out greyed and beige (st9; its second colour map 0df47048 is a terrain-store concrete,
-    and pointing that at the picture too made it worse, st10). The sign shader draws the picture's own colours (st11, st16).
-  - Collision: a car dropped at the box's centre rests on its top (st15 at 10% scale: 32.39 m; st16 full size: 51.76 m); dropped at the
-    box's edge it slid off (st12, st13). Shadows: the pieces cast them on themselves and the ground.
-  - `own_pieces` counts a material a cut-out when it isn't Opaque and at least 0.5% of its picture has alpha < 128 (a picture's alpha is
-    kept for those, made solid for the others); `garment_source::rgba` drops alpha, so map.rs has its own `rgba`. UVs are stored as
-    i16/8192 (±4): `near_uvs` moves each island of a piece by whole repeats towards 0, and `map/tile.rs` cuts triangles every 7 repeats, which wider ones are first.
-  - Rig: `agents/test-kit/rigs/stage.lua` (`SX SY SZ SD`, `DROP`). The save's player is taken back to (-1117.6, 6772.9) ~10 s after
-    head.lua's teleport and the world streams around the player, not the camera: the rig holds the player's car near the model with
-    `entity.move`. Pressing A after the game is up reloads the save: `rigs/start.txt` presses it at 20, 30, 40 s only.
-- Forza GeoChunkViewer OBJ exports: `map_Kd` to DX10 DDS, R8G8B8A8_UNORM (format 28), no mips, beside in `<name>_textures`; their
-  alpha is a cut-out (truss and scaffolding cards). `map_Bump` and the "extra" maps (`map_Pr`/`Pm`/`Ps`/`Ka` with `-imfchan`) aren't
-  used.
-
-## Characters and outfits
-
-- A character's outfits are in its `.zkit` (packs.rpf/packs/base/data/character_kits_streamed.rpf). The
-  Outfit Editor writes it, and the index `character_kits_streamed.zmt` with it (kit.rs) **[game]**. Jason wore an
-  outfit recoloured blue and white in runs r17/r18.
-- Clothes colours come from garment presets (`data/pedgarmentpresets_v2.zmt`, presets.rs).
-- Converted clothes (garment.rs): ped clothing drawables have their box 1 m higher in z than their models' boxes
-  and vertices (seen on shirtpajama_mr1_000). Bounds must be grown in the drawable's own frame, or the box and
-  sphere reach a metre below the feet. With the wrong bounds, converted jerseys made the world render dark with
-  huge planes **[game]**. **There is no cap on a clothing geometry's vertices** (2026-12-26, runs n10, n11): the world-sized planes and spikes of runs
-  g5 to g12 came from the vertex declaration, which has the count too (+0x138) and kept the old one. `mesh_store::write` writes both; garments with
-  up to 4 times the stock points (`FINER`) are drawn right **[game]**. Older notes that speak of a cap mean this.
-- Not every clothing geometry whose shader has the flat clothes textures gives materials by vertex: the second byte
-  of colour stream 24 is `4 × material + 2` on most, but 255 on all of `tshirtcrewneck_mr1_029_disheveled`. A
-  garment written there with material numbers is drawn black (run g19). garment.rs checks the vertices.
-- Clothing vertex streams: bone numbers (20/21) are 1 byte or 4 bytes each; of 4 bytes, the low 12 bits are the bone
-  and on some vertices the upper bits carry other data, marked by `0xB21` at the top of the fourth number. Copied
-  onto other vertices it pulls them away, so garment.rs clears it. Stream 33 (on some levels, 16 bytes) starts with
-  what looks like a half float, never 0 in stock; garment.rs keeps it from the nearest stock vertex.
-- **A garment that is cut over several geometries is thinned before it is cut, never after** (2026-12-25): each piece thinned by itself had open borders, 7 to 31 m of them on
-  five Forza garments, now 0 to 5.3 m (the jersey's come from `parts::lighten_mesh`). It is dealt out in patches, not bands **[offline]**.
-- Level 0 of many garments uses bones that aren't in the people's skeleton; the lower levels list only known ones. Lower levels took the bones of the nearest stock vertex, up to 0.30 m
-  off; they are taken from that level's own cloth now (stock 0.15 to 0.17 m) **[offline]**.
-- Vertex slot 30 places the stitches: strips at u 0.40 to 0.46 and 0.56 to 0.63, v 40 to 60 a metre; plain cloth is mostly at u 0.26 to 0.37, where an import lies now. Slot 31:
-  38 % of the cloth is near (0.5, 0.365), its meaning unknown. The stitch picture itself wasn't looked at **[offline]**.
-- Pictures printed into a garment's triangles (2026-12-18, runs pr3 to pr7; given up 2026-12-19 for the game's own way, "Prints on clothes" below) **[game]**:
-  - One extra vertex for each material wanted (10 to 25% more per geometry) drew huge planes in the tee's colours around Jason (pr7): the
-    declaration's old count again, no cap.
-  - The game's clothes have no triangle whose corners differ in material (tshirtcrewneck_mr1_012,
-    tshirtscrubs_mr1_000, sweatshirtcrewneck_mr1_002, every geometry, probed offline): where colours change they
-    have vertices that differ in the material byte alone.
-  - Where corners differ, the game drew whole triangles in one material, the same as the app's layout, which takes
-    the first corner's (pr6). That the game takes the first corner is inferred, not yet tested on purpose.
-  - The tee's shader has 3 textures and they carry the stock print: unflattened, the print covered the colours
-    (pr4). The outfit must keep the worn kit item: saving the first look's item brought another print back (pr5).
-  - `parts::lighten_mesh` drops colour islands (split vertices at colour borders): a re-meshed tee kept 1627 of
-    3034 triangles (pr3), hence holes. `car_convert::write_glb` turns game axes into glTF's itself.
-
-### How people look, matched to the game (0.6.5), 2026-12-22
-
-Compared with Jason (outfit 3ba7edf3) and Lucia (d67acc2d) in the game at 13:00, in sun and under clouds.
-
-- **Hair is linked by id** **[offline]**, seen right **[game]**: a hair asset's GUID is the name64 of its placeholder drawable, and the ids in its
-  piece table are the name64 of its groom files (`.zsm`, characters_secondary_motion.rpf). The old walk by order and shape was wrong for 462 of
-  754 styles, so what the sections below say of wrong links and stand-ins holds only where there is no exact link. 836 styles are linked.
-- A groom's strands are loose (`tri_counts` c0) or in clumps (c1). Growing only c0 left crowns bald (`fill`).
-- **An item's GUID is the name64 of its model**. Heads are the exception: the item names a shared base head, and the character's own-shaped head
-  lies beside it (`player_story000_01_head_mr1_cau_000_m`).
-- **The faces' shape is right** **[offline]**: the app draws the `+hi` head (8,983 points), and the plain one lies within 0.003 mm of it. What looked
-  wrong was the lens: 45 degrees from near by stretches a face. People are seen with 20 (`OrbitCamera.Portrait`). The lids are those of the bind
-  pose; in the game the face's animation holds them a little lower.
-- **Fabrics** (fabric.rs, material library): a preset has 8 materials, each a colour, a weave under a 3-stop gradient and up to 4 mask layers, on
-  UV set 1. The material is `_COLOR0` green >> 2 & 7.
-- Shoe state 1e2f0834 is worn without socks; material 5 (UV0 u > 0.88) is the sock (`bare_ankles`).
-- Item field `35ff19d7`: the regions that a garment hides below it, decoded 2026-12-26 ("What a garment hides"). The app's view does it by shape still
-  (`hide_underwear`, `hide_under`); two
-  small spots of cs_annabelle's leggings still come through her dress.
-- **Hair colours** (hairdye.rs) **[game]**: `packs/base/secondary_motion/material_databases/hair_color_database.zmt` and
-  `hair_color_presets_database.zmt` (RBF0, plain names). A preset is four colours; a colour is four stops from root to tip, as the screen shows
-  them, and a curve of cubic Bezier pieces along the strand. A strand takes one of the four (`Coat::variants`). That the stops are evenly spaced
-  is assumed. The 121 presets in data.rpf that `hairtone` reads are something else, and aren't used for colour any more.
-- A hair item names its preset by joaat (tag `f7b14eb8`). An outfit has items without a model that go before it: tag `b28c2b3f` = (joaat of
-  `hair`, `brows`, `beard`, `lashes` or `bodyhair`, preset).
-- **Decorations** (decor.rs, data/decoration_presets.zmt, 7,509 presets) **[game]**: tag `d9f1087b` of a garment is its print, and of an item
-  without a model (kind `43d760cb` = "tattoo") a tattoo or make-up. Of a preset: +8 kind (1: ink), +12 the set of UVs (0: the fourth of clothes, but the first of a
-  head; 1 the usual one for prints; 2), +32 matrix, +108 zone (joaat of `tshirts`, `pants`, `heads`...; 3817131d upper body, 44925bfd lower body). Of a layer:
-  +8 pictures, +68 three inks, +208 flags, +212 opacity, +224 matrix. An ink is 0xAAVVSSHH (value, saturation, hue). With the first one's AA at 0 the picture is
-  in colour; else it is a mask: alpha is how much, green the shade (128: none), red and blue bring in the second and the third ink.
-  Flags 4, 8 and 16: that ink is the garment's own colour (which of its materials' is a guess).
-- An item's stored colour with opacity FF is only its swatch in shops, and its fabric counts; with 00 it is the real colour (Dr Ray's trousers).
-- An item can bring its own picture (its state's albedo, when that is in an sRGB format), such as Boobie Ike's chains. Tinted jewels whose picture
-  is grey take the palette's colour. The shader 1c43a65b is lenses.
-- Other lists of an outfit, by joaat of kinds of clothes, are not decoded: `33045a8d` with `d0cb1e53` and `fc1147bd`; `37192355` with `ae947435`
-  (percentages) are skin layers (freckles, wear), defined in data.rpf's appearance library with the skin tones (tag `0d6de047`). Not shown yet.
-- The game loads no wardrobe for a person that a script spawns, but for Jason's and Lucia's: others are invisible. agents/test-kit/swap_test.rs
-  dresses those two as others, faces included.
-- **Colours are fitted to the game's pictures, not decoded** (Studio.cs, PersonView.cs): the game's exposure lifts skin and takes colour out of it;
-  hair has a little of the sky on it; an iris is darker than its picture when dark and lighter when light. These are in the
-  view only, but for the irises, which are in the picture. The app's skin at Jason's cheek is within 14% of the game's (linear), Lucia's within 29%.
-- Jason and Lucia, spawned by a script, are invisible until they have a look: `ped.outfit(person)` **[game]**.
-
-### What a garment hides (kit.rs, `garment.rs hidden`), 2026-12-26
-
-- A state of an item is 184 bytes: name 0, colour 4, model 8, picture 16, KitLayer 64, map `35ff19d7` 88, map `3b7601de` 112, `7e43b9a9` 136, tags 160. A map's record
-  is 36 bytes: the layer's hash and 256 bits, the regions of that layer to leave out. An empty map comes from the parent item.
-- **A region is byte 0 of vertex stream 26, and bit n hides region n + 1**; a triangle is of one region **[game]** (n13 to n15).
-- The bodies: `hand_<fit>_000_nude_cull` (trunk, arms, hands; 146 regions) and `feet_<fit>_000_nude_cull` (hips, legs, feet).
-- An imported garment kept the regions of the one it replaced: a jacket worn open over what was a closed top showed the street through the chest. It names its own now: regions
-  with no point in the open and at most 1 in 8 beside an opening (cloth over it, yet 5 to 23 of 32 looks go past the garment; skin level with the cloth sees nearly everything and
-  must go, or it comes through a hoodie's back) **[game]** (n18: whole chest, clean back and sleeves on a jacket and a hoodie). A face piece hides nothing of the head: the tactical mask hid 38 regions, so a smaller one left holes **[game]** (n11).
-  The trousers' regions aren't written, so shorts can come through the hem of a hoodie at the back.
-- Layers: 3273158893 head, teeth, buzzcut · 3034174576 upper body, brows, lashes · 3527184185 body hair, grills · 3764530052 lower body · 1704188969 shoes ·
-  1689573735 and 2850514155 trousers, shorts · 360266117 T-shirts · 1965715130 shirts · 2379092678 jackets · 3153724188 hoodies · 3206516575 boots · 4270034446 socks ·
-  964328495 underwear · 688184132 bras · 4037864897 hats · 2622958712 glasses · 3196455284 masks · 649549973 balaclavas · 715580384 bandanas · 3962791122 neck gaiters ·
-  1077415686 gloves · 3937167552 watches · 2577188510 bracelets · 3342442971 rings · 2415145805 piercings · 1244626717 and 412916728 necklaces.
-- The game takes hat and glasses off while a mask is worn; without it both are there **[game]** (n12).
-
-### Forza's garments: weights, folds, lenses (2026-12-26)
-
-- **A mesh names its own list of weights**: the second of the two i32 after its list of vertex buffers is the id of a `Skin` blob. With the first list for all, 221 of 1,318
-  garments had parts without weights (sleeves stayed straight); now none **[offline]**, and sleeves follow the arms **[game]** (n12).
-- `stitches_*` and `trim_*` normal maps are sheets shared by all garments and lie on other UVs, not folds: taken for folds they made ribs all over a jacket **[game]** (n14).
-- One scale of the weave for a whole garment, or the cloth changes in a jagged line where two geometries meet **[game]** (n14).
-- Lenses with both sides in one place lose one of each two triangles when points are joined; the sides are held 0.3 mm apart **[game]** (n14).
-
-### Faces that talk: not possible for a converted head as it stands (2026-12-26)
-
-- The game's 1,035 face clips (`face@face_human@*`) move no bones but about 91 values from 0 to 1 (track kind 911031259), which the head's own shapes answer to **[offline]**.
-- `player.animation` with three of them showed nothing on the face in the pictures taken, stock face too **[game]** (t1). Falling from 90 m does open the stock mouth after about 3 s (rig `scream.lua`) **[game]** (t3).
-- Tried: chin and lower lip of a Forza head with a jaw tied to `FB_Teeth_Additive_Bot`, the bone of the lower teeth. In the same fall the mouth stayed shut **[game]** (t3): with
-  the person's own head off, nothing moves that bone. Taken out again. What is left to try is giving a converted head the stock head's shapes; that format isn't read.
-
-### The face's hair (people.rs), 2026-12-20, **[offline]**
-
-- Outfits never name brows or lashes (Lucia: brows in 270 of 272 outfits, lashes in none; Jason: none in 232). Each character's own are
-  `default` parts of groups `brows`, `lashes`, `beard`: the editor and `character-glb` without parts now wear them (`FACE_HAIR`).
-- The hairlink walk is off around the main characters: Jason's `browsflat` link is a chin/neck groom (4606963728), both lashes links
-  are whole-head pieces, Lucia's `browsangle` is a body coat. `on_face` checks a piece's box against the head's: brows and lashes
-  centre at 0.5-0.85 of the face's height (measured: 0.68 and 0.62-0.63 for the generic ones of fr1 and mr1), a beard reaches the chin.
-  Failing that, the generic link of the same name, then others of the kind and fit (`stand_ins`), grown from all their grooms
-  (the lashes links overlap and lose the contest of `uncontested`). Beards get no stand-in: none of Jason's own grooms passes
-  once grown, as the coat of 4606963728 is empty (its guides, uncut, reach the collar). Beards now take the generic link of
-  their name (below).
-
-### Skin and stubble (people.rs, wardrobe.rs), 2026-12-21
-
-- **[game]** Jason in the own runner (rig `face.lua`, 13:00): his stubble is painted into the face texture (c85ee3b916769181: jaw,
-  cheeks, upper lip, chin) with short fine hairs over it. His own beard part `player_story000_01_beardstubble_mr1_000_straight_l02_m_full`
-  has no hairlink; the generic `beardstubble_mr1_000_straight_l02_m_full` has grooms 4061016080 (f20e3010: upper lip and chin, 3597
-  strands, 5.7-10.5 mm p10-p90) and 4061057040 (f20ed010: under the jaw, 3650 strands, 2.2-6.9 mm). Their root UVs fall on the
-  painted stubble of his face texture. The upper-lip piece starts at 0.28 of the face's height, so `on_face` lets a beard start at up to
-  0.45. Drawn as solid ribbons it read as a thick black moustache; `stubble()` gives each point the face colour under it x0.6 (linear)
-  and alpha 0.45 (BLEND).
-- **An item state's normal map is field d689b17f** of parameter e7cb9e1b (the second texture, as in the head presets). No item has a
-  field "Normal": `wardrobe::variations` (face skins) and `set_textures` (tex_remap) both read it now. Before, faces from outfit items
-  had no normal map, and no garment's normal was swapped. Lucia's look: 271 parts now swap a normal too.
-- **Lucia's upper body** (`hand_fr1_000_full`, 272 outfits): 259 remap diffuse a54d9f8b51ca6034 -> cb95198f8a74cb70 (not in the install,
-  made as the game runs) and bumptex 6fae97a26d5768ec -> 9d337dabca636906 (in ttdb_peds_2_3). The mesh's TEXCOORD_0 fits 9d337: her
-  nipples (0.418/0.577, 0.70) and navel (0.5, ~0.93) land on its breast outlines and navel. The drawable's own 6fae97 and a54d9f8b are
-  stand-ins shared with `feet_*` meshes. The generic female body (fb1, fc1, fo1, fr1 croptop) is 4d89f2311dbbb7a8 + 9d337: not in the
-  install either. 12 outfits (item 343c3d48) give 9138399ad1c3ee70 + 4fc8e56ac33affb4: the first-person arms' layout
-  (`hand_fb1_000_nude_cull_fp`, big hands), not usable on the whole mesh (tried: plausible skin, streaks from its normal). So her body
-  keeps the neck colour (`colour`) with 9d337.
-- **The neck seam was colour**: head and body normals agree along it (dot 1.0 at all 29 shared points). With the fp picture the face was
-  0.85, 0.79, 0.71 of the body in a 2 cm band (linear). `tone_skin` tones each skin picture to what it meets, from the face and the
-  untextured skin outward (Lucia's legs x1.03, 1.00, 0.95; Jason's body x1.05, 1.09, 1.07). Rendered after: the seam steps by 4 of 255
-  where it stepped by 12-15.
-- Skin roughness 0.6 (was 0.5: the nose shone as if wet). Neither the faces' presets nor the bodies have a SpecularTex in the install.
-- `grooms_packs.json` (index) has each groom's root box (z up, y front negative: GLB y = z, GLB z = -y) and bones;
-  category `brows / lashes` is animals' facial fur, human brows and lashes are `face`. Generic lashes: 4604.0-4604.4M, brows 4064-4065M.
-- The scalp cap now fades (alpha by how many strand points are near, from 0.3 of `SCALP_HAIRS`); the viewer takes a BLEND material's
-  vertex alpha (`SceneBuilder`). Whether the hairline looks softer is not checked closely.
-
-### Eyelashes seated on the lids (people.rs `Glb::seat`), 2026-12-21, **[app]**
-
-- The nearest point of the face is found by cells of 1 cm (`Nearest`): Jason's stubble took 7.4 of the 9 s an outfit's picture takes when each strand looked at every
-  point. The GLB is the same; two runs can differ in the order of two pictures in its list, before and after (2026-12-23).
-- Brows and lashes (stand-ins most of all) are made for a face of their own: the generic lashes stood up to 9 mm before Lucia's lids.
-  Each strand (`vertices_per_strand` in the scene's extras) that stands off the face is moved along the face's normal until its root
-  touches it; an upper lash is tilted 20 degrees forward (`LASH_TILT`), as one made for eyes that stand further out ran up the lid.
-  Lucia's now stand off the lid edge, Jason's are unchanged (`agents/evidence-2026-12-21/lashes`). Compared with the game's close-ups
-  of Lucia (run f1), not seen in the game with ours (the Character Editor's look is the app's).
-- **Hair as three-sided strands (2026-12-22, [app]), `backend/src/strands.rs`.** sixng's `coat_glb` draws a flat strip in the skin's plane, next to
-  nothing from its edge. Three-sided, with the light's direction taken from the middle of the scalp, `HAIR_POINTS` 110,000 (was 160,000):
-  Lucia 21.1 -> 25.1 MB, Jason 19.9 -> 24.2 MB. The app's part: a sheen (`Studio.Hair`), and four samples a pixel. `Viewport3DX` of HelixToolkit
-  2.27.3 for WinUI has no MSAA property; its `RenderHost` has, and is there only after `Loaded` (`Studio.Smooth`). See-through meshes are drawn
-  after that with one depth a pixel: skin showed as specks beside the strands until the scalp's cap was drawn solid where it is over 0.8
-  (`PersonView.Solid`). Evidence `agents/evidence-2026-12-22/hair`. Drawing speed not measured.
-- **Who was bald, and why (2026-12-22, test `who_has_no_hair`, 624 people).** 131 had hair in their first outfit whose strands weren't known (60 with
-  no link, 71 under `LIKELY`). `hair_style` takes the likest known style by the name's words (kind, curl, length, fringe, parting) for the same
-  kind of body: 3 left, small children. 58 more name no hair in that outfit, 18 of them with a hat: left as the data has them.
-  Which strands the game gives those 131 is still not known.
-- **Hair through hats:** `Glb::under_hat` leaves away strands beyond the hat as seen from the middle of its crown (`Shell`).
-- **Hair density tried (2026-12-21, [app]).** `HAIR_POINTS` 480,000 against 160,000: Lucia's look 21.1 -> 38.3 MB, Jason's 19.9 -> 42.4 MB,
-  built in 1-2 s either way, the editor shown in 3.0 s either way. In the Character Editor the hair is a little fuller at Lucia's back and
-  hardly different on Jason (the strands are drawn wider when fewer: width x (1/share)^0.75). Kept 160,000. Evidence
-  `agents/evidence-2026-12-21/hair-density`.
-- **Stand-in lashes too wide (`Glb::fit_eyes`, 2026-12-21, [app]).** Lucia's lashes (`lashesnatural_fr1_000_full`, her own link is a
-  whole-head piece) reached 5.5 cm out (p95 of each side), her eyeballs 4.3 cm: the "brown fuzz" went past the eye corners. Each side
-  is now drawn in across to the eyeball's inner edge +2 mm and outer edge +4 mm (`LASH_IN`, `LASH_OUT`), before seating: 1.7-4.7 cm.
-  Jason's (2.4-5.0 cm, eyes 1.8-4.7) are left. Upper lashes still show over the lid from the front: they stand 5.7 mm off it
-  (median of those above 0.610), as curled lashes do. Evidence `agents/evidence-2026-12-21/lashes/*-fitted-*.png`.
-
-### A window washed over in yellow (a user's picture, 0.6.5, 2026-12-23): an NVIDIA filter, not VCS
-
-- The user found it: their NVIDIA filter settings. A flat colour lay over the whole window in bright rectangles, title bar and opaque areas too, which nothing in the
-  app draws. A picture like that: ask about filters and overlays (NVIDIA app, Freestyle) first. `app.log` has a line `graphics:` with cards, drivers and screens.
-- The message at the top of the same picture ("The game couldn't be read ahead") was a fault of its own, and is fixed.
-
-### Character Converter (Services/CharacterConverter.cs)
-- A person's model has its origin at the hips (Jason: feet at y -0.90, soles -1.02, head bone 0.65), faces +Z with the left at +X, arms about 45 degrees down. Model
-  Swap goes by the points' places alone (geometry_edit.rs: new points follow the nearest old ones' bones), so a model has to lie on the character's own.
-- Each bone's points are moved as garment.rs `ways` does for clothes: the trunk by its height, limbs turned, stretched and twisted along the bone, hands as their
-  knuckles lie, feet kept flat on the ground the character stands on. The source is taken in the pose it was bound in, not the one the file stands in.
-- Fingers: `Finger1n` to `Finger4n` begin with the bone in the palm, so the first joint of another skeleton's finger is `Finger11`. GTA V's begin with the joint.
-- Animals' skeletons have the `SKEL_` names of people's too; they have no `Finger20`, or hands below the knees.
-- Checked 2026-12-23: all named bones 0.00 m from the target's for six samples; one model under 15 ways of naming its bones (VRM 0 and 1 too) and turned four ways
-  comes out the same to 0.1 mm.
-- **[game]** 2026-12-23 (g3, g4; larp-more-better copy): a converted soldier as a Full outfit of the Outfit Editor is drawn whole, with its picture,
-  on Jason, standing. Its torso in a stock top through Model Swap drew planes through the world (g3): 3,103 points in one geometry
-  that had 200 to 300. `geometry_edit::replace_prims` now shares a mesh over all geometries of its shader within their stock
-  counts (`share`, `lighter`), for models that list their bones by hash (`listed_bones`: 2,581 of 2,581 metaped models sampled, none of
-  3,153 of levels.rpf); drawn right in g4, but sleeves longer than the old ones follow the upper arm, as weights come from the old mesh.
-- **[game]** 2026-12-23 (h3, h4): whole converted characters (a soldier, two samples; on Jason, the soldier on Lucia too) as a Full outfit, with the person's own
-  head, eyes, teeth, brows, lashes, `body upper`, `body lower` and body hair unlinked: drawn whole, standing, walking, with a gesture, and from 14 m. The game copes with
-  a person without a head item.
-- **[game]** 2026-12-23 (h6): a head with a new mesh (Model Swap, `head_mr1_base_000_m_full`, all three files): drawn in place, turns with the head, no crash. Eyes, teeth, brows and
-  hair are items of their own and stay, so they stick out of a head of another shape.
-- A clothing model's list of bones (+0x28, hashes in order, count at +0x14) can be written anew at the same length: head, finger and foot bones that no Full outfit
-  of the game lists work in it **[game]**. In 2,067 files of men, `SKEL_L_Forearm` and `SKEL_R_Forearm` are in no list and `SKEL_L_UpperArm` in 3: a bone that a list has
-  no room for must go to the nearest listed one of its limb (`stand_in`), not to the one it hangs on, or a hand follows the collarbone.
-- Torn heads, hands and legs in the first run (h2) were a list of the points' own that `paint` did not put into the new order with the others. The app's preview draws
-  the shape alone and can't show such a thing: `filled_reads_back` (garment.rs, ignored test) reads a built file and says how far points lie from the bone they follow
-  (more than about 0.5 m is wrong).
-- Stream 33 of clothes (16 bytes; 8 in `+lo`): a half float, then pairs of signed bytes about 0x80, about one pair for each bone the vertex follows but the last, the largest of
-  them at the end of its range. Probably how the weights change along the surface, for the shading (read offline, not proven). No bone numbers in it.
-- One edited glTF fits all three files (`+hi`, plain, `+lo`) of clothes and heads: the same shader numbers and textures in 1,077 of 1,094 (`+hi`) and 1,082 of 1,092 (`+lo`).
-- Runner: a new copy holds back the controller until its pipelines are made, about 45 to 51 s after the start; presses before are lost (`start3.txt`).
-
-### Animations (anim.rs, motion.rs)
-- The format of a clip dictionary is at the top of `backend/src/anim.rs`. A clip plays up to three animations at once, for
-  example 30, 15 and 10 frames a second; the window's rate makes uneven lengths fit (10 fps at rate 1.0102).
-- An import takes the file's own key times when they are evenly spaced, else 30 a second. Sampling a 10 fps animation on
-  plain 10 fps steps was 6.6 degrees off.
-- A file with `SKEL_Neck_1` and no `SKEL_Neck0` is on GTA V's skeleton: its fingers and neck are counted another way (`CharacterConverter.FromGtaV`).
-- Another skeleton's movement is taken over as each bone's turn from the rest pose (top of `motion.rs`). The app names the
-  bones (`CharacterConverter.Canonical`, `Gta6Bone`). A file with the game's names but other axes goes the same way.
-- `pedskel::get` finds nothing until `names::set_work_dir` is called.
-- **Which clips the game plays (2026-12-22, [game]).** Jason's standing, walking, running and sprinting are in `mega_male_character@jason@normal@standing@...`
-  (`clip_mega_male_character.rpf`), found by asking the game which dictionaries are loaded (`HAS_ANIM_DICT_LOADED` 0xFF64BF35D8009017, joaat) while he
-  stood and walked. A mega dictionary holds clips of many: a clip's stored name is `pack:/<its group>/<clip>.clip`, and several have the same short name.
-  A script asks for them by the group's name; by the mega dictionary's own name the player goes to a rest pose.
-- The dictionaries of the groups themselves are there too, 8,577 of the 61,510, with clips of another kind (+0x10 not 1) and without names; 728 have
-  the name of one with clips. `anim::listed` leaves them out.
-- The clip map's key is two hashes, `{u32 joaat(clip), u32 joaat(group)}`, in bucket `(group << 32 | clip) % buckets` (63 of 63 entries in 7 dictionaries).
-  The clip has both at +0x58 and +0x5C.
-- **A new clip in one of the game's dictionaries plays [game]** (`add_clip`). Its properties (+0x48) and tags (+0x40) have to be its own copy: with those of the
-  other clip shared, the game stopped with 0x80000003 as it loaded the dictionary. They lie in one piece, with places given from where they are said, and
-  pointers back to the clip, the properties and the tags only.
-- **A dictionary of a new name doesn't [game]**: an entry added to `clip_male_type.rpf` was said to be loaded, but the player went to a rest pose.
-- Playing a clip on a person: zrox's `play_anim` (0x044F2930). Its blend times are seconds, not GTA V's rate: 8 faded in over 8 s.
-- A pose is added to a clip as a turn in the bone's own axes on top of its movement, in the app's view (`PoseLayer.cs`) and in what is written (`anim.rs`,
-  `Pose`) by the same sums: a hand was within 1.1 mm in both.
-- Mirrored: every bone turns from its rest pose, in the world, as the one on the other side does (`motion::mirror`): within 0.7 mm of the mirror image.
+  `src/pso.rs`). An entity whose archetype comes from a type file not on that list is probably not drawn **[assumed]**.
 
 ## Cars
 
@@ -1197,7 +735,7 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   - Also: `thinned_normals` gives a kept corner the normal of the triangles left around it when its own is over 45 degrees off them.
   - Not taken: a cap of 240,000 (`WHOLE`): willard_hi 46.5 MB, willard_mid 41.1 MB, paint 1.2% and 1.5% off; no difference in a side render.
     The largest stock car model is about 11 MB (intruder_hi); 36.7 MB is the largest converted one that has loaded in game.
-  - Garments and wheels still thin with `lighten_mesh` (one pass, no limit).
+  - Wheels still thin with `lighten_mesh` (one pass, no limit).
 - **Skins on a whole body swapped in for a cut (2026-12-21, sixng).** pedlook draws `hand_fr1_000_full` (one colour texture, the placeholder
   a54d9f8b51ca6034) in place of a cut such as `hand_fr1_000_croptop_a00` (two: 4d89f2311dbbb7a8 and a54d9f8b51ca6034). The item's `tex_remap`
   was made for the cut, and a cut with two colour textures gets none, so the body kept the placeholder's flat colour. Now made again for the
@@ -1268,30 +806,6 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   **[app]**. The mod as the app saved it **[game]**: at half torque 8.9 7.8 8.4 7.9 km/h after 1 s, bogan beside it 15.8 14.3 14.4 14.1,
   the add-on untuned 15.1 12.9 (one pull 9.1, disturbed). Evidence `agents/evidence-2026-12-21/handling-id`.
 
-### Prints on clothes (decor.rs), 2026-12-19, all **[offline]**
-
-- A preset has five u16 at +150, a size for each picture, 128 to 2048. They follow how much cloth the print covers, not the texture's size **[offline]**.
-- An item's tag `d9f1087b` (a list, mostly of one) names a **decoration preset** in
-  `data.rpf/data/decoration_presets.zmt` (7,509 of them). Its layers name up to five pictures each in
-  `data/ttdb/peds/decorations_{0..3}_3.ttpf`.
-- The LEONIDA tank top: item `0b83a3f0` (Jason), preset `5dfea7f7`, picture `b4d7055ed30a7e00` (1024², BC3 sRGB).
-- The preset's matrix takes the garment's second UVs (vertex slot 29, TEXCOORD_1) to the picture. They are laid out
-  alike on clothes of a kind, about 0.17 a metre. Worked out for LEONIDA it lands where a game screenshot has it.
-- Layout: references are the block number (low 20 bits, from 1) and the offset above them. A preset is 224 bytes:
-  name at 4, matrix 32 (3 rows of 16), zone 108, sizes 150, layers 160, names 176. A layer is 320: pictures 8, opacity
-  212 and 216, matrix 224. Presets are the last list of the file, so one can be added.
-- The zone says what clothes a preset is for; an item's is at its offset 24, or its parent's.
-- Until 0.6.4 a print took the place of a store's texture. Since 0.6.5 it is one of its own (Texture stores, below), 2048².
-- A Forza shirt with its own picture as such a print, and a print on a top of the game: seen **[game]** 2026-12-22.
-- **The five picture slots of a layer** (2026-12-26): 1 the colour; 2 a bump map (BC5, DXGI 83, green pointing down, laid as the colour picture) **[game]**: domes and ridges of a test tee
-  are lit from the right side (runs n8, n10); 3 the surface (red metal, green roughness, blue 0; BC7 or BC1; cloth's green is 130 to 160). Layer flags 0x200 and 0x400000 often go with a bump map,
-  but 101 of the game's layers have one with flags 0. `decor.rs` `relief_textures` writes both.
-- **Sleeves in the place of a tank top**: most of the game's garments follow bones of their own cloth (458 hashes that aren't in the skeleton), and a sleeveless one has nothing along the arms: a
-  jersey's sleeves stood out from the arms (n8). What hugs the body (`basetops…compression`, `basebottoms…`, `mannequin…body`, `fullbodyscuba`) follows the body's own bones along whole limbs:
-  `garment.rs` `covering` takes the weights from those where the replaced piece has none.
-- `Keep its own picture` (garment.rs `own_picture`): the garment's texture, seen from the front and from the back, is made
-  into the two prints. Thinned triangles that mixed front and back drew streaks: `sided()` keeps them apart.
-
 ### The editors' 3D views, 2026-12-19
 
 - **The window's thread must not take messages while it waits (2026-12-23).** Helix draws a frame with `Parallel.For` and waits for it on that thread; .NET lets messages in meanwhile, and a mouse
@@ -1299,14 +813,7 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
 
 - Helix's PBR writes light x colour without encoding it: give factors, vertex colours and lights in screen space. With
   `VertexColorBlendingFactor = 1` vertex colours stand in place of the picture, not on it.
-- A model is up to three times in packs.rpf under one name: the finest is the largest, then the first (`People::best`).
-- Texture swaps of an outfit are for one part, not the person. The alpha of an eye picture is the iris's mask.
-- Hair is drawn far thinner than the game's, so the skin under it gets a cap in its colour (`scalp`). The green of a
-  head's `SpecularTex` is its roughness.
-- Map Editor time of day (`SkyLight.cs`, `WorldShaders.cs`, 2026-12-20): sun at 25.8 N, declination 18, noon at 13:00 (summer
-  time); key colours by the sun's height, ACES (Narkowicz) after exposure, a sky pass from the inverse view, haze towards the
-  horizon colour. Night (sun below -2 degrees, ~19:50 to ~6:10) draws the street lights layer, read on first need. Tuned by eye
-  on downtown pictures (13:00, 8:00, 19:30, 23:00), not against game pictures. No shadows.
+- A model is up to three times in packs.rpf under one name: the finest is the largest, then the first (that is what the app shows).
 
 ### GTA V add-on cars (fivem.rs), 2026-12-19
 
@@ -1353,7 +860,7 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   game goes by it. A key in the wrong store isn't found. (`_0_3` to `_3_3` are four stores.)
 - A texture's record has descriptor bits nobody has decoded; for each shape (size, DXGI format, tile mode, number of levels)
   they have one value in all 57 stores **[offline]**, so a new texture takes them from one of its shape. A shape no texture has can't be added.
-- Our keys: `564353` ("VCS") in the top three bytes, then a random or a content mark (`StoreTexture.cs`, decor.rs `own_texture`), so two
+- Our keys: `564353` ("VCS") in the top three bytes, then a random or a content mark (`StoreTexture.cs`), so two
   PCs don't pick the same one. The lists of "free" textures are gone, and `map-textures` with them.
 - After adding, every other texture of the two stores tried (5,278 and 10,795) is byte for byte what it was **[offline]**.
 
@@ -1584,11 +1091,11 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
   has its old place and old stream 33 is left now.
 - Boats and open cars have two geometries of three floats a place and nothing else (`Layout::odd`), the shape that keeps the water out. They stay the game's.
 
-## Menus, scripts and buttons
+## Scripts, and the buttons of VCS mods
 
 - Menus are `pause_menu/screens/...zmt` in `data.rpf/data/ui/ui_content.rpf`, with textures in
   `textures.rpf/textures/ui/*.rpf/*.ztd`. Text is in `data.rpf/data/lang/american_final.rpf/global.zldbmt.json`.
-- Button actions: the Menu Editor writes `<mods>/vcs/<mod>/actions.txt`, and the loader does what a pressed
+- Button actions: the Menu Editor of VCS writes `<mods>/vcs/<mod>/actions.txt`, and the loader does what a pressed
   button should do (`modloader/scripts.cpp`). Lua and program actions on the pause menu's buttons work in game
   (run g1, 2026-12-17) **[game]**. Larp's pad script: `MENU` opens the pause menu with Map selected, `DOWN`/`A` move
   and press, and `Y` gets out of the car.
@@ -1597,6 +1104,9 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
   For the others, check the script log lines before relying on them. `vehicle.spawn("bogan")` put the installed
   conversion in the road nearby **[game]**. `player.vehicle()` still gave an entity after the player got out with `Y`.
   `player.teleport` worked from the car in g1/g2, but in g0 it returned true without moving the player.
+- A test spot that frames reliably: on this test Larp's save the game starts in a car at (-1003, -807), with the
+  camera facing the Food & Pharmacy building to the west. In VCS's Map Editor it is the view from (-1003, -807, 3) with yaw
+  270 (yaw: 0 north, 90 east). Anything placed between x -1030 and -1015, y -815 and -795 is in that frame.
 - The game camera on the test host keeps its world direction (about Jason's start heading, 115.5); `player.heading` turns
   him only partly and the camera doesn't follow (wi1-wi7). For views from a set place use `camera.look(x,y,z, tx,ty,tz
   [,fov])` / `camera.off()` (gamelink `camera_look`: a scripted camera, `render_cameras`): it worked in wi8-wi10

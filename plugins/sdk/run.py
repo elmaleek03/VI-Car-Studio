@@ -1,4 +1,4 @@
-"""Starts a Python plugin: run.py <the plugin's file> [its arguments]. Used by Vice City Studio."""
+"""Starts a Python plugin: run.py <the plugin's file> [its arguments]. Used by VICS."""
 import os
 import runpy
 import sys

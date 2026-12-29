@@ -12,17 +12,17 @@ body:
     id: page
     attributes:
       label: On which page?
-      options: [Home or Game Setup, Vehicle Browser, Part Editor, Car Converter, Character Browser, Character Converter, 3D Viewer, Menu Editor, File Editor, Archive Browser, Model Swap, Mod Manager, Save Editor, Installer, In the game]
+      options: [Home or Game Setup, Vehicle Browser, Part Editor, Car Converter, Livery Editor, Car Tuning Shop, Car Lights, Sound Editor, UV Editor, 3D Viewer, File Editor, Texture Editor, Archive Browser, Model Swap, Scripts, Mod Manager, Asset Library, Plugins, Installer, In the game]
     validations: { required: true }
   - type: input
     id: version
     attributes:
-      label: Version of Vice City Studio
+      label: Version of VICS - VI Car Studio
       description: At the bottom left of the app.
     validations: { required: true }
   - type: textarea
     id: log
     attributes:
       label: Log
-      description: The last lines of `%LOCALAPPDATA%\Vice City Studio\app.log`. Take out your Windows user name if it shows. Never post save files, keys or sign-ins.
+      description: The last lines of `%LOCALAPPDATA%\VICS - VI Car Studio\app.log`. Take out your Windows user name if it shows. Never post save files, keys or sign-ins.
       render: text

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The game side of Vice City Studio's Lua scripts (modloader/scripts.cpp).
+//! The game side of VICS's Lua scripts (modloader/scripts.cpp).
 //!
 //! The mod loader loads this DLL into the game, fills its link block and hooks it in. From then on it calls the loader's
 //! tick on the game's own thread, many times a second, and inside that tick the loader may call [`vcs_call`]: one
@@ -30,7 +30,7 @@ static GAME: AtomicUsize = AtomicUsize::new(0);
 static CAMERA: AtomicUsize = AtomicUsize::new(0);
 
 fn register(m: &mut Mod) {
-    m.author("Vice City Studio").description("Lua scripts");
+    m.author("VICS").description("Lua scripts");
     m.on_start(|g| {
         g.every(1, |g| {
             let tick = TICK.load(Ordering::Acquire);

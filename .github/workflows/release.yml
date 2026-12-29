@@ -1,0 +1,55 @@
+name: release
+
+# Pushing a tag like v0.1.0 builds both apps and publishes them as a release, with the newest entry of CHANGELOG.md as its text.
+# The tag has to be the version in VICarStudio.csproj, which is what the app compares when it looks for updates.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, the apps and the changelog have one version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          windows=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/VICarStudio/VICarStudio.csproj)
+          linux=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/VICarStudio.Linux/VICarStudio.Linux.csproj)
+          ok=1
+          [ "$windows" = "$version" ] || { echo "::error::VICarStudio.csproj says $windows, the tag $version"; ok=0; }
+          [ "${linux%%-*}" = "$version" ] || { echo "::error::VICarStudio.Linux.csproj says $linux, the tag $version"; ok=0; }
+          head -n 1 CHANGELOG.md | grep -qF "VICS $version " || { echo "::error::CHANGELOG.md doesn't start with VICS $version"; ok=0; }
+          [ "$ok" = 1 ]
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-installer, path: packages }
+      - uses: actions/download-artifact@v4
+        with: { name: linux-package, path: packages }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # the app takes the file whose name ends in Setup.exe (Services/Updates.cs)
+          mv "packages/VICS - VI Car Studio Setup.exe" "packages/VI-Car-Studio-$version-Setup.exe"
+          awk '/^## /{ if (n++) exit; next } n' CHANGELOG.md | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/#g" > notes.md
+          { echo; echo "**Checksums (SHA-256)**"; echo; echo '```'; (cd packages && sha256sum -- *); echo '```'; } >> notes.md
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "VICS $version" --notes-file notes.md

@@ -1,4 +1,4 @@
-"""Helper for Vice City Studio plugins written in Python.
+"""Helper for VICS plugins written in Python.
 
     import vcs
 

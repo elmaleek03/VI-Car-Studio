@@ -1,4 +1,4 @@
-# The game's license plates as Vice City Studio lists them: the game has no names for them. Between tabs: the kit part (joaat) of the
+# The game's license plates as VICS lists them: the game has no names for them. Between tabs: the kit part (joaat) of the
 # size for cars, that of the size for motorcycles, group, name, the small words on it, then colours (RRGGBB): the plate's, the text's,
 # the strip the small words are on, the small words', the picture in its middle. - is none.
 F6F10845	C56E03B4	Leonida	Goodtime State, oranges	GOODTIME STATE	E8EAEC	1E2A24	-	1E5A40	E8732A

@@ -431,7 +431,7 @@ void hookHost() {
         for (auto& m : g_mods) ready &= vcs::rebuiltReady(m.file, root);
         if (!ready) {
             g_mods.erase(std::remove_if(g_mods.begin(), g_mods.end(), [](const Mod& m) { return vcs::rebuiltSmall(m.file); }), g_mods.end());
-            logf(L"the game runs without the installed mods: install them again, or press Redeploy in Vice City Studio");
+            logf(L"the game runs without the installed mods: install them again, or press Redeploy in VICS");
         }
         logf(L"rebuilt files ready in %llu ms", GetTickCount64() - since);
     }
@@ -642,7 +642,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     findMods(rpf, L"");
     wchar_t host[MAX_PATH] = L"";
     GetModuleFileNameW(nullptr, host, MAX_PATH);
-    logf(L"mod loader of Vice City Studio, version " VCS_LOADER_VERSION L", in %s", host);
+    logf(L"mod loader of VICS (from Vice City Studio), version " VCS_LOADER_VERSION L", in %s", host);
     logf(L"vicerpf_mods: %zu rebuilt files under %s", g_mods.size(), rpf.c_str());
     for (auto& m : g_mods) logf(L"  %s", m.first.c_str());
     // VIctory loads mods before it maps the title image

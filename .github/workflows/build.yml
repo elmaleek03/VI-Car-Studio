@@ -1,12 +1,14 @@
 name: build
 
-# Builds everything from a fresh checkout, the way a release is built. The installer is kept for a week.
+# Builds both apps from a fresh checkout, the way a release is built. The packages are kept for a week.
+# release.yml runs this too, and publishes what comes out.
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/images/**", ".github/ISSUE_TEMPLATE/**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -14,13 +16,11 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
       - name: Test the backend
         run: cargo test --release --locked
         working-directory: backend
@@ -28,6 +28,46 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: installer
-          path: dist/Vice City Studio Setup.exe
+          name: windows-installer
+          path: dist/VICS - VI Car Studio Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+      # what "Export for VODKA" of the Linux app puts into a mod
+      - name: Collect the Windows files of the Linux app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force linux-needs | Out-Null
+          Copy-Item third_party/vicerpf/target/release/vicerpf.exe, modloader/build/Release/vicerpf_mods.dll linux-needs -ErrorAction Stop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-needs
+          path: linux-needs
+          if-no-files-found: error
+          retention-days: 1
+
+  linux:
+    needs: windows
+    # the oldest system the package runs on: its glibc (2.39) becomes the least that is needed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Test the backend
+        run: cargo test --release --locked
+        working-directory: backend
+      - name: Build the tools and the loader
+        run: pengvin/build.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-needs
+          path: pengvin/bin/windows
+      - name: Pack the app
+        run: app/VICarStudio.Linux/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-package
+          path: dist/vi-car-studio-*-x64.tar.gz
+          if-no-files-found: error
           retention-days: 7

@@ -1,3 +1,18 @@
+## VICS 0.1.0 - 2026-12-29
+
+**VICS - VI Car Studio** starts here: a fork of VCS - Vice City Studio 0.7.1, for car modification only. The entries below are the history of Vice City Studio.
+
+- **Kept**: Vehicle Browser, Part Editor with wheels, upgrades, lights and plates, Car Converter, Livery Editor, Car Tuning Shop with backfire, Sound Editor, UV Editor, Model Swap, 3D Viewer, File Editor, Texture Editor, Archive Browser, Scripts, Mod Manager, Asset Library and Plugins
+- **Car Lights** is a page of its own, in the Workshop. It was the second half of the Lighting Editor
+- **Gone**: the Character Browser, Editor and Converter, the Outfit, Animation, Map, Menu and Save editors, the light of the weathers, and reading the game ahead, which only they needed
+- **A new look on Windows**: near-black with one orange, always dark, and a new logo
+- **The Garage** is the start page: your saved cars in their paint, and the first steps until they are done
+- **The menu is a narrow rail**: Garage, Workshop, Convert, Library, Mods, Advanced. The Workshop has the tools for a car as tabs, and says which car is open
+- **Ctrl+K** finds any tool, saved car or vehicle
+- **Part Editor**: the car fills the page and the panels lie over it. **Panels** or H hides them
+- **Its own name, folders and installer**, so it can be installed beside Vice City Studio. The mod loader and the installed mods are shared with it: see [Coming from Vice City Studio](docs/02-setup.md#coming-from-vice-city-studio)
+- **Check for updates** is hidden until VICS has releases of its own
+
 ## 0.7.1 - 2026-12-26
 
 The dark and yellow shade around converted cars and imported rims is gone, FiveM cars bring more of their own, objects you add to the map are really solid, and own glasses, masks and jewellery for characters. **After updating, press Redeploy in the Mod Manager**: that alone takes the shade away, also from mods you made before. For the other car fixes, open the car in the Part Editor, save it and install it again; where it says so, convert it again.
@@ -33,7 +48,7 @@ The dark and yellow shade around converted cars and imported rims is gone, FiveM
 **Map Editor**
 
 - **Your own models are now solid in the game**: people can stand on them and cars stop at them. Open a map mod in the Map Editor, save it and install it again to get it
-- **Solid** chooses what one bumps into: a box around the model, its shape made of boxes, or nothing. A house can be walked into. See [Your own models](docs/09-map.md#your-own-models)
+- **Solid** chooses what one bumps into: a box around the model, its shape made of boxes, or nothing. A house can be walked into. See [Your own models](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#your-own-models)
 - **A .glb with several objects** can be added as separate objects, each in its place, or as one model
 - Models with very many materials or triangles are joined and split so that they fit
 - **.blend, .fbx, .dae, .stl and .ply** files are taken too, if Blender is on this PC. Not tried with a real Blender yet
@@ -42,7 +57,7 @@ The dark and yellow shade around converted cars and imported rims is gone, FiveM
 
 **Clothes and animations**
 
-- **Own glasses, masks, necklaces, bracelets and watches**, under **Model file** in the Outfit Editor. See [Your own clothes](docs/11-outfits.md#your-own-clothes)
+- **Own glasses, masks, necklaces, bracelets and watches**, under **Model file** in the Outfit Editor. See [Your own clothes](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-outfits.md#your-own-clothes)
 - **Clothes packs** can be `.rar`, `.7z` and `.oiv` as well as `.zip` and folders
 - **Folds and shine** of a garment's own pictures are on it in the game, and clothes keep up to four times the detail of the game's
 - The lists show a picture of each garment and colour
@@ -181,7 +196,7 @@ Converted characters fit the game's body and can be worn from head to foot, and 
 **Character Converter**
 
 - **The model is put on the character's body**: in its pose, its size and its place, hands and fingers too. Before, only its bones were renamed: it kept its own pose and stood about a metre too high, so its parts didn't fit in Model Swap. Convert your models again.
-- **Put on an outfit** takes the converted character straight into the Outfit Editor, worn from head to foot. See [Character Converter](docs/12-character-converter.md#getting-it-into-the-game)
+- **Put on an outfit** takes the converted character straight into the Outfit Editor, worn from head to foot. See [Character Converter](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/12-character-converter.md#getting-it-into-the-game)
 - Many more skeletons are recognised: Blender's Rigify, Source (Valve), 3ds Max's Biped, VRoid, Character Creator, VRChat models, GTA V and the game's own.
 - Models made of several rigged pieces are no longer torn apart, and models that lie down or face the other way are turned.
 - The character to replace is loaded when you press **Convert model**, and animals are refused.
@@ -277,7 +292,7 @@ Badges on converted cars, doors for one-piece models, clothes and engine sounds 
 
 **Outfit Editor**
 
-- **Clothes from GTA V and FiveM**: **GTA V or FiveM clothes…** reads `.ydd` and `.ytd` files from a folder or a `.zip`. So far only tried with clothes made for the test. See [Your own clothes](docs/11-outfits.md#your-own-clothes)
+- **Clothes from GTA V and FiveM**: **GTA V or FiveM clothes…** reads `.ydd` and `.ytd` files from a folder or a `.zip`. So far only tried with clothes made for the test. See [Your own clothes](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-outfits.md#your-own-clothes)
 - **Keep its own picture**: clothes you bring in keep their pattern, logos and seams.
 
 **Asset Library**
@@ -309,7 +324,7 @@ Badges on converted cars, doors for one-piece models, clothes and engine sounds 
 **Animation Editor**
 
 - **Changed animations play in the game**: checked for the first time, with Jason's way of standing and walking and with clips that a script plays.
-- **Pose by hand**: click a joint and drag it. A hand or a foot takes its arm or leg along, and keys on the time line move the pose from one to the next. See [Posing by hand](docs/11-animations.md#posing-by-hand)
+- **Pose by hand**: click a joint and drag it. A hand or a foot takes its arm or leg along, and keys on the time line move the pose from one to the next. See [Posing by hand](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-animations.md#posing-by-hand)
 - **New clip from this…** adds a clip of your own beside the game's, and **Copy for a script** gives the line that plays it.
 - **Often used** opens what Jason and Lucia do when they stand, walk, run, sprint and dance. The game keeps those under names nobody would search for.
 - **Mirror**, **Backwards**, and **Do the same to all clips here**.
@@ -367,7 +382,7 @@ Backfires that work again, louder pops, a more detailed dyno with the game's own
 **Character Editor**
 
 - **Hair that looks like hair**: hair was a flat, nearly black mass, and loose strands broke up into dots. Strands are now as wide from every side, take the light as a head of hair does with a soft sheen, and have smooth edges. The Outfit Editor shows it too.
-- **Far fewer bald people**: about one person in five was bald, because which strands their hairstyle is made of isn't known. They now wear the closest style that is known, in their own hair colour. See [Character Editor](docs/11-characters.md)
+- **Far fewer bald people**: about one person in five was bald, because which strands their hairstyle is made of isn't known. They now wear the closest style that is known, in their own hair colour. See [Character Editor](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-characters.md)
 - **Hair stays under hats**: it no longer pokes out through them.
 - **Eyelashes that fit the eyes**: where a character's own lashes can't be used, the stand-in ones were made for wider eyes and reached past the corners of Lucia's, a brown smudge towards her temples. They are now fitted to the width of each eye.
 
@@ -415,13 +430,13 @@ Your own models with all their pictures in the game, shadows and the time of day
 
 **Map Editor**
 
-- **Shadows**: objects cast shadows in the sun, as in the game, about 300 metres around where you look. **Shadows** below **Time of day** turns them off. See [Time of day](docs/09-map.md#time-of-day)
+- **Shadows**: objects cast shadows in the sun, as in the game, about 300 metres around where you look. **Shadows** below **Time of day** turns them off. See [Time of day](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#time-of-day)
 - **The model search keeps up with your typing**: the search under **Add object** looked through the map's some 318,000 models at every key while the window waited. It now looks in the background and shows the answer to the last key.
 - **The search boxes take typing**: clicking into the model search under **Add object**, or the place box under **Go to**, didn't put the cursor in it, so nothing could be typed there.
-- **Every material its own picture in the game**: your own models wore one picture in the game, that of their first material. Now each material wears its own, as in the Map Editor, and see-through parts of a picture (leaves, fences, trusses drawn on flat cards) are cut out. Their colours are the picture's own: the game's concrete no longer greys them. Checked in the game with a Forza stage made of 13 materials. **Save the map mod again** and install it again to get it. See [Your own models](docs/09-map.md#your-own-models)
+- **Every material its own picture in the game**: your own models wore one picture in the game, that of their first material. Now each material wears its own, as in the Map Editor, and see-through parts of a picture (leaves, fences, trusses drawn on flat cards) are cut out. Their colours are the picture's own: the game's concrete no longer greys them. Checked in the game with a Forza stage made of 13 materials. **Save the map mod again** and install it again to get it. See [Your own models](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#your-own-models)
 - **Your own model from an .obj**: **Your own model (.glb or .obj)…** takes an .obj too, with its .mtl and its pictures (PNG, JPEG, TGA, BMP or DDS). It is made into a .glb with the pictures in it.
 - **Your own models show their pictures** in the Map Editor: a .glb with its pictures inside it, as Blender exports them, was drawn in plain colours.
-- **Time of day**: the sun, the sky, the haze and the light follow the time you pick, and at night the street lights glow. The view has a sky now, and its colours are toned as a camera would take them, so sunlit walls no longer turn flat white. See [Time of day](docs/09-map.md#time-of-day)
+- **Time of day**: the sun, the sky, the haze and the light follow the time you pick, and at night the street lights glow. The view has a sky now, and its colours are toned as a camera would take them, so sunlit walls no longer turn flat white. See [Time of day](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#time-of-day)
 
 **Mods**
 
@@ -498,13 +513,13 @@ Converted cars were looked at in the game: paint, cabin, gauges, lamps, license 
 
 **New**
 
-- **Animation Editor**: play and change the game's clips, or import movement from a .glb, .gltf or binary .fbx. Playing a changed clip in the game has not been tested yet. See [Animation Editor](docs/11-animations.md)
+- **Animation Editor**: play and change the game's clips, or import movement from a .glb, .gltf or binary .fbx. Playing a changed clip in the game has not been tested yet. See [Animation Editor](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-animations.md)
 - **Car Tuning Shop**: run a car on the rollers and watch its power and torque as it pulls through the gears. Change torque and gearing, try performance upgrades, and save tunes. Whether a tuned car drives as the dyno shows has not been tested in the game yet. See [Car Tuning Shop](docs/09-tuning.md)
 - **Car Converter**: convert cars from FiveM packs or Need for Speed Unbound model packs. Neither has been tested in the game yet. See [Car Converter](docs/07-cars.md)
-- **Character Editor**: put pictures or tattoos on a character's face, or replace the face picture. Their appearance in the game has not been tested yet. See [Skin and face tattoos](docs/11-characters.md#skin-and-face-tattoos)
-- **Map Editor**: edit pedestrian navigation and take out collision surfaces. These edits have not been tested in the game yet. The navigation editor changes existing ground; it does not make new walking ground on added platforms. See [Map Editor](docs/09-map.md)
-- **Outfit Editor**: print your own pictures on the front or back of clothes. Their appearance when worn in the game has not been tested yet. See [Pictures on clothes](docs/11-outfits.md#pictures-on-clothes)
-- **Reading the game ahead**: the app reads character, outfit and map data in the background, so those editors open sooner. A map area you have not viewed may still take seconds to about two minutes the first time. See [Reading the game ahead](docs/02-setup.md#reading-the-game-ahead)
+- **Character Editor**: put pictures or tattoos on a character's face, or replace the face picture. Their appearance in the game has not been tested yet. See [Skin and face tattoos](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-characters.md#skin-and-face-tattoos)
+- **Map Editor**: edit pedestrian navigation and take out collision surfaces. These edits have not been tested in the game yet. The navigation editor changes existing ground; it does not make new walking ground on added platforms. See [Map Editor](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md)
+- **Outfit Editor**: print your own pictures on the front or back of clothes. Their appearance when worn in the game has not been tested yet. See [Pictures on clothes](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-outfits.md#pictures-on-clothes)
+- **Reading the game ahead**: the app reads character, outfit and map data in the background, so those editors open sooner. A map area you have not viewed may still take seconds to about two minutes the first time. See [Reading the game ahead](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/02-setup.md#reading-the-game-ahead)
 - **Livery Editor**: put your own pictures on a car and see them in the editor. Far-away models stay plain, and some cars cannot take a livery. See [Livery Editor](docs/09-livery.md)
 - **Add-on cars**: install a converted car under its own model name; the game car it is built on stays as it is. They can be spawned by name, but driving and traffic behavior have not been checked. See [Adding cars without replacing a stock model](docs/18-add-on-vehicles.md)
 - **Car Converter**: a Forza car's own livery, including numbers and window banners, comes along on the paint and glass. See [Car Converter](docs/07-cars.md)
@@ -536,8 +551,8 @@ This is a hotfix for 0.5.0.
 
 **New editors**
 
-- **Map Editor**: the whole map in 3D, with every level of detail and layers for roads, lights, sea, collision and navigation. Move, turn, resize, copy, remove and add objects. Add your own models from Blender (.glb) to build places of your own. See [Map Editor](docs/09-map.md)
-- **Outfit Editor**: other clothes and colours for the outfits of any character, and your own clothes from Forza Horizon 6, Blender or a downloaded model. See [Outfit Editor](docs/11-outfits.md)
+- **Map Editor**: the whole map in 3D, with every level of detail and layers for roads, lights, sea, collision and navigation. Move, turn, resize, copy, remove and add objects. Add your own models from Blender (.glb) to build places of your own. See [Map Editor](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md)
+- **Outfit Editor**: other clothes and colours for the outfits of any character, and your own clothes from Forza Horizon 6, Blender or a downloaded model. See [Outfit Editor](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/11-outfits.md)
 - **Scripts**: Lua scripts that run in the game. See [Scripts](docs/09-scripts.md)
 
 **Menu Editor**
@@ -560,7 +575,7 @@ This is a hotfix for 0.5.0.
 
 **New editors**
 
-- **Lighting Editor**: change the light of every weather and part of the day, and the colour, brightness and reach of car lights. See [Lighting Editor](docs/09-lighting.md)
+- **Lighting Editor**: change the light of every weather and part of the day, and the colour, brightness and reach of car lights. See [Lighting Editor](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-lighting.md)
 - **Wheel Editor**: other rims, tyres, rim colours and finishes, sizes, camber and stance for any vehicle. See [Wheel Editor](docs/09-wheel-editor.md)
 - **UV Editor**: move, turn and resize the parts of a model on its texture, with the model beside it. See [UV Editor](docs/09-uv-editor.md)
 

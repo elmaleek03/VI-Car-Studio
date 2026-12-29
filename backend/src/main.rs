@@ -1,4 +1,4 @@
-//! gta6ts-core: the backend of Vice City Studio.
+//! gta6ts-core: the backend of VICS - VI Car Studio.
 //!
 //! One process per request. Every command prints one JSON document on stdout; progress goes to stderr as
 //! `{"progress":{"phase":..,"done":..,"total":..}}` lines, and a failure prints `{"error":"..."}` on stdout and
@@ -55,21 +55,6 @@
 //!   forza-baseline  <car.zip>.. --out src/forza_stock.bin      (sizes and checksums of the game's own cars, built in)
 //!   forza-inventory <car.zip>.. --out <jsonl>                  (files, scene and upgrade ids of cars, for studying them)
 //!   forza-survey    <car.zip>.. --stock <folder> --out <jsonl> (every model that isn't the game's own, and how it differs)
-//!   map-serve       --game G --work W                          (the world: requests on stdin, answers on stdout: map.rs)
-//!   index           --game G --work W [--parts people,map]   (builds ahead what the pages build when first opened:
-//!                   index.rs; `stop` on stdin stops it, exit code 3)
-//!   characters      --game G --work W
-//!   character-parts --game G --work W <name>
-//!   face-skins      --game G --work W <name>                   (the store textures its heads are painted with: skin.rs)
-//!   character-glb   --game G --work W <name> [--parts off,off,..] [--outfit N] [--no-hair]
-//!                   (dressed in the colours of its outfit N, with skin and hair: people.rs)
-//!   anim-dicts      --game G --work W [--find words] [--limit N]   (the clip dictionaries of anim.rpf: anim.rs)
-//!   anim-clips      --game G --work W <dictionary>            (its clips: length, windows, root motion)
-//!   anim-glb        --game G --work W <dictionary> <clip> --character <name> [--outfit N] [--root-motion]
-//!                   [--plan plan.json] --out file.glb      (the character with the clip, as edited by the plan)
-//!   anim-file       <file.glb|.gltf|.fbx>                     (its animations and bones: motion.rs)
-//!   anim-build      --game G --work W --plan plan.json --out <mod folder> [--names names.txt]
-//!                   (the dictionary with the plan's clips changed, as <mod>/anim.rpf/.../<name>.zcd)
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -81,50 +66,34 @@ use serde_json::json;
 
 use openvi_formats as ovf;
 
-mod anim;
 mod backfire;
 mod audio_file;
 mod bank;
 mod car_convert;
-mod collision;
-mod decor;
-mod fabric;
-mod hairdye;
 mod fitted;
 mod fivem;
+mod fbx;
 mod forza;
 mod forza_lock;
 mod forza_parts;
 mod forza_sound;
 mod fsb5;
-mod garment;
-mod garment_source;
 mod gtav_sound;
 mod geometry_edit;
 mod grains;
-mod index;
-mod kit;
-mod layers;
 mod livery;
-mod map;
 mod looks;
 mod mesh_store;
 mod opus;
 mod parts;
-mod motion;
-mod navmesh;
 mod obj_glb;
 mod kn5;
 mod nfs;
-mod people;
-mod presets;
 mod shine;
-mod skin;
+mod save_model;
 mod sounds;
-mod strands;
 mod toc;
 mod vehicle;
-mod wear;
 mod wheel;
 mod whole;
 mod xma;
@@ -151,16 +120,9 @@ fn main() {
         }
         Err(error) => {
             println!("{}", json!({ "error": format!("{error:#}") }));
-            std::process::exit(if index::stopped() { index::STOPPED } else { 1 });
+            std::process::exit(1);
         }
     }
-}
-
-/// Writes a file aside and gives it its name once it is whole: one that is cut short would be read as if it were all.
-pub(crate) fn write_whole(to: &Path, data: &[u8]) -> Result<()> {
-    let aside = to.with_extension(format!("{}.tmp", std::process::id()));
-    std::fs::write(&aside, data)?;
-    Ok(std::fs::rename(&aside, to)?)
 }
 
 /// Parsed command line: positional words, `--key value` options, and bare `--flag`s.
@@ -410,17 +372,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             json!({ "out": out, "bytes": bytes.len() })
         }
 
-        "index" => {
-            let ctx = Ctx::from(&args)?;
-            index::run(&ctx.game, &ctx.work, args.opts.get("names").map(PathBuf::from), &args.list("parts"))?
-        }
-
-        "map-serve" => {
-            let ctx = Ctx::from(&args)?;
-            map::serve(ctx.game, ctx.work, args.opts.get("names").map(PathBuf::from))?;
-            json!({})
-        }
-
         "scan" => {
             let ctx = Ctx::from(&args)?;
             let id = args.word(0, "archive")?;
@@ -510,14 +461,14 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             let out = args.path("out")?;
             let name = args.opt("name")?;
             std::fs::create_dir_all(&out)?;
-            // a map model's key gives above its 40 bits its place in a drawable dictionary, from 1 (map.rs `model_key`)
+            // above its 40 bits a key can hold a model's place in a drawable dictionary, from 1
             if key >> 40 != 0 {
-                let (glb, member) = map::member_glb(&ctx.game, &ctx.work, args.word(0, "archive")?, key)?;
-                let (saved, textures) = map::place_glb(&glb, &out, name)?;
+                let (glb, member) = save_model::member_glb(&ctx.game, &ctx.work, args.word(0, "archive")?, key)?;
+                let (saved, textures) = save_model::place_glb(&glb, &out, name)?;
                 json!({ "out": saved, "member": member, "textures": textures })
             } else {
                 let glb = ovf::model::model_glb(&ctx.game, &ctx.work, &id, key)?;
-                let (saved, textures) = map::place_glb(&glb, &out, name)?;
+                let (saved, textures) = save_model::place_glb(&glb, &out, name)?;
                 json!({ "out": saved, "member": null, "textures": textures })
             }
         }
@@ -659,49 +610,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             json!({ "out": out, "changed": changed, "pieces": pieces })
         }
 
-        // A model of the user's own for the map (map.rs `own_model`).
-        "map-own" => {
-            let names = args.opts.get("names").map(PathBuf::from);
-            let instead = args.opts.get("as").map(String::as_str);
-            // --texture <hash> --size <w>x<h> --picture <png>: the glb's look goes into that texture of a store
-            let picture = match args.opts.get("texture") {
-                Some(hash) => {
-                    let (w, h) = args.opt("size")?.split_once('x').context("--size is <width>x<height>")?;
-                    Some(map::Picture { hash: u64::from_str_radix(hash, 16).context("--texture is 16 hex digits")?, width: w.parse().context("--size")?, height: h.parse().context("--size")?, out: args.path("picture")? })
-                }
-                None => None,
-            };
-            // --material <n|none>: only that material's meshes (a piece of the model; --part <n>: which, when they are
-            // split into several), --cutout keeping its picture's alpha; --collision: the piece that only carries the model's collision
-            let piece = match args.opts.get("material") {
-                _ if args.flag("collision") => {
-                    // --box <six numbers>: what of the model it makes solid, its low corner and its high one
-                    let solid = args.opts.get("box").map(|b| -> Result<_> {
-                        let v: Vec<f32> = b.split(',').map(str::parse).collect::<std::result::Result<_, _>>().context("--box takes six numbers")?;
-                        let v: [f32; 6] = v.try_into().map_err(|_| anyhow::anyhow!("--box takes six numbers"))?;
-                        Ok(([v[0], v[1], v[2]], [v[3], v[4], v[5]]))
-                    });
-                    Some(map::Piece { material: None, part: 0, joined: false, cutout: false, collision: true, solid: solid.transpose()? })
-                }
-                Some(m) => Some(map::Piece {
-                    material: if m == "none" { None } else { Some(m.parse().context("--material is a number or none")?) },
-                    part: args.opts.get("part").map_or(Ok(0), |v| v.parse()).context("--part")?,
-                    joined: args.flag("joined"),
-                    cutout: args.flag("cutout"),
-                    collision: false,
-                    solid: None,
-                }),
-                None => None,
-            };
-            map::own_model(&args.path("game")?, names, &args.path("gltf")?, args.opt("name")?, args.opt("carrier")?, &args.path("out")?, instead, picture.as_ref(), piece.as_ref())?
-        }
-
-        // A .glb of several objects taken apart: each different mesh a .glb in --out, and where each object stands.
-        "map-scene" => map::scene::apart(&args.path("gltf")?, &args.path("out")?)?,
-
-        // The pieces an own model is built in: the collision (--solid none|box|boxes), then one a material.
-        "map-own-pieces" => map::own_pieces(&args.path("gltf")?, map::Solid::named(args.opts.get("solid").map(String::as_str))?)?,
-
         // A rim or tyre of a glTF in the place of one of the game's wheel models (wheel.rs).
         "wheel-build" => {
             let names = args.opts.get("names").map(PathBuf::from);
@@ -719,12 +627,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
                 }
             };
             wheel::build(&args.path("game")?, names, &args.path("model")?, args.opt("as")?, args.flag("tyre"), args.flag("flip"), face, args.opts.get("mesh").map(String::as_str), colours, &args.path("out")?)?
-        }
-
-        // Props of an archive that no map places, which an own model can take the place of (see map-own --as).
-        "map-donors" => {
-            let names = args.opts.get("names").map(PathBuf::from);
-            map::donors(&args.path("game")?, &args.path("work")?, names, args.opt("archive")?)?
         }
 
         // A glTF of any topology (vicerpf's glTF of this entry, remodelled) put into the entry's own buffers.
@@ -1105,146 +1007,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
         }
 
         "name-hash" => json!({ "hashes": args.words.iter().map(|w| parts::name_hash(w)).collect::<Vec<_>>() }),
-
-        "characters" => {
-            let ctx = Ctx::from(&args)?;
-            json!({ "characters": ovf::characters::character_list(&ctx.game, &ctx.work, progress)? })
-        }
-
-        "face-skins" => {
-            let ctx = Ctx::from(&args)?;
-            ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-            skin::faces(&ctx.game, &ctx.work, args.word(0, "name")?)?
-        }
-
-        "character-parts" => {
-            let ctx = Ctx::from(&args)?;
-            ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-            serde_json::to_value(people::parts(&ctx.game, &ctx.work, args.word(0, "name")?)?)?
-        }
-
-        "character-glb" => {
-            let ctx = Ctx::from(&args)?;
-            let parts: Option<Vec<u64>> = args
-                .opts
-                .get("parts")
-                .map(|list| list.split(',').filter(|s| !s.is_empty()).map(parse_u64).collect())
-                .transpose()?;
-            ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-            for archive in people::COLOURS {
-                // without it some colours are missing, no more
-                if let Err(error) = ctx.ensure_scanned(archive) {
-                    eprintln!("{archive}: {error:#}");
-                }
-            }
-            let outfit = args.opts.get("outfit").map_or(Ok(0), |v| v.parse()).context("--outfit")?;
-            let glb = people::glb(&ctx.game, &ctx.work, args.word(0, "name")?, parts.as_deref(), outfit, !args.flag("no-hair"))?;
-            json!({ "glb": glb })
-        }
-
-        // The Animation Editor's (anim.rs).
-        "anim-file" => {
-            let m = motion::read(Path::new(args.word(0, "file")?), args.opts.get("animation").map(String::as_str))?;
-            json!({
-                "animations": m.animations.iter().map(|(n, s)| json!({ "name": n, "seconds": s })).collect::<Vec<_>>(),
-                "bones": m.nodes.iter().map(|n| &n.name).collect::<Vec<_>>(),
-            })
-        }
-        "anim-dicts" | "anim-clips" | "anim-glb" | "anim-build" => {
-            let ctx = Ctx::from(&args)?;
-            ctx.ensure_scanned(anim::ARCHIVE)?;
-            if args.opts.contains_key("plan") {
-                // the game's skeleton, for a movement from another one
-                ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-                sixng_core::names::set_work_dir(&ctx.work);
-            }
-            let plan = || -> Result<anim::Plan> {
-                let at = args.path("plan")?;
-                serde_json::from_slice(&std::fs::read(&at).with_context(|| format!("reading {}", at.display()))?).context("--plan")
-            };
-            match command.as_str() {
-                "anim-dicts" => {
-                    let limit = args.opts.get("limit").map_or(Ok(500), |v| v.parse()).context("--limit")?;
-                    anim::dictionaries(&ctx.game, &ctx.work, args.opts.get("find").map_or("", String::as_str), limit)?
-                }
-                "anim-clips" => anim::clips(&anim::Dict::load(&ctx.game, &ctx.work, args.word(0, "dictionary")?)?),
-                "anim-glb" => {
-                    let d = anim::Dict::load(&ctx.game, &ctx.work, args.word(0, "dictionary")?)?;
-                    let clip = args.word(1, "clip")?;
-                    let (parsed, report) = if args.opts.contains_key("plan") {
-                        let p = plan()?;
-                        let d = anim::with_new_clips(d, &p.clips)?;
-                        let (bytes, report) = anim::apply(&ctx.game, &d, &p.clips)?;
-                        (anim::Dict::from_bytes(&d.id, bytes)?.parsed, json!(report))
-                    } else {
-                        (d.parsed, json!(null))
-                    };
-                    let character = args.opt("character")?;
-                    ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-                    for archive in people::COLOURS {
-                        if let Err(error) = ctx.ensure_scanned(archive) {
-                            eprintln!("{archive}: {error:#}");
-                        }
-                    }
-                    let outfit = args.opts.get("outfit").map_or(Ok(0), |v| v.parse()).context("--outfit")?;
-                    let glb = people::glb(&ctx.game, &ctx.work, character, None, outfit, !args.flag("no-hair"))?;
-                    let mut r = anim::add_animation(&glb, &parsed, clip, args.flag("root-motion"), &args.path("out")?)?;
-                    r["edits"] = report;
-                    r
-                }
-                _ => anim::build(&ctx.game, &ctx.work, args.opts.get("names").map(PathBuf::from), &plan()?, &args.path("out")?)?,
-            }
-        }
-
-        // GTA V clothes in a folder (fivem/clothes.rs)
-        "fivem-clothes" => fivem::clothes::list(Path::new(args.word(0, "folder")?))?,
-
-        // Clothes from outside the game (garment.rs): what is in a file, which of the game's can be replaced, and the
-        // new one, as a picture and as files for a mod.
-        "garment-parts" => garment::parts_of(Path::new(args.word(0, "file")?))?,
-        "garment-places" | "garment-build" | "garment-pictures" => {
-            let ctx = Ctx::from(&args)?;
-            let names = args.opts.get("names").map(PathBuf::from);
-            ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-            if command == "garment-places" {
-                garment::places_for(&ctx.game, &ctx.work, names, args.opt("fit")?)?
-            } else if command == "garment-pictures" {
-                garment::small_pictures(&ctx.game, &ctx.work, names, &args.path("plan")?)?
-            } else {
-                let at = args.path("plan")?;
-                let plan = serde_json::from_slice(&std::fs::read(&at).with_context(|| format!("reading {}", at.display()))?).context("--plan")?;
-                let path = |name: &str| args.opts.get(name).map(PathBuf::from);
-                garment::build(&ctx.game, &ctx.work, names, &plan, path("preview").as_deref(), path("out").as_deref(), path("layout").as_deref(), path("prints").as_deref())?
-            }
-        }
-
-        // The Outfit Editor's (wear.rs).
-        "outfit-characters" | "outfit-wardrobe" | "outfit-closet" | "outfit-palettes" | "outfit-look" | "outfit-build" | "outfit-check" => {
-            let ctx = Ctx::from(&args)?;
-            let names = args.opts.get("names").map(PathBuf::from);
-            ctx.ensure_scanned(ovf::characters::CHARACTER_PARTS)?;
-            if command != "outfit-characters" {
-                for archive in people::COLOURS {
-                    // without it some colours are missing, no more
-                    if let Err(error) = ctx.ensure_scanned(archive) {
-                        eprintln!("{archive}: {error:#}");
-                    }
-                }
-            }
-            let plan = || -> Result<Vec<u8>> {
-                let at = args.path("plan")?;
-                std::fs::read(&at).with_context(|| format!("reading {}", at.display()))
-            };
-            match command.as_str() {
-                "outfit-characters" => wear::characters(&ctx.game, &ctx.work, names)?,
-                "outfit-wardrobe" => wear::wardrobe(&ctx.game, &ctx.work, names, args.word(0, "character")?)?,
-                "outfit-closet" => wear::closet(&ctx.game, &ctx.work, names, args.opt("fit")?)?,
-                "outfit-palettes" => json!({ "palettes": ovf::outfits::palettes(&ctx.game, &ctx.work)? }),
-                "outfit-look" => json!({ "glb": wear::picture(&ctx.game, &ctx.work, names, &serde_json::from_slice(&plan()?).context("--plan")?)? }),
-                "outfit-build" => wear::build(&ctx.game, &ctx.work, names, &serde_json::from_slice(&plan()?).context("--plan")?, &args.path("out")?)?,
-                _ => wear::check(&ctx.game, &ctx.work, names)?,
-            }
-        }
 
         // The Sound Editor's (sounds.rs).
         "sound-look" => sounds::look(&args.path("file")?)?,

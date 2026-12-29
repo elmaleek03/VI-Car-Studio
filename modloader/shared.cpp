@@ -69,7 +69,7 @@ void tell(const std::wstring& what) {
     int n = WideCharToMultiByte(CP_UTF8, 0, what.c_str(), -1, nullptr, 0, nullptr, nullptr);
     std::string s(static_cast<size_t>(n), 0);
     WideCharToMultiByte(CP_UTF8, 0, what.c_str(), -1, &s[0], n, nullptr, nullptr);
-    s = "Vice City Studio: " + std::string(s.c_str()) + "\n";
+    s = "VICS: " + std::string(s.c_str()) + "\n";
     DWORD put = 0;
     HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
     if (err && err != INVALID_HANDLE_VALUE) WriteFile(err, s.data(), static_cast<DWORD>(s.size()), &put, nullptr);
