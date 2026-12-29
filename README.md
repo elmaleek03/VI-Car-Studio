@@ -111,7 +111,7 @@ The new launchers and the one-file exports pass our tests outside the game. They
 
 You need Windows 10 or 11 (64-bit) and your own copy of GTA VI (the Xbox Series build), run on the PC through Tequila, Vodka Continued, Suspect, Darner, Coroq, VCRR, VIctory or Larp.
 
-1. There are no releases of VICS yet: [build the installer yourself](#build-it-yourself), then run **VICS - VI Car Studio Setup.exe**. No administrator rights are needed.
+1. Download **VI-Car-Studio-…-Setup.exe** from the [newest release](https://github.com/elmaleek03/VI-Car-Studio/releases/latest) and run it. No administrator rights are needed.
 2. Windows may say it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.
 3. Open the app, go to **Game Setup** and press **Set up**.
 
@@ -148,7 +148,7 @@ Needs the .NET 8 SDK, Rust (stable), and CMake with the MSVC build tools.
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
-This builds the tools, the mod loader, the app and the installer, `dist\VICS - VI Car Studio Setup.exe`. For work on the app alone, run it once, then use `dotnet build` in `app\VICarStudio`.
+This builds the tools, the mod loader, the app and the installer, `dist\VICS - VI Car Studio Setup.exe`. `packaging\release.ps1` builds both apps this way and publishes them as a release. For work on the app alone, run it once, then use `dotnet build` in `app\VICarStudio`.
 
 | Folder | What is in it |
 |---|---|

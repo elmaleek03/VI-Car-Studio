@@ -16,7 +16,7 @@
 - **Export as one file**, new on Windows: a mod as one `.dll` for the Windows launchers, or one `.so` for PengVIn on Linux, for people without VICS. See [One file for others](docs/13-mods.md#one-file-for-others)
 - **A new paint alone is saved** by the Part Editor on Windows. Before, **Save mod** lit up and did nothing, and the colour was lost without a question
 - **Smaller source**: what was left of Vice City Studio's other editors is out, with the parts of OpenVI and SixNG that were never built
-- **Check for updates** is hidden until VICS has releases of its own
+- **Check for updates** is hidden for now: get new versions from the releases page
 - **From Vice City Studio 0.7.2 and 0.7.3**: all their fixes for converted cars, cams and longer flames in the Car Tuning Shop, and plugins from vicecitymodz.com. See below. **Convert a car again** to get the converter's
 - **The driver sits where the model has its cabin**, as in Vice City Studio. **Steering wheel to the other side** is gone from the Linux app: it turned over far more of a model than its cabin. A model with its steering wheel on the right keeps it there
 

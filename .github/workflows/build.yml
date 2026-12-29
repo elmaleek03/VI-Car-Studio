@@ -1,14 +1,12 @@
 name: build
 
 # Builds both apps from a fresh checkout, the way a release is built. The packages are kept for a week.
-# release.yml runs this too, and publishes what comes out.
+# It takes some 45 minutes, so it runs for pull requests and when started by hand (Actions, build, Run workflow), not for each push.
+# Releases are built on a PC by packaging/release.ps1; release.yml can make one here instead, with this.
 #
 # Kept safe: every action is pinned to a commit (Dependabot proposes newer ones), no job can write to the repository, no
 # credentials stay in the checkout, and nothing comes from a cache another run could have filled.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "docs/images/**", ".github/ISSUE_TEMPLATE/**"]
   pull_request:
   workflow_dispatch:
   workflow_call:

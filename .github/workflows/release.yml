@@ -1,11 +1,11 @@
 name: release
 
-# Pushing a tag like v0.1.0 builds both apps and publishes them as a release, with the newest entry of CHANGELOG.md as its text.
+# Releases are made on a PC by packaging/release.ps1. This does the same on GitHub, started by hand on a tag like v0.1.0 that has no
+# release yet: it builds both apps and publishes them, with the newest entry of CHANGELOG.md as the text.
 # The tag has to be the version in VICarStudio.csproj, which is what the app compares when it looks for updates, and its commit on main.
 # Only the last job can write, and it runs nothing of what was built. It starts as a draft, so nobody gets half a release.
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
 
 permissions: {}
 
