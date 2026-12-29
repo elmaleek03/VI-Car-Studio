@@ -8,6 +8,7 @@ $runs = [ordered]@{
     sharedcoroq = 'harness', 'victory-image-test.dll sharedcoroq "{0}\a game"'
 }
 foreach ($v in 'LARP_GAME_DIR', 'DARNER_GAME_DIR', 'SUSPECT_NATIVE_GAME_DIR', 'LARP_GAME_EXE') { $runs["native $v"] = 'nativegame', $v }
+foreach ($v in 'off', 'changed') { $runs["native check $v before"] = 'nativegame', "SUSPECT_NATIVE_GAME_DIR $v" }
 $going = foreach ($name in $runs.Keys) {
     $dir = "$Work\$name"
     New-Item -ItemType Directory -Force "$dir\a game", "$dir\mods" | Out-Null

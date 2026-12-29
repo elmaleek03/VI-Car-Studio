@@ -39,7 +39,7 @@
 #include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"8"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner
+#define VCS_LOADER_VERSION L"9"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it
 
 namespace {
 
@@ -258,6 +258,32 @@ DWORD findCode(const uint8_t* hdr, const uint8_t* pat, size_t n) {
     return hits == 1 ? found : 0;
 }
 
+// Vice City Studio: whether kSigCheck stands at `p`, as the game has it or turned off by somebody else before us: one of the ways to
+// make dl 0 (xor dl,dl or mov dl,0, and a nop) in place of its `sete dl`.
+const size_t kSigSet = 5;  // where `sete dl` is in it
+bool sigOff(const uint8_t* p) {
+    static const uint8_t ways[][3] = {{0x30, 0xD2, 0x90}, {0x32, 0xD2, 0x90}, {0x31, 0xD2, 0x90}, {0x33, 0xD2, 0x90}, {0xB2, 0x00, 0x90}, {0x90, 0x30, 0xD2}, {0x90, 0x31, 0xD2}, {0x90, 0xB2, 0x00}};
+    if (memcmp(p, kSigCheck, kSigSet) != 0 || p[8] != kSigCheck[8]) return false;
+    for (auto& w : ways)
+        if (memcmp(p + kSigSet, w, 3) == 0) return true;
+    return false;
+}
+
+// The RVA of the only signature check in the image mapped at `hdr`, on or off, or 0.
+DWORD findSigCheck(const uint8_t* hdr) {
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(hdr + reinterpret_cast<const IMAGE_DOS_HEADER*>(hdr)->e_lfanew);
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    DWORD found = 0, hits = 0;
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++) {
+        if (!(sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        DWORD len = (std::min)(sec[i].Misc.VirtualSize, sec[i].SizeOfRawData);
+        const uint8_t* p = hdr + sec[i].VirtualAddress;
+        for (DWORD j = 0; j + sizeof kSigCheck <= len; j++)
+            if (p[j] == kSigCheck[0] && (memcmp(p + j, kSigCheck, sizeof kSigCheck) == 0 || sigOff(p + j))) { found = sec[i].VirtualAddress + j; hits++; }
+    }
+    return hits == 1 ? found : 0;
+}
+
 // The process's own command line, from its PEB: VIctory answers GetCommandLineW with the title's.
 std::wstring processCommandLine() {
     auto peb = reinterpret_cast<PEB*>(NtCurrentTeb()->ProcessEnvironmentBlock);
@@ -379,7 +405,7 @@ void readLayout(const uint8_t* mapped) {
     l->slotW = importSlot(hdr, "CreateFileW");
     l->slot2 = importSlot(hdr, "CreateFile2");
     logf(L"entry RVA 0x%X, CreateFileW slot 0x%X, CreateFile2 slot 0x%X", l->entryRva, l->slotW, l->slot2);
-    l->sigRva = findCode(hdr, kSigCheck, sizeof kSigCheck);
+    l->sigRva = findSigCheck(hdr);
     logf(L"archive signature switch RVA 0x%X", l->sigRva);
     if (orig) FreeLibrary(orig);
     l->titleExe = rootExe;
@@ -396,6 +422,10 @@ void patchSignatureCheck(uint8_t* base) {
         return;
     }
     uint8_t* at = base + sigRva;
+    if (sigOff(at)) {
+        logf(L"archive signature check already off at %p: another mod or the port did it", at);
+        return;
+    }
     if (memcmp(at, kSigCheck, sizeof kSigCheck) != 0) {
         logf(L"archive signature switch: unexpected bytes, not patched");
         return;
@@ -506,10 +536,26 @@ bool isTitle(const uint8_t* at, size_t size) {
         if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 || dos->e_lfanew > 0x800) return false;
         auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(at + dos->e_lfanew);
         if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 || nt->OptionalHeader.SizeOfImage > size) return false;
-        return findCode(at, kSigCheck, sizeof kSigCheck) != 0;
+        return findSigCheck(at) != 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
+}
+
+// Whether the program of this process is the title, whatever others have changed in its code by now: a Native engine's is made from the
+// game's own executable and keeps its date and its first section.
+bool isTitleProgram(const uint8_t* at) {
+    if (at != reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr))) return false;
+    std::wstring exe = titleWithoutArgument();
+    HMODULE orig = exe.empty() ? nullptr : LoadLibraryExW(exe.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!orig) return false;
+    auto headers = [](const uint8_t* p) { return reinterpret_cast<const IMAGE_NT_HEADERS64*>(p + reinterpret_cast<const IMAGE_DOS_HEADER*>(p)->e_lfanew); };
+    auto a = headers(at), b = headers(reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(orig) & ~uintptr_t(3)));
+    auto x = IMAGE_FIRST_SECTION(a), y = IMAGE_FIRST_SECTION(b);
+    bool same = a->FileHeader.TimeDateStamp && a->FileHeader.TimeDateStamp == b->FileHeader.TimeDateStamp && x->VirtualAddress == y->VirtualAddress && x->Misc.VirtualSize == y->Misc.VirtualSize;
+    FreeLibrary(orig);
+    if (same) logf(L"the program is the title, though its code was changed before this loader came");
+    return same;
 }
 
 // Whether an executable's file may start at `at`.
@@ -565,7 +611,7 @@ void lookThroughMemory(std::vector<const uint8_t*>& titles, std::vector<const ui
         MEMORY_BASIC_INFORMATION h;
         if (!VirtualQuery(start, &h, sizeof h) || h.State != MEM_COMMIT || (h.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return;
         if (!startsImage(start)) return;  // may become one later
-        if (!isTitle(start, size)) { others.push_back(start); return; }
+        if (!isTitle(start, size) && !isTitleProgram(start)) { others.push_back(start); return; }
         if (g_done) return;
         if (const Layout* l = g_layout; !l->slotW && !l->slot2) readLayout(start);
         titles.push_back(start);

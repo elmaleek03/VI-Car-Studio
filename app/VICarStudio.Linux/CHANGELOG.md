@@ -1,5 +1,9 @@
 # VICS - VI Car Studio for Linux
 
+## 0.2.1-linux.1 (2026-12-29)
+
+- **Export for Windows**: the `.dll` also works when another mod has turned off the game's check of archive signatures before it, as can happen on Suspect. Before, the car mods did nothing then. Export your mods again. Not tried in the running game yet.
+
 ## 0.2.0-linux.1 (2026-12-29)
 
 - **Wipers on converted cars**: the game car's wipers now go on the new windscreen, set to its slope, and clear the rain there. The model's own, which can't move, come off. Save the car again to get them. Not tried in the running game yet.

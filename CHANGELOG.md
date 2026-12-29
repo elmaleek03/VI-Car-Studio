@@ -1,3 +1,7 @@
+## VICS 0.2.1 - 2026-12-29
+
+- **Car mods did nothing on Suspect when another mod came first**: when something else had already turned off the game's check of archive signatures, the mod loader didn't recognise the game and the game opened its own archives. Mod loader 9 does. Not tried in the running game yet. Install the mod loader again, and export mods in one DLL again: each has the loader in it.
+
 ## VICS 0.2.0 - 2026-12-29
 
 - **A spawner in the game**: F7 opens a menu with your wheel setups, your new cars and every vehicle, with a search. For the Windows launchers. Not tried in the running game yet

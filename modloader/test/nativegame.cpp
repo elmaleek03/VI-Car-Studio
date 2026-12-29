@@ -1,6 +1,7 @@
 // A stand-in for the program of a Native engine (Tequila, Vodka Continued, Darner, Suspect): the title itself, made into a program
 // Windows starts, which loads the mods before the title's own code runs and gets the game's folder in a variable only.
-//   nativegame.exe <folder with vicerpf_mods.dll> <the variable>
+//   nativegame.exe <folder with vicerpf_mods.dll> <the variable> [off | changed]
+// off: another mod has turned the signature check off before; changed: its code is another one there, so nothing can be told by it.
 // The game folder is <folder>\native game, which holds a copy of this program as the title's own executable.
 #include <windows.h>
 #include <cstdio>
@@ -48,10 +49,18 @@ int wmain(int argc, wchar_t** argv) {
     }
     bool exe = wcscmp(argv[2], L"LARP_GAME_EXE") == 0;
     SetEnvironmentVariableW(argv[2], (exe ? game + sep + L"game_scarlett_master.exe" : game).c_str());
+    std::wstring before = argc > 3 ? argv[3] : L"";
+    if (!before.empty()) {
+        auto at = const_cast<unsigned char*>(g_sig) + (before == L"off" ? 5 : 0);
+        DWORD was;
+        VirtualProtect(at, 3, PAGE_EXECUTE_READWRITE, &was);
+        memcpy(at, before == L"off" ? "\x30\xD2\x90" : "\xCC\xCC\xCC", 3);
+        VirtualProtect(at, 3, was, &was);
+    }
     if (!LoadLibraryW((mods + sep + L"vicerpf_mods.dll").c_str())) { printf("FAIL: vicerpf_mods.dll did not load\n"); return 1; }
     // at once: the title runs as soon as the mods are loaded
     const volatile unsigned char* s = g_sig;
-    bool patched = s[5] == 0x30 && s[6] == 0xD2 && s[7] == 0x90;
+    bool patched = before == L"changed" || s[5] == 0x30 && s[6] == 0xD2 && s[7] == 0x90;
     std::string a = first(game + sep + L"common.rpf"), b = first(game + sep + L"other.rpf");
     bool ok = patched && a == "MOD" && b == "OTHER";
     printf("%s: the program is the title, its folder in %S: common.rpf read %s, other.rpf read %s, signature check %s\n", ok ? "PASS" : "FAIL", argv[2], a.c_str(), b.c_str(), patched ? "off" : "on");

@@ -89,6 +89,10 @@ never be VCS's: 0.7.1 is higher than 0.1.0, so its installer would be offered as
   - **Native engines** (Tequila, Vodka Continued, Darner, Suspect): the process's main module is the title, with sections `.pcdata` and `.pctext` added and nothing of
     the original moved. Its header names the engine's entry point, so the title's own is read from `game_scarlett_master.exe`. That may be named only by a variable
     (`LARP_GAME_DIR`, `DARNER_GAME_DIR`, `SUSPECT_NATIVE_GAME_DIR`, …). Loader 7 does both; `modloader/test/nativegame.cpp` checks it with a stand-in.
+    Up to loader 8 the title was known only by the untouched bytes of its signature check. Where another mod or the port had turned the check off first, it
+    was never found: the archives were built, but the game opened its own ("not the title: …" and nothing after it in the log; the log of a run on Suspect Native 3.1.0 looks like that,
+    2026-12-29; reproduced outside the game only). Loader 9 also takes the check when it is off, and the process's program by its date and first section. Suspect loads mods by name,
+    capitals first (`mods.rs`), before its own changes. Which mod had changed the check there isn't known: ViceHook alone doesn't (Dec 20 build).
 - The archive keys come from the user's own executable. vicerpf always needs `--exe`.
 
 ## Names and hashes
