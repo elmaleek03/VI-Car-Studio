@@ -36,8 +36,7 @@ if (-not $Built) {
     & "$root\modloader\test\run.ps1"; Test-Exit 'The test of the mod loader'
     New-Item -ItemType Directory -Force "$root\pengvin\bin\windows" | Out-Null
     Copy-Item "$root\third_party\vicerpf\target\release\vicerpf.exe", "$root\modloader\build\Release\vicerpf_mods.dll" "$root\pengvin\bin\windows"
-    # in a folder of WSL's own: what .NET leaves in obj on Windows isn't for Linux
-    wsl -e bash -lc 'set -e; w=$(mktemp -d); trap "rm -rf $w" EXIT; git -c safe.directory="*" archive HEAD | tar x -C $w; cp -r pengvin/bin $w/pengvin/; $w/app/VICarStudio.Linux/package.sh; cp $w/dist/*.tar.gz dist/'
+    wsl -e bash packaging/pack-linux.sh
     Test-Exit 'Packing the Linux app'
 }
 

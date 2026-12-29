@@ -10,3 +10,4 @@
 /app/VICarStudio.Linux/** text eol=lf
 /app/VICarStudio.Linux.Check/** text eol=lf
 /pengvin/**/*.png -text
+/packaging/*.sh text eol=lf
