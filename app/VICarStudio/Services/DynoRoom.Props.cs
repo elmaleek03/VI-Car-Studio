@@ -20,13 +20,13 @@ public sealed partial class DynoRoom
     /// <summary>The app's logo, the picture on the flag and the banner; null when it can't be read.</summary>
     private static readonly Lazy<TextureModel?> Logo = new(() =>
     {
-        var file = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png");
+        var file = Path.Combine(AppContext.BaseDirectory, "Assets", "logo-wide.png");
         try { return File.Exists(file) ? TextureModel.Create(new MemoryStream(File.ReadAllBytes(file))) : null; }
         catch (Exception ex) { App.Log($"dyno logo: {ex.Message}"); return null; }
     });
 
-    /// <summary>The part of the logo that is shown: inside its round corners, about the letters.</summary>
-    private const float LogoU0 = 0.09f, LogoU1 = 0.91f, LogoV0 = 0.2f, LogoV1 = 0.8f;
+    /// <summary>The height of that picture for its width (tools/make_logo.py).</summary>
+    private const float LogoHigh = 0.75f;
 
     private static PBRMaterial LogoMaterial()
     {
@@ -43,19 +43,19 @@ public sealed partial class DynoRoom
         float width = max.X - min.X;
 
         // ---- the banner on the back wall, in a dark frame ----
-        float bw = 1.9f, bh = bw * (LogoV1 - LogoV0) / (LogoU1 - LogoU0);
+        float bw = 1.9f, bh = bw * LogoHigh;
         var frame = new MeshBuilder();
         const float bx = -0.9f, by = 2.0f;
         frame.AddBox(P(bx, by, back - 0.03f), bw + 0.12, bh + 0.12, 0.04);
         var banner = new MeshBuilder(true, true);
         float bz = back - 0.055f;
         banner.AddQuad(P(bx + bw / 2, by - bh / 2, bz), P(bx - bw / 2, by - bh / 2, bz), P(bx - bw / 2, by + bh / 2, bz), P(bx + bw / 2, by + bh / 2, bz),
-            new SDX.Vector2(LogoU0, LogoV1), new SDX.Vector2(LogoU1, LogoV1), new SDX.Vector2(LogoU1, LogoV0), new SDX.Vector2(LogoU0, LogoV0));
+            new SDX.Vector2(0, 1), new SDX.Vector2(1, 1), new SDX.Vector2(1, 0), new SDX.Vector2(0, 0));
         Add(Model(frame, Studio.Material(C(0.03f, 0.03f, 0.035f), 0.5f, 0.6f)));
         Add(new MeshGeometryModel3D { Geometry = banner.ToMesh(), Material = LogoMaterial(), CullMode = SDX.Direct3D11.CullMode.None });
 
         // ---- the flag: hung from a rod on the front wall, beside the fan, its cloth stirred by the fan's wind ----
-        float flagLong = 1.75f, flagHigh = flagLong * (LogoV1 - LogoV0) / (LogoU1 - LogoU0);
+        float flagLong = 1.75f, flagHigh = flagLong * LogoHigh;
         var corner = new V(-1.0f - flagLong, floor + 3.0f, front + 0.06f);
         var rod = new MeshBuilder();
         rod.AddCylinder(corner + new V(-0.1f, 0.03f, 0), corner + new V(flagLong + 0.1f, 0.03f, 0), 0.02, 12, true, true);
@@ -166,7 +166,7 @@ public sealed partial class DynoRoom
                 float folds = 0.025f * MathF.Sin(a * 9.4f) * (0.3f + d);
                 float ripple = d * (0.02f + 0.13f * wind) * (0.6f + 0.4f * MathF.Sin(a * 6.5f - time * (1.5f + 6 * wind) + d * 2.2f));
                 points.Add(flag.Corner + new V(flag.Long * a, -d * flag.High * (1 - 0.04f * wind * d), folds + ripple));
-                uv.Add(new SDX.Vector2(LogoU0 + (LogoU1 - LogoU0) * a, LogoV0 + (LogoV1 - LogoV0) * d));
+                uv.Add(new SDX.Vector2(a, d));
             }
         for (int j = 0; j < ClothDown; j++)
             for (int i = 0; i < ClothAlong; i++)
