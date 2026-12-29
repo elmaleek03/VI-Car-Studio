@@ -128,6 +128,13 @@ public sealed record PartState
     /// <summary>The stock pieces hidden for it: they come back when it is taken off.</summary>
     public IReadOnlyList<string> Replaces { get; init; } = Array.Empty<string>();
 
+    /// <summary>Combined with the other parts of this number into one, or null.</summary>
+    public int? Joined { get; init; }
+    /// <summary>The bone it was on before it was combined; null: it leads, the others came to it.</summary>
+    public string? JoinedFrom { get; init; }
+    /// <summary>One of the vehicle's own pieces, in a combined part: the piece itself (<see cref="Replaces"/>) is hidden for it.</summary>
+    public bool Twin { get; init; }
+
     /// <summary>What <see cref="Option"/> of an upgrade that is in none of the game's starts with.</summary>
     public const string Spare = "+";
 
@@ -151,7 +158,7 @@ public sealed record PartState
 public sealed record LampHome(PartPose Pose, bool Hidden, LampTune? Tune);
 
 /// <summary>The edits made to one vehicle: its parts, with undo, and what is saved of them.</summary>
-public sealed class PartProject
+public sealed partial class PartProject
 {
     private readonly Stack<(PartState[] Parts, string Key)> _undo = new();
     private readonly Stack<PartState[]> _redo = new();
@@ -246,7 +253,7 @@ public sealed class PartProject
             if (!cuts.TryGetValue(p.Id, out var c)) return new[] { p };
             if (c.Taken == null) return new[] { c.Left ?? p };
             made.Add(_nextId);
-            return new[] { c.Left!, c.Taken with { Id = _nextId++ } };
+            return new[] { c.Left!, Alone(c.Taken) with { Id = _nextId++ } };
         }).ToArray();
         Set(Without(now, cuts.Where(c => c.Value.Left == null).Select(c => c.Key).ToList()), "");
         return made;
@@ -258,14 +265,14 @@ public sealed class PartProject
         // an upgrade a converted car brought is kept: taken out of its option, it is beside the car
         var leaves = gone.Where(p => p.Option != null && !p.IsSpare).GroupBy(p => p.Option).SelectMany(g => g.Select(p => (p.Id, To: Leaving(g)(p)))).Where(x => x.To != null).ToDictionary(x => x.Id, x => x.To!);
         var left = parts.Where(p => !gone.Contains(p) || leaves.ContainsKey(p.Id)).Select(p => leaves.GetValueOrDefault(p.Id) ?? p).ToList();
-        var back = gone.SelectMany(p => p.Replaces).Except(left.SelectMany(p => p.Replaces)).ToHashSet();
+        var back = gone.Where(p => !p.Twin).SelectMany(p => p.Replaces).Except(left.SelectMany(p => p.Replaces)).ToHashSet();
         return left.Select(p => !p.IsStock || p.Light ? p : ids.Contains(p.Id) ? p with { Hidden = true } : p.OnCar && back.Contains(p.Bone) ? p with { Hidden = false } : p).ToArray();
     }
 
     /// <summary>Every part as the game has it.</summary>
     public void ResetAll()
     {
-        if (IsChanged) Set(Parts.Where(p => p.IsStock).Select(p => p with { Hidden = false, Pose = PartPose.None, Tune = null, Home = null, Hides = null, Plate = null }).ToArray(), "");
+        if (IsChanged) Set(Parts.Where(p => p.IsStock).Select(p => p with { Hidden = false, Pose = PartPose.None, Tune = null, Home = null, Hides = null, Plate = null, Joined = null, JoinedFrom = null }).ToArray(), "");
     }
 
     // ---------- tuning options ----------
@@ -626,7 +633,7 @@ public sealed class PartProject
         var forza = Forza?.DeepClone();
         foreach (var u in forza?["upgrades"]?.AsArray() ?? new())
             if (u?["n"]?.ToString() is { } n) u["fitted"] = Parts.FirstOrDefault(p => p.Set == n) is { } p ? p.IsSpare ? null : p.Option ?? "on the car" : null;
-        var saved = new Saved(Vehicle, paint, Parts.Where(p => p.IsChanged || p.Was != null).Select(Keep).ToArray(), addOn, forza, Clean, Title, SeatsDown, Colour, Colour == null ? null : Shine, Coat, Cabin, DriverAhead);
+        var saved = new Saved(Vehicle, paint, Parts.Where(p => p.IsChanged || p.Was != null || p.Joined != null).Select(Keep).ToArray(), addOn, forza, Clean, Title, SeatsDown, Colour, Colour == null ? null : Shine, Coat, Cabin, DriverAhead);
         File.WriteAllText(path, JsonSerializer.Serialize(saved, Options));
     }
 
@@ -670,7 +677,7 @@ public sealed class PartProject
         foreach (var s in saved)
         {
             if (!s.IsStock) parts.Add(s with { Id = _nextId++ });
-            else if (parts.FindIndex(p => p.IsStock && p.Light == s.Light && p.Option == s.Option && p.Bone == s.Bone) is var i and >= 0) parts[i] = parts[i] with { Hidden = s.Hidden, Pose = s.Pose, Tune = s.Tune, Home = s.Home, Hides = s.Hides, Plate = s.Plate, Label = s.Was != null ? s.Label : parts[i].Label, Was = s.Was };
+            else if (parts.FindIndex(p => p.IsStock && p.Light == s.Light && p.Option == s.Option && p.Bone == s.Bone) is var i and >= 0) parts[i] = parts[i] with { Hidden = s.Hidden, Pose = s.Pose, Tune = s.Tune, Home = s.Home, Hides = s.Hides, Plate = s.Plate, Joined = s.Joined, JoinedFrom = s.JoinedFrom, Label = s.Was != null ? s.Label : parts[i].Label, Was = s.Was };
             else missing++;
         }
         Parts = parts.ToArray();

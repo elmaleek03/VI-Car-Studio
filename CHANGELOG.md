@@ -1,3 +1,12 @@
+## VICS 0.2.0 - 2026-12-29
+
+- **A spawner in the game**: F7 opens a menu with your wheel setups, your new cars and every vehicle, with a search. For the Windows launchers. Not tried in the running game yet
+- **Wheel setups**: the Wheel Editor saves the wheels of a car under a name, as many as you like for each car. The spawner makes the car with that rim, tyre, width, camber and ride height from the start, without the game's tuning shops. See [Setups](docs/09-wheel-editor.md#setups-and-the-spawner-in-the-game)
+- **Wipers on converted cars**: the game car's wipers now go on the new windscreen, set to its slope, and clear the rain there. The model's own, which can't move, come off. Before, a converted car had no working wipers. **Save the car again** in the Part Editor to get them, or convert it again
+- **A dry cabin in converted cars**: the ceiling, doors and dashboard are told as the cabin by what the seats see, not by the shape of the game car's. A '95 Cheetah had four fifths of its ceiling marked as outside. This should keep the rain out; neither it nor the wipers were tried in the running game yet
+- **Combine parts into one** in the Part Editor: select two or more and press the button or Ctrl+J. They move, turn, scale, copy and save as one part, and can be taken apart again. What was **Attached to** is now **Moves with**. See [Combining parts](docs/06-parts.md#combining-parts-into-one)
+- **Mod loader 8** brings the menu. **Install the mod loader** again in Game Setup
+
 ## VICS 0.1.0 - 2026-12-29
 
 **VICS - VI Car Studio** starts here: a fork of VCS - Vice City Studio (up to its 0.7.3), for car modification only. The entries below are the history of Vice City Studio.

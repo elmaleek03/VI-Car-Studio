@@ -160,6 +160,13 @@ public sealed partial class PartsPage
             case "upgrades": return await ((PartsPage)ShellPage.Current.TestPage).TestUpgradesAsync(a);
             case "browse":   // browse | <vehicle>: the Vehicle Browser's pick and its model box
                 return await ((VehiclesPage)ShellPage.Current.TestPage).TestAsync(a);
+            case "pick":   // pick | <bone or name>[|more]
+                Select(_project!.Parts.Last(p => (p.Bone == a[1] || p.Label == a[1]) && p.OnCar && !p.Hidden).Id, a.Length > 2);
+                return $"{PartTitle.Text} | {PartDetail.Text.Replace("\n", " ")} | {JoinButton.Content} {(JoinButton.IsEnabled ? "on" : "off")}, apart {ApartButton.Visibility}, bone {BoneBox.Visibility}, finish {NewPartPanel.Visibility}";
+            case "join":
+            case "apart":
+                if (a[0] == "join") Join_Click(this, null!); else Apart_Click(this, null!);
+                return $"{PartTitle.Text} | {PartDetail.Text.Replace("\n", " ")} | {_rows.Count} rows, {_selection.Count} in it, {string.Join(", ", Selected.Select(p => $"{p.Label}@{p.Bone}{(p.IsStock ? "" : " new")} {p.Finish}"))}";
             case "copy": Duplicate_Click(this, null!); return State();
             case "other": OtherSide_Click(this, null!); return State();
             case "flip": Flip_Click(this, null!); break;

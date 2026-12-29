@@ -147,7 +147,7 @@ pub(crate) struct Layout {
     /// vertex buffers with another position form (three floats), left alone
     skipped: usize,
     /// of those in high detail the (drawable, shader), as `Prim::piece`: the shape that keeps water out of a boat or an open car
-    odd: Vec<(usize, usize)>,
+    pub(crate) odd: Vec<(usize, usize)>,
 }
 
 /// How many vertices a geometry's meshlets reference (their largest number + 1).

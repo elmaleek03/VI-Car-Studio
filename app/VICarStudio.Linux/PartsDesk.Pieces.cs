@@ -125,7 +125,7 @@ public sealed partial class PartsDesk
         var cuts = new Dictionary<int, (PartState? Left, PartState? Taken)>();
         foreach (var (j, f) in jobs.Zip(files))
         {
-            if (f.Left == null) { cuts[j.Part.Id] = keep ? (j.Part, null) : (null, null); continue; }
+            if (f.Left == null) { cuts[j.Part.Id] = keep ? (j.Part with { Joined = null, JoinedFrom = null }, null) : (null, null); continue; }
             // each has a centre of its own: it is posed about that one from now on, and stays where it is
             async Task<PartState> Posed(PartState p)
             {

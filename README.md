@@ -35,7 +35,7 @@ Move, turn, resize, hide, replace and add parts, from other vehicles or your own
 
 ### Wheel Editor
 
-Rims, tyres, rim colours, sizes, camber, stance and ride height, or a rim of your own.
+Rims, tyres, rim colours, sizes, camber, stance and ride height, or a rim of your own. Save them as **setups** and spawn the car with its whole fitment from a menu in the game (**F7**).
 
 ![The Wheel Editor with a lowered car and the list of street rims](docs/images/wheel-editor.png)
 
@@ -101,11 +101,13 @@ The car tools themselves come from VCS. This is what VICS adds or changes:
 | **Part Editor** | Panels beside the 3D view | The car fills the page and the panels lie over it; **H** hides them |
 | **Car lights** | Half of the Lighting Editor | A page of its own |
 | **Launchers in Game Setup** | Darner, VIctory, Vodka | Also **Tequila, Vodka Continued, Suspect, Coroq** and **VCRR**, each with the folder it looks in |
-| **Mod loader** | Version 5 | Version 7, also made for the Native engines of those launchers |
+| **Wipers on converted cars** | None that work | The game car's, set to the new windscreen, with the sweep that clears the rain (not tried in the game yet) |
+| **Spawner in the game** | A script for each car | A menu (**F7**) with your wheel setups, new cars and every vehicle |
+| **Mod loader** | Version 5 | Version 8, also made for the Native engines of those launchers |
 | **A mod as one file, on Windows** | Not there | One `.dll` for Windows launchers or one `.so` for PengVIn on Linux, for people without VICS |
 | **Saving a new paint alone** | The Windows app lights up **Save mod** and saves nothing | Saved, and you are asked before it is lost |
 
-The new launchers and the one-file exports pass our tests outside the game. They have **not been tried in the running game yet**.
+The new launchers, the spawner and the one-file exports pass our tests outside the game. They have **not been tried in the running game yet**.
 
 ## Install
 

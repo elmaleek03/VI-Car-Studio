@@ -17,6 +17,7 @@
 mod dials;
 mod glow;
 mod held;
+mod rain;
 mod shell;
 pub(crate) use dials::Kind as Gauge;
 
@@ -1128,7 +1129,7 @@ fn vents<'a>(reader: &Reader, game: &Path, main: &ModelPlan, options: impl Itera
 }
 
 /// The edits of one model, made in each of its detail models.
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelPlan {
     /// its entries, the most detailed first (`.../vitello_hi.zft`, `..._mid.zft`, `....zft`)
@@ -1442,7 +1443,17 @@ pub(crate) fn facing(n: [f32; 3]) -> (usize, bool) {
 }
 
 /// How the triangles of a new part are laid out: the way each faces, its panels on the two wear sets, and whether it is in the cabin.
-type Laid = ((usize, bool), [u16; 2], bool);
+type Laid = ((usize, bool), [u16; 2], Place);
+
+/// Whether something is in the cabin.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Place {
+    Outside,
+    /// as the nearest of the game car is
+    Like,
+    /// seen from the new car's own seats
+    Seen,
+}
 
 /// How far from a stock surface a new part still takes its wear, in metres; it is the grid's cell too.
 const REACH: f32 = 0.25;
@@ -1661,13 +1672,13 @@ impl Surface {
 
 /// How the triangles (`idx`, over `pos` with normals `nrm`) of a new part are laid out: each on the panel of the stock car it is on, and
 /// neighbours alike, so that a panel has one edge and not a ragged one.
-fn lay(stock: Option<&Surface>, indoors: &Indoors, pos: &[[f32; 3]], nrm: &[[f32; 3]], idx: &[u32]) -> Vec<Laid> {
+fn lay(stock: Option<&Surface>, indoors: impl Fn([f32; 3], [f32; 3]) -> Place + Sync, pos: &[[f32; 3]], nrm: &[[f32; 3]], idx: &[u32]) -> Vec<Laid> {
     let tris: Vec<&[u32]> = idx.chunks_exact(3).collect();
     let mut laid: Vec<Laid> = tris.par_iter().map(|t| {
         let middle: [f32; 3] = std::array::from_fn(|k| t.iter().map(|&v| pos[v as usize][k]).sum::<f32>() / 3.0);
         let n = ms::unit(std::array::from_fn(|k| t.iter().map(|&v| nrm[v as usize][k]).sum()));
         let panel = std::array::from_fn(|set| stock.filter(|s| !s.flats[set].is_empty()).and_then(|s| s.nearest(middle, n, |t| s.panel[t as usize][set] == SCRAP).map(|x| s.panel[x.1 as usize][set])).unwrap_or(0));
-        (facing(n), panel, indoors.at(middle, n))
+        (facing(n), panel, indoors(middle, n))
     }).collect();
     let mut first: HashMap<[i32; 3], u32> = HashMap::new();
     let at: Vec<u32> = pos.iter().enumerate().map(|(i, p)| *first.entry(p.map(|c| (c * 2000.0).round() as i32)).or_insert(i as u32)).collect();
@@ -1719,19 +1730,20 @@ fn part_ways(idx: &mut [u32], laid: &[Laid]) -> Vec<(u32, Laid)> {
 }
 
 /// The triangles `idx` of what is outside, and of what is in the cabin: each loose piece whole, outside when a quarter of it is. The game leaves
-/// the cabin's meshes out from some sides, so it is worse to have a bumper's grille there than a bit of a dashboard outside.
+/// the cabin's meshes out from some sides, so it is worse to have a bumper's grille there than a bit of a dashboard outside. What the seats
+/// see goes inside by itself.
 fn out_and_in(at: &[[f32; 3]], ways: &[Laid], idx: &[u32]) -> (Vec<u32>, Vec<u32>) {
     let (of, _) = pieces(at, idx);
     let mut count: HashMap<_, (usize, usize)> = HashMap::new();
     for t in idx.chunks_exact(3) {
         let c = count.entry(of[t[0] as usize]).or_default();
-        c.0 += !ways[t[0] as usize].2 as usize;
+        c.0 += (ways[t[0] as usize].2 == Place::Outside) as usize;
         c.1 += 1;
     }
     let (mut out, mut inside) = (Vec::new(), Vec::new());
     for t in idx.chunks_exact(3) {
         let c = count[&of[t[0] as usize]];
-        if 4 * c.0 >= c.1 { &mut out } else { &mut inside }.extend_from_slice(t);
+        if 4 * c.0 >= c.1 && ways[t[0] as usize].2 != Place::Seen { &mut out } else { &mut inside }.extend_from_slice(t);
     }
     (out, inside)
 }
@@ -1971,7 +1983,7 @@ impl Near {
         let (mut changed, mut stickers, wear) = (HashSet::new(), HashMap::new(), Wear::default());
         let used = used_bones(x, &geoms, &meshes);
         let all = geoms.iter().map(|g| meshes[&g.0].idx.len() / 3).sum::<usize>().max(1);
-        let work = Level { skins: &x.skins(), whites: &HashSet::new(), wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(x, 0), dressed: HashMap::new(), plain: &HashMap::new(), paint: &HashMap::new(), idle: HashSet::new(), only: HashSet::new(), left: 1.0, x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level: 0, nearest: true, casts: false, wear: &wear, dials: None, ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: false };
+        let work = Level { skins: &x.skins(), whites: &HashSet::new(), wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(x, 0), dressed: HashMap::new(), plain: &HashMap::new(), paint: &HashMap::new(), idle: HashSet::new(), only: HashSet::new(), left: 1.0, x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level: 0, nearest: true, casts: false, wear: &wear, rain: &rain::Rain::default(), dials: None, ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: false };
         let counts = edits.iter().map(|e| work.known(e).count).collect();
         Ok(Near { all, used, counts })
     }
@@ -2045,6 +2057,17 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
         if on_lid {
             first.lend_lid_lamp()?;
         }
+        let main = plan.models.first().is_some_and(|f| std::ptr::eq(f, m));
+        let own = if main { rain::plan(m, &sources, &first, plan.seats, plan.ahead)? } else { None };
+        let (own, rain) = own.map_or_else(|| (None, rain::Rain::default()), |o| (Some(o.0), o.1));
+        let (m, rain) = (own.as_ref().unwrap_or(m), &rain);
+        let changed: Sources;
+        let sources = if rain.parts.is_empty() {
+            &sources
+        } else {
+            changed = sources.iter().map(|(k, p)| (k.clone(), rain.parts.get(k).unwrap_or(p).clone())).collect();
+            &changed
+        };
         let (near, glow) = (Near::of(&first, &m.edits)?, glow::plan(m, &sources, &first)?);
         drop(first);
         let done: Vec<Option<EntryDone>> = all.par_iter().enumerate().map(|(ei, entry)| -> Result<Option<EntryDone>> {
@@ -2053,7 +2076,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 x.lend_lid_lamp()?;
             }
             let mut lights: Vec<LightMove> = m.lights.iter().chain(vents.get(entry).into_iter().flatten()).cloned().collect();
-            if (plan.seats > 0.0 || plan.ahead != 0.0) && plan.models.first().is_some_and(|f| std::ptr::eq(f, m)) {
+            if (plan.seats > 0.0 || plan.ahead != 0.0) && main {
                 // the game sits people on these, and gives them these to hold and step on
                 let by = |down: f32, ahead: f32| vec![1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -down, -ahead, 1.0];
                 let seats: BTreeSet<(&str, bool)> = (0..x.bones.len()).filter(|&i| is_seat(&x.bones[i].name)).map(|i| (x.bones[x.seat_rig(i)].name.as_str(), x.bones[i].name.ends_with("_f"))).collect();
@@ -2064,6 +2087,9 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
             let before = x.d.len();
             let sets = ge::bone_sets(&x.d, x.virt, &x.l);
             let mut r = EntryDone { entry: entry.clone(), points: glow.as_ref().map(|g| g.points.clone()).unwrap_or_default(), ..Default::default() };
+            if ei == 0 && rain.still {
+                r.notes.push("the game car's wipers don't fit this windscreen, so the car has none that move and rain stays on the glass".into());
+            }
             let emitter = if glow.is_some() { Some(glow::material(&mut x, reader, game).with_context(|| entry.to_owned())?) } else { None };
             let mut emitters: Vec<(usize, usize)> = Vec::new();
             let mut meshes: HashMap<usize, Mesh> = HashMap::new();
@@ -2086,13 +2112,14 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 let used = used_bones(&x, &geoms, &meshes);
                 let wear = Wear::of(&geoms, &meshes);
                 let dials = if level == 0 && has_gauges { dials::of(&geoms, &meshes, &skins) } else { None };
-                let mut work = Level { skins: &skins, whites: &whites, wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(&x, level), dressed: HashMap::new(), plain: &plain, paint: &paint, idle: near.used.difference(&used).cloned().collect(), only: used.difference(&near.used).cloned().collect(), left: (all as f32 / near.all as f32).min(1.0), x: &x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level, nearest: ei == 0 && level == 0, casts: level > 0 || ei > 1, wear: &wear, dials: dials.as_ref(), ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: plan.clean };
+                let mut work = Level { skins: &skins, whites: &whites, wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(&x, level), dressed: HashMap::new(), plain: &plain, paint: &paint, idle: near.used.difference(&used).cloned().collect(), only: used.difference(&near.used).cloned().collect(), left: (all as f32 / near.all as f32).min(1.0), x: &x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level, nearest: ei == 0 && level == 0, casts: level > 0 || ei > 1, wear: &wear, rain, dials: dials.as_ref(), ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: plan.clean };
                 // the finishes and the pieces' sizes, read before any edit takes a piece away
                 let mut known: Vec<Known> = m.edits.iter().map(|e| work.known(e)).collect();
                 // what goes or moves first: its room is the new parts'
                 for e in &m.edits {
                     work.clear(e, &mut r).with_context(|| entry.to_owned())?;
                 }
+                work.sweep();
                 work.tidy(&mut known);
                 work.wanted = known.iter().flat_map(|k| &k.looks).filter_map(|l| l.0.map(|l| l.geometry)).collect();
                 // an empty mesh for what shines in the new lamps; without one they are glass all through
@@ -2172,7 +2199,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
             }
             let moved = x.moved(&lights)?;
             // a number plate's place is asked for in every model, and only the car's own have one
-            for l in lights.iter().filter(|l| !l.bone.starts_with("plate_") && !(l.off && l.bone.eq_ignore_ascii_case(LID_LAMP)) && !x.bones.iter().any(|b| b.name.eq_ignore_ascii_case(&l.bone))) {
+            for l in lights.iter().filter(|l| !l.bone.starts_with("plate_") && !l.bone.starts_with("wiper_") && !(l.off && l.bone.eq_ignore_ascii_case(LID_LAMP)) && !x.bones.iter().any(|b| b.name.eq_ignore_ascii_case(&l.bone))) {
                 r.notes.push(format!("no lamp {} in this model", l.bone));
             }
             // the points of a geometry that follows one bone are told from that bone: they stay where they are on the car
@@ -2323,6 +2350,8 @@ struct Level<'a> {
     only: HashSet<String>,
     /// the stock surfaces' wear UVs at this level, read before any edit
     wear: &'a Wear,
+    /// what a whole new body needs for the rain (rain.rs)
+    rain: &'a rain::Rain,
     /// where the gauges are drawn, read before any edit
     dials: Option<&'a dials::Dials>,
     /// what is put on now is part of the car's one skin (shell.rs), thinned already
@@ -2447,7 +2476,11 @@ impl Level<'_> {
         }
 
         if e.remove {
-            for (b, _) in self.geoms {
+            for (b, shader) in self.geoms {
+                // the mask of the wipers' sweep goes with them, not with the old glass (`sweep`)
+                if *shader == rain::MASK && self.rain.wipers.is_some() {
+                    continue;
+                }
                 let m = self.meshes.get_mut(b).unwrap();
                 let keep: Vec<u32> = m.idx.chunks_exact(3).filter(|t| !is_mine(m.triangle_bone(t))).flatten().copied().collect();
                 if keep.len() != m.idx.len() {
@@ -2458,6 +2491,20 @@ impl Level<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Lays the mask of the wipers' sweep over the new windscreen; a rear window's goes.
+    fn sweep(&mut self) {
+        let Some(w) = &self.rain.wipers else { return };
+        for (g, _) in self.geoms.iter().filter(|g| g.1 == rain::MASK) {
+            let m = self.meshes.get_mut(g).unwrap();
+            let front = |b: Option<u16>| self.x.bone_name(b).eq_ignore_ascii_case("windscreen");
+            m.idx = m.idx.chunks_exact(3).filter(|t| front(m.triangle_bone(t))).flatten().copied().collect();
+            for v in (0..m.pos.len()).filter(|&v| front(m.bone(v))).collect::<Vec<_>>() {
+                m.pos[v] = w.drape(m.pos[v]);
+            }
+            self.changed.insert(*g);
+        }
     }
 
     /// Whose material a geometry is drawn with.
@@ -2669,6 +2716,14 @@ impl Level<'_> {
             // the game draws the farther levels into its shadows, and what stands out over the near one shades it
             let under = if self.casts && !self.ready { tuck(p, &pos, &left, &nrm, TUCK / det.abs().cbrt()) } else { HashMap::new() };
             let spot = |v: usize| under.get(&v).copied().unwrap_or(p.pos[v]);
+            // paint (00 to 05) is in the outside's meshes, on the insides of its panels too
+            let paint = look.surface.or_else(|| colours_of(&self.meshes[&look.geometry], look.vertex).map(|c| c[3])).is_some_and(|id| id <= 5);
+            // the new car's own cabin says first, then the game car's; that is no word on paint
+            let place = |p: [f32; 3], n: [f32; 3]| match &self.rain.cabin {
+                Some(c) if a.whole && c.at(p, n) => Place::Seen,
+                _ if !paint && self.wear.1.at(p, n) => Place::Like,
+                _ => Place::Outside,
+            };
             // laid out as the stock car is; its glass goes by its windows, each in one piece
             let dressed = self.geoms.iter().find(|g| g.0 == look.geometry).map(|g| g.1);
             let (pos, ways): (Vec<usize>, Vec<Laid>) = {
@@ -2684,10 +2739,10 @@ impl Level<'_> {
                         let sum = way.entry(of[t[0] as usize]).or_default();
                         *sum = std::array::from_fn(|k| sum[k] + n[k]);
                     }
-                    let ways = of.iter().map(|o| (facing(way.get(o).copied().unwrap_or([0.0, 0.0, 1.0])), [0; 2], false)).collect();
+                    let ways = of.iter().map(|o| (facing(way.get(o).copied().unwrap_or([0.0, 0.0, 1.0])), [0; 2], Place::Outside)).collect();
                     (pos, ways)
                 } else {
-                    let laid = lay(dressed.and_then(|s| self.wear.0.get(&s)), &self.wear.1, &at, &normals, &left);
+                    let laid = lay(dressed.and_then(|s| self.wear.0.get(&s)), place, &at, &normals, &left);
                     let all = part_ways(&mut left, &laid);
                     (all.iter().map(|c| pos[c.0 as usize]).collect(), all.iter().map(|c| c.1).collect())
                 }
@@ -2695,9 +2750,7 @@ impl Level<'_> {
             self.asked += pos.len();
             // a finish of the cabin's is in the cabin wherever the part is; those of both are where the part is
             let cabin = self.meshes[&look.geometry].uv_at(look.vertex, 29).is_some_and(|uv| uv[0] < 0.0);
-            // paint (00 to 05) is the outside's, on the insides of its panels too
-            let paint = look.surface.or_else(|| colours_of(&self.meshes[&look.geometry], look.vertex).map(|c| c[3])).is_some_and(|id| id <= 5);
-            let indoors = |t: &[u32]| cabin || ways[t[0] as usize].2 && !paint;
+            let indoors = |t: &[u32]| cabin || ways[t[0] as usize].2 != Place::Outside && !paint;
             // other finishes, as black plastic and chrome, are on both sides: by the pieces
             let parted = !paint && own.is_none() && tint.is_none() && !shines && dressed.is_some_and(|s| BODY.contains(&s));
             let (outer, inner) = if parted {
@@ -2749,7 +2802,10 @@ impl Level<'_> {
                 // as it does on the stock surface it covers, so it is where the game draws it on this car; off it, none on paint
                 let worn_at = |i: u32, only: Option<u8>| {
                     let v = pos[i as usize];
-                    worn.and_then(|s| s.at(cc::apply(&t, p.pos[v]), ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v]))), only))
+                    let (at, n) = (cc::apply(&t, p.pos[v]), ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v]))));
+                    // the wipers' sweep is where they are now
+                    let (at, n) = self.rain.wipers.as_ref().filter(|_| a.whole && shader == Some(GLASS)).and_then(|w| w.before(at, n)).unwrap_or((at, n));
+                    worn.and_then(|s| s.at(at, n, only))
                 };
                 let mut wear: Vec<_> = if shader == Some(GLASS) { used.par_iter().map(|&i| worn_at(i, None)).collect() } else { vec![None; used.len()] };
                 // each window is one of the car's own, or it would show another's stickers, or none
@@ -2792,6 +2848,10 @@ impl Level<'_> {
                             }
                         }
                     }
+                    // the first byte of stream 25 is 0 on most of a cabin and hardly anywhere under the sky (KNOWLEDGE.md, "Rain")
+                    if let (true, Some(s)) = (body && way.2 == Place::Seen, m.streams.iter_mut().find(|s| s.slot == 25 && s.size == 4)) {
+                        s.data[4 * at] = 0;
+                    }
                     let normal = ms::unit(std::array::from_fn(|r| ms::dot(nm[r], nrm[v])));
                     m.set_normal(at, normal);
                     // a file's UVs are for its own pictures, which the car doesn't have: its part keeps the one place on the
@@ -2801,7 +2861,7 @@ impl Level<'_> {
                     } else if let Some(&place) = painted.filter(|_| colours_of(m, at).is_some_and(|c| c[3] <= 5 || is_panel(c[3]))).or(plain) {
                         m.set_uv(at, place, 28..=28);
                     }
-                    m.set_uv(at, grain(place, way.0, if parted { inside } else { cabin || way.2 && !paint }, GRAIN), 29..=29);
+                    m.set_uv(at, grain(place, way.0, if parted { inside } else { cabin || way.2 != Place::Outside }, GRAIN), 29..=29);
                     if let Some((tint, kind, shade)) = lens {
                         m.set_uv(at, LENS_SPOT, 28..=28);
                         for (slot, bytes) in [(24, [0x3f, 0xff, kind, 0xff]), (25, [tint, 0, 0, shade])] {
@@ -3869,12 +3929,15 @@ mod tests {
     fn a_grille_with_a_finish_of_the_cabins_goes_outside() {
         let square = |y: f32| [[0.0, y, 0.0], [1.0, y, 0.0], [1.0, y, 1.0], [0.0, y, 1.0]];
         let at: Vec<[f32; 3]> = square(2.0).into_iter().chain(square(0.5)).collect();
-        let way = |indoors: bool| ((1, false), [0; 2], indoors);
+        let way = |indoors: bool| ((1, false), [0; 2], if indoors { Place::Like } else { Place::Outside });
         // the grille's second triangle has corners of its own, laid out as the cabin's
         let at: Vec<[f32; 3]> = at.iter().copied().chain([at[0], at[2], at[3]]).collect();
         let ways: Vec<Laid> = (0..at.len()).map(|i| way(i >= 4)).collect();
         let (out, inside) = out_and_in(&at, &ways, &[0, 1, 2, 8, 9, 10, 4, 5, 6, 4, 6, 7]);
         assert_eq!((out, inside), (vec![0, 1, 2, 8, 9, 10], vec![4, 5, 6, 4, 6, 7]));
+        // a ceiling that hangs together with the roof's edge: what the seats see of it is in the cabin
+        let ways: Vec<Laid> = (0..at.len()).map(|i| ((1, false), [0; 2], if i >= 8 { Place::Seen } else { Place::Outside })).collect();
+        assert_eq!(out_and_in(&at, &ways, &[0, 1, 2, 8, 9, 10]), (vec![0, 1, 2], vec![8, 9, 10]));
     }
 
     #[test]
@@ -4250,6 +4313,140 @@ mod tests {
             .collect();
         std::fs::write(std::env::var("VCS_OUT").unwrap(), serde_json::to_string(&of).unwrap()).unwrap();
         println!("{} of {} vehicles", of.len(), all.len());
+    }
+
+    /// What of each car has to do with rain: the wipers' bones and what is on them, the sweep mask and the meshes of places only (VCS_GAME, VCS_NAMES). Only looks.
+    #[test]
+    #[ignore = "needs the game"]
+    fn rain_of_the_cars() {
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
+        let mut all = vehicle::list(&reader, &game).unwrap();
+        all.sort_by(|a, b| a.name.cmp(&b.name));
+        let said: Vec<String> = all
+            .par_iter()
+            .filter_map(|v| {
+                let m = Model::open(&reader, &game, v.high.as_ref()?).ok()?;
+                let mut on: BTreeMap<String, usize> = BTreeMap::new();
+                let mut more = String::new();
+                for (g, shader) in m.level(0) {
+                    let Ok(x) = m.mesh(g) else {
+                        more += &format!(" | UNREAD {g} {shader:08x}");
+                        continue;
+                    };
+                    let mut its: BTreeMap<String, usize> = BTreeMap::new();
+                    x.idx.chunks_exact(3).for_each(|t| *its.entry(m.bone_name(x.triangle_bone(t)).to_string()).or_default() += 1);
+                    its.iter().filter(|b| b.0.contains("wiper")).for_each(|(b, n)| *on.entry(b.clone()).or_default() += n);
+                    if shader == 0xBD71_BDBF || x.streams.len() < 3 {
+                        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+                        x.pos.iter().for_each(|p| (0..3).for_each(|k| (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k]))));
+                        more += &format!(" | {} {shader:08x} streams {:?} tris {} {lo:.2?}..{hi:.2?} on {its:?}", if shader == 0xBD71_BDBF { "MASK" } else { "BARE" }, x.streams.iter().map(|s| s.slot).collect::<Vec<_>>(), x.idx.len() / 3);
+                    }
+                }
+                let bones = m.bones.iter().filter(|b| b.name.starts_with("wiper")).count();
+                Some(format!("{} [{}] bones {bones} on {on:?} odd {:x?}{more}", v.name, v.class, m.l.odd))
+            })
+            .collect();
+        std::fs::write(std::env::var("VCS_OUT").unwrap(), said.join("\n")).unwrap();
+    }
+
+    /// What a driver sees around them, by whether the game takes it for the cabin (UV set 29, u below 0): a stock car (VCS_ENTRY) or a mod's
+    /// version of it (VCS_FROM) (VCS_GAME, VCS_NAMES). Only looks.
+    #[test]
+    #[ignore = "needs the game"]
+    fn cabin_from_the_seat() {
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
+        let from = std::env::var("VCS_FROM").ok().map(PathBuf::from);
+        let m = Model::open_from(&reader, &game, &std::env::var("VCS_ENTRY").unwrap(), from.as_deref()).unwrap().0;
+        let seat = m.bones.iter().find(|b| b.name.starts_with("seat_dside_f")).unwrap().world[3];
+        let eye = [seat[0], seat[1], seat[2] + std::env::var("VCS_UP").ok().map_or(0.6, |u| u.parse::<f32>().unwrap())];
+        let (mut tris, mut on, mut masks) = (Vec::new(), BTreeMap::<String, usize>::new(), 0);
+        for (g, shader) in m.level(0) {
+            let Ok(x) = m.mesh(g) else { continue };
+            masks += if shader == 0xBD71_BDBF { x.idx.len() / 3 } else { 0 };
+            for t in x.idx.chunks_exact(3) {
+                let bone = m.bone_name(x.triangle_bone(t));
+                if bone.starts_with("wiper") || bone.starts_with("windscreen") {
+                    *on.entry(format!("{bone} {shader:08x}")).or_default() += 1;
+                }
+                if shader != 0xBD71_BDBF {
+                    let bone = format!("{bone} of finish {:02x}", colours_of(&x, t[0] as usize).map_or(0xff, |c| c[3]));
+                    tris.push(([0, 1, 2].map(|k| x.pos[t[k] as usize]), x.uv_at(t[0] as usize, 29).map(|u| u[0] < 0.0), shader, bone));
+                }
+            }
+        }
+        println!("eye {eye:.2?}, sweep mask {masks} triangles, on the wipers and windscreen {on:?}");
+        let rays = 4000;
+        let hits: Vec<_> = (0..rays)
+            .into_par_iter()
+            .filter_map(|i| {
+                let z = 1.0 - 2.0 * (i as f32 + 0.5) / rays as f32;
+                let (r, a) = ((1.0 - z * z).sqrt(), i as f32 * 2.399_963);
+                let d = [r * a.cos(), r * a.sin(), z];
+                let hit = tris
+                    .iter()
+                    .filter_map(|t| {
+                        let (e1, e2, s) = (sub(t.0[1], t.0[0]), sub(t.0[2], t.0[0]), sub(eye, t.0[0]));
+                        let cross = |a: [f32; 3], b: [f32; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+                        let p = cross(d, e2);
+                        let det = ms::dot(e1, p);
+                        let q = cross(s, e1);
+                        let (u, v, far) = (ms::dot(s, p) / det, ms::dot(d, q) / det, ms::dot(e2, q) / det);
+                        (det.abs() > 1e-9 && u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 0.05).then_some((far, t, det > 0.0))
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                Some((if z > 0.6 { "up" } else if z < -0.4 { "down" } else { "around" }, hit.map(|h| (h.1.1, h.1.2, h.1.3.clone(), h.2))))
+            })
+            .collect();
+        let mut sum: BTreeMap<(&str, String), usize> = BTreeMap::new();
+        for (way, h) in hits {
+            *sum.entry((way, match h {
+                None => "nothing".into(),
+                Some((inside, shader, bone, front)) => format!("{} {shader:08x} {bone}, its {}", match inside { Some(true) => "cabin", Some(false) => "OUTSIDE", None => "no set" }, if front { "front" } else { "back" }),
+            })).or_default() += 1;
+        }
+        let mut sum: Vec<_> = sum.into_iter().collect();
+        sum.sort_by(|a, b| a.0.0.cmp(b.0.0).then(b.1.cmp(&a.1)));
+        sum.iter().filter(|s| s.1 >= 12).for_each(|s| println!("{:7} {:5} {}", s.0.0, s.1, s.0.1));
+    }
+
+    /// The wipers' bones of a car (VCS_ENTRY), what hangs on which and the box of what is on them, and how the sweep mask and the glass
+    /// it lies on are laid out (VCS_GAME, VCS_NAMES). Only looks.
+    #[test]
+    #[ignore = "needs the game"]
+    fn wipers_of_a_car() {
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
+        let from = std::env::var("VCS_FROM").ok().map(PathBuf::from);
+        let m = Model::open_from(&reader, &game, &std::env::var("VCS_ENTRY").unwrap(), from.as_deref()).unwrap().0;
+        for (i, b) in m.bones.iter().enumerate().filter(|b| b.1.name.contains("wiper") || b.1.name.starts_with("windscreen")) {
+            println!("{i} {} on {} at {:.3?} x {:.2?} y {:.2?} z {:.2?}", b.name, b.parent.map_or("", |p| &m.bones[p].name), &b.world[3][..3], &b.world[0][..3], &b.world[1][..3], &b.world[2][..3]);
+        }
+        for level in 0..4 {
+            for (g, shader) in m.level(level) {
+                let x = m.mesh(g).unwrap();
+                let mut on: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+                for v in x.idx.iter().map(|&v| v as usize) {
+                    let b = m.bone_name(x.bone(v));
+                    if b.contains("wiper") || b.starts_with("windscreen") {
+                        on.entry(b).or_default().push(v);
+                    }
+                }
+                for (b, vs) in on {
+                    let edge = |k: usize| vs.iter().fold((f32::MAX, f32::MIN), |a, &v| (a.0.min(x.pos[v][k]), a.1.max(x.pos[v][k])));
+                    println!("level {level} geometry {g} {shader:08x} {b}: {} corners, follows {:?}, bends {}, x {:.3?} y {:.3?} z {:.3?}", vs.len(), x.follows, x.bends(), edge(0), edge(1), edge(2));
+                    if shader == 0xBD71_BDBF {
+                        println!("   streams {:?}", x.streams.iter().map(|s| (s.slot, s.format, s.size)).collect::<Vec<_>>());
+                    }
+                    if shader == 0xBD71_BDBF || shader == GLASS {
+                        for &v in vs.iter().step_by(vs.len() / 6 + 1) {
+                            println!("   {:.3?} {:?} uv {:.3?}", x.pos[v], colours_of(&x, v), (28..32).map(|s| x.uv_at(v, s)).collect::<Vec<_>>());
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Which of the entries in the file VCS_LIST (one a line) hold one of the numbers VCS_HASHES (hex of 16 or 8 digits, comma

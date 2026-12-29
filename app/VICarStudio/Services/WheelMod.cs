@@ -45,7 +45,7 @@ public sealed record ImportedWheel(string Model, bool Tyre, string From, string?
 /// hold the same and are not read). A mod keeps only the lists it changes (<see cref="DataChanges"/>); mods saved before 0.6.1 have the whole file as XML,
 /// which is read here and written anew when the mod is saved.
 /// </summary>
-public sealed class WheelMod
+public sealed partial class WheelMod
 {
     public const string Entry = "packs.rpf/packs/base/data/vehicles/vehicle_metadata.rpf/lights_and_vehicleinfo.zmt";
     // the fields' names are known by their hashes only
@@ -123,7 +123,7 @@ public sealed class WheelMod
     /// </summary>
     public WheelModel? FreeSlot(WheelModel like)
     {
-        var taken = Looks.Values.SelectMany(l => new[] { l.Rim, l.Tyre }).OfType<uint>().Select(p => Catalog.ModelParts.GetValueOrDefault(p)?.Model).OfType<string>().ToHashSet();
+        var taken = Looks.Values.SelectMany(l => new[] { l.Rim, l.Tyre }).OfType<uint>().Select(p => Catalog.ModelParts.GetValueOrDefault(p)?.Model).OfType<string>().Concat(ModelsOfSetups()).ToHashSet();
         var elsewhere = ImportedElsewhere();
         return Catalog.Fitting(like).Where(m => !taken.Contains(m.Model) && ImportOf(m.Model) == null)
             .OrderBy(m => elsewhere.Contains(m.Model)).ThenBy(m => VehiclesWith(m.Model).Count).ThenBy(m => m.Model, StringComparer.Ordinal).FirstOrDefault();
@@ -184,9 +184,9 @@ public sealed class WheelMod
     }
 
     /// <summary>The imports that waited and that a vehicle has go into the mod with it.</summary>
-    private void Settle()
+    private void Settle(WheelLook? only = null)
     {
-        var had = Looks.Values.SelectMany(ModelsOf).Where(_waiting.ContainsKey).Distinct().ToList();
+        var had = (only != null ? new[] { only } : Looks.Values.AsEnumerable()).SelectMany(ModelsOf).Where(_waiting.ContainsKey).Distinct().ToList();
         if (had.Count == 0) return;
         foreach (var m in had)
         {
@@ -579,6 +579,13 @@ public sealed class WheelMod
     public bool IsUnsaved(string vehicle) => !LookOf(vehicle).Same(_read.GetValueOrDefault(vehicle) ?? WheelLook.Stock)
         || _again != null && LookOf(vehicle).Rim is { } rim && Catalog.ModelParts.GetValueOrDefault(rim)?.Model == _again;
 
+    /// <summary>A recipe's parts with these wheels; other parts that were edited elsewhere (<paramref name="now"/>) stay.</summary>
+    private uint[] Put(uint[] stock, uint[]? now, WheelLook look)
+    {
+        var others = (now ?? stock).Where(p => !IsWheelPart(p)).ToList();
+        return Apply(others.SequenceEqual(stock.Where(p => !IsWheelPart(p))) ? stock : others.Concat(stock.Where(IsWheelPart)).ToArray(), look);
+    }
+
     /// <summary>Puts the wheels of <paramref name="vehicles"/> as they are here into the <paramref name="changes"/> of the mod <paramref name="folder"/>; the rest stays.</summary>
     private void Write(string folder, VehicleChanges changes, IEnumerable<string> vehicles)
     {
@@ -589,10 +596,7 @@ public sealed class WheelMod
         {
             if (!looks.TryGetValue(Stock[i].Vehicle, out var look)) continue;
             var stock = Stock[i].Parts;
-            // other parts that were edited elsewhere stay
-            var others = (now.GetValueOrDefault(i) ?? stock).Where(p => !IsWheelPart(p)).ToList();
-            var from = others.SequenceEqual(stock.Where(p => !IsWheelPart(p))) ? stock : others.Concat(stock.Where(IsWheelPart)).ToArray();
-            var parts = Apply(from, look);
+            var parts = Put(stock, now.GetValueOrDefault(i), look);
             var to = changes.Of(Stock[i].Vehicle);
             to.Lists.Remove(ListOf(Stock[i]));
             if (!parts.AsSpan().SequenceEqual(xml.GetValueOrDefault(i) ?? stock)) to.Lists[ListOf(Stock[i])] = (DataChanges.Hashes(stock), DataChanges.Hashes(parts));

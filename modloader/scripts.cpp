@@ -654,6 +654,24 @@ DWORD WINAPI worker(void*) {
     }
 }
 
+// What the spawner's menu lists (gamelink/src/spawner.rs): the wheel setups (setups.txt: "elegy<tab>0BADCAFE<tab>Street") and new cars
+// (cars.txt) of the installed mods. Without any the game has no such menu.
+std::string spawnerList() {
+    std::string all;
+    for (auto& folder : modFolders())
+        for (auto [file, kind] : {std::pair(L"\\setups.txt", "setup\t"), std::pair(L"\\cars.txt", "car\t")}) {
+            std::string text;
+            if (!readFile(folder + file, text)) continue;
+            for (size_t at = 0; at < text.size();) {
+                size_t end = text.find('\n', at);
+                if (end == std::string::npos) end = text.size();
+                if (text.find('\t', at) < end) all += kind + text.substr(at, end - at) + "\n";
+                at = end + 1;
+            }
+        }
+    return all;
+}
+
 // Loads vcs_gamelink.dll and gives it the title: its base, and the slots of the title's own imports it calls.
 bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     std::wstring path = mods + L"\\vcs\\vcs_gamelink.dll";
@@ -697,6 +715,15 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     WideCharToMultiByte(CP_UTF8, 0, logW.c_str(), -1, log.data(), n, nullptr, nullptr);
     for (char c : log) { if (c == '\\') config += '\\'; config += c; }
     config += "\"\n";
+    // the menu's key: F7, or the one in mods\vcs\menu-key.txt
+    std::string key;
+    if (readFile(mods + L"\\vcs\\menu-key.txt", key)) {
+        key = key.substr(0, key.find_first_of("\r\n"));
+        bool ok = !key.empty() && key.size() < 32;
+        for (char c : key) ok = ok && (isalnum(static_cast<unsigned char>(c)) || c == '+');
+        if (ok) config += "[keys]\nmenu = \"" + key + "\"\n";
+        else vcsLog(L"spawner: menu-key.txt doesn't name a key, F7 stays");
+    }
     if (config.size() < 4096) memcpy(link + 48 + 8 * count, config.data(), config.size());
     // Its tick: the small function around the cheat-code handler, which the game runs each time it reads input. The
     // handler itself is left alone: trainers hook that.
@@ -706,6 +733,12 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     if (!at) {
         vcsLog(L"scripts: the game's input function wasn't found");
         return false;
+    }
+    static const std::string spawner = spawnerList();   // the DLL reads it later, from here
+    auto setSpawner = reinterpret_cast<void (*)(const char*, size_t)>(get("vcs_set_spawner"));
+    if (setSpawner && !spawner.empty()) {
+        setSpawner(spawner.data(), spawner.size());
+        vcsLog(L"spawner: %zu setup(s) and new car(s) in its menu", static_cast<size_t>(std::count(spawner.begin(), spawner.end(), '\n')));
     }
     void* original = nullptr;
     setTick(reinterpret_cast<void*>(&gameTick));

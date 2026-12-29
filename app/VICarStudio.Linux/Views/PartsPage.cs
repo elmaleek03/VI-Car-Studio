@@ -67,7 +67,7 @@ public sealed partial class PartsPage : PageBase
     private readonly StackPanel _partPanel, _posePanel, _lampPanel, _tunePanel, _newPanel, _upgradePanel, _piecePanel, _pieceButtons, _platePanel, _animPanel = Ui.Column(8), _sizeRow;
     private readonly NumericUpDown[] _numbers = new NumericUpDown[9];
     private readonly CheckBox _keepShape = new() { Content = "Keep proportions", IsChecked = true }, _along = new() { IsChecked = true }, _both = new() { Content = "Both sides", IsChecked = true }, _finer = new() { Content = "Smaller pieces" };
-    private readonly Button _other, _flip, _copy, _remove, _reset, _replace, _putInto, _swap, _hides, _same, _pickPieces, _rename, _attach;
+    private readonly Button _other, _flip, _copy, _remove, _reset, _replace, _putInto, _swap, _hides, _same, _pickPieces, _rename, _attach, _join, _apart;
     private readonly ComboBox _finish = new() { HorizontalAlignment = HorizontalAlignment.Stretch }, _bone = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _lampText = Ui.Text(size: 12, muted: true), _colourText = Ui.Text(size: 12), _hidesText = Ui.Text(size: 12, muted: true), _pieceTitle = Ui.Text("", 17, bold: true), _pieceDetail = Ui.Text(size: 12, muted: true);
     private readonly ColourBox _lampColour = new(true, Lights);
@@ -161,12 +161,16 @@ public sealed partial class PartsPage : PageBase
         _pickPieces = Ui.Button("Pick single pieces", () => _desk?.SetPieces(true));
         _rename = Ui.Button("Rename…", RenameAsync);
         ToolTip.SetTip(_rename, "F2: what it is called here. The game knows it by its bone.");
-        _attach = Ui.Button("Attach to…", AttachAsync);
+        _attach = Ui.Button("Moves with…", AttachAsync);
+        _join = Ui.Button("Combine into one part", () => Desk(d => d.Join()));
+        ToolTip.SetTip(_join, "One part of all that are selected, where they are now (Ctrl+J)");
+        _apart = Ui.Button("Take apart again", () => Desk(d => d.TakeApart()));
+        ToolTip.SetTip(_apart, "Each is a part of its own again, where it is now");
         ToolTip.SetTip(_attach, "Hangs it on a door, the hood, the trunk or another part: it opens and comes off with that. It stays where it is.");
         _posePanel = Ui.Column(8, Three("Moved, cm: right, up, back", 0), Three("Turned, degrees", 3), quarters, _sizeRow, _along);
         _finish.SelectionChanged += (_, _) => { if (!_syncing && _finish.SelectedItem is Named n) _desk?.SetFinish(n.Value); };
         _bone.SelectionChanged += (_, _) => { if (!_syncing && _bone.SelectedItem is Named { Value: { } b }) _desk?.SetBone(b); };
-        _newPanel = Ui.Column(8, Labelled("Finish", _finish), Labelled("Attached to", _bone));
+        _newPanel = Ui.Column(8, Labelled("Finish", _finish), Labelled("Moves with", _bone));
 
         // a lamp
         _same = Ui.Button("", () => Desk(d => d.Select(d.SameKind().Select(p => p.Id))));
@@ -196,7 +200,7 @@ public sealed partial class PartsPage : PageBase
         _swap = Ui.Button("Make it the car's own", () => Desk(d => { d.Swap(); _result.Show(Severity.Info, "On the car now", "Every one of this car in the game has it. What it replaced is in its place among the upgrades."); }));
         _hides = Ui.Button("Change what it hides…", HidesAsync);
         _upgradePanel = Ui.Column(8, _hidesText, Ui.Wrap(_hides, _swap, _putInto));
-        _partPanel = Ui.Column(12, Ui.Column(2, _title, _detail), _upgradePanel, _lampPanel, _posePanel, _newPanel, Ui.Wrap(_rename, _attach, _replace, _other, _flip, _copy, _pickPieces, _remove, _reset));
+        _partPanel = Ui.Column(12, Ui.Column(2, _title, _detail), _upgradePanel, _lampPanel, _posePanel, _newPanel, Ui.Wrap(_join, _apart, _rename, _attach, _replace, _other, _flip, _copy, _pickPieces, _remove, _reset));
 
         // pieces
         _finer.IsCheckedChanged += (_, _) => { if (!_syncing) _desk?.SetFiner(_finer.IsChecked == true); };
@@ -469,7 +473,7 @@ public sealed partial class PartsPage : PageBase
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         Action? act = e.Key switch
         {
-            Key.Z when ctrl => d.Undo, Key.Y when ctrl => d.Redo, Key.D when ctrl => d.Duplicate,
+            Key.Z when ctrl => d.Undo, Key.Y when ctrl => d.Redo, Key.D when ctrl => d.Duplicate, Key.J when ctrl => d.Join,
             Key.Delete => () => { if (d.PickedCount > 0) _ = CutAsync(false); else d.Remove(); },
             _ when ctrl => null,
             Key.Q => () => SetMode(GizmoMode.None), Key.G or Key.W => () => SetMode(GizmoMode.Move), Key.R or Key.E => () => SetMode(GizmoMode.Turn),
@@ -600,7 +604,7 @@ public sealed partial class PartsPage : PageBase
 
     private static void Fill(PartsDesk d, PartRow r, PartState p)
     {
-        (r.Label, r.Opacity) = (p.Label, p.Hidden ? 0.45 : 1);
+        (r.Label, r.Opacity) = (d.Project.NameOf(p), p.Hidden ? 0.45 : 1);
         r.Detail = p.Hidden ? p.Light ? "Off" : "Taken off" : d.CoveredBy(p) is { } by ? $"Not drawn while {by} is fitted" : !p.IsStock ? "New" : p.IsChanged ? "Changed" : "";
         if (p.Light && d.ColourOf(p) is var c && (r.Colour as SolidColorBrush)?.Color is var had && Color.FromRgb((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255)) is var now && had != now) r.Colour = new SolidColorBrush(now);
     }
@@ -633,7 +637,7 @@ public sealed partial class PartsPage : PageBase
         if (_syncing || _desk is not { } d) return;
         var now = _parts.SelectedItems!.OfType<PartRow>().Select(r => r.Id).ToList();
         // the last one picked stays the last
-        d.Select(d.Selection.Where(now.Contains).Concat(now.Except(d.Selection)).ToList());
+        d.Select(d.Selection.Where(id => d.Project[id] is { } p && now.Contains(d.Project.LeadOf(p).Id)).Concat(now.Except(d.Selection)).ToList());
     }
 
     // ---- the panel ----
@@ -670,9 +674,9 @@ public sealed partial class PartsPage : PageBase
     private void ShowPart(PartsDesk d, PartState? p, string? upgrade)
     {
         var all = d.Selected.ToList();
-        bool light = all.Any(x => x.Light), gone = all.Count > 0 && all.All(x => x.Hidden), one = all.Count == 1;
+        bool light = all.Any(x => x.Light), gone = all.Count > 0 && all.All(x => x.Hidden), one = d.Units == 1;
         var option = d.OptionOf(upgrade);
-        _title.Text = upgrade != null ? d.NameOfWorn(upgrade) : one ? p!.Label : $"{all.Count} {(!light ? "parts" : all.Any(CarBench.IsPlace) ? "places" : "lamps")}";
+        _title.Text = upgrade != null ? d.NameOfWorn(upgrade) : one ? d.Project.NameOf(p!) : $"{d.Units} {(!light ? "parts" : all.Any(CarBench.IsPlace) ? "places" : "lamps")}";
         if (upgrade != null)
         {
             var on = d.In(upgrade).Where(x => !x.Hidden).ToList();
@@ -683,7 +687,7 @@ public sealed partial class PartsPage : PageBase
             _hidesText.Text = option == null ? "" : hidden.Count == 0 ? "Hides nothing of the car" : $"Not drawn while it is fitted: {string.Join(", ", hidden)}";
             (_hides.IsVisible, _swap.IsVisible, _putInto.IsVisible) = (option != null, d.CanSwap, option == null && d.Bench.Options.Count > 0);
         }
-        else if (!one) _detail.Text = string.Join(", ", all.Select(x => x.Label));
+        else if (!one) _detail.Text = string.Join(", ", d.Project.Leads(all).Select(d.Project.NameOf));
         else if (d.CoveredBy(p!) is { } by) _detail.Text = $"Not drawn while {by} is fitted (Upgrades tab)";
         else if (light)
         {
@@ -692,9 +696,10 @@ public sealed partial class PartsPage : PageBase
         }
         else
         {
-            var (min, max) = d.BoxOf(new[] { p! });
+            var (min, max) = d.BoxOf(all);
             var size = (max - min) * 100;
-            _detail.Text = $"{size.X:0.#} × {size.Y:0.#} × {size.Z:0.#} cm  ·  {d.Bench.ShapeOf(p!)?.Triangles:N0} triangles";
+            _detail.Text = $"{size.X:0.#} × {size.Y:0.#} × {size.Z:0.#} cm  ·  {all.Sum(x => d.Bench.ShapeOf(x)?.Triangles ?? 0):N0} triangles"
+                + (all.Count > 1 ? $"\n{all.Count} combined: {string.Join(", ", Enumerable.Reverse(all).Select(x => x.Label))}" : "");
         }
         _upgradePanel.IsVisible = upgrade != null;
         _posePanel.IsVisible = p != null;
@@ -708,14 +713,15 @@ public sealed partial class PartsPage : PageBase
 
         (_flip.IsVisible, _copy.IsVisible, _other.IsVisible) = (p != null && !light, p != null && !light, p != null && (!light || all.Any(x => d.OtherLamp(x) != null)));
         _other.Content = light ? "Mirror to other side" : "Copy to other side";
-        _pickPieces.IsVisible = one && d.CanPick && PartsDesk.HasPieces(p!);
+        _pickPieces.IsVisible = one && d.CanPick && all.Any(PartsDesk.HasPieces);
         _remove.IsVisible = p != null;
         _rename.IsVisible = one;
+        (_join.IsVisible, _apart.IsVisible) = (d.CanJoin, d.CanTakeApart);
         // the game's own parts are on bones of their own, and what is in a tuning option hangs where the option does
         var free = d.Attachable;
         (_attach.IsVisible, _attach.IsEnabled) = (!light && upgrade == null && p != null, free.Count == all.Count);
         ToolTip.SetTip(_attach, _attach.IsEnabled ? "Hangs it on a door, the hood, the trunk or another part: it opens and comes off with that. It stays where it is."
-            : "The game car's own parts stay on their bones. Duplicate it and attach the copy.");
+            : "The game car's own parts stay on their bones. Duplicate it for one that can, or combine it with another part.");
         ToolTip.SetShowOnDisabled(_attach, true);
         _remove.Content = light ? all.Any(CarBench.IsPlate) ? gone ? "Put back" : "Take off" : gone ? "Switch on" : "Switch off" : gone ? "Put back" : "Remove";
         _reset.Content = upgrade != null && option != null ? "Use the game's" : "Reset";
@@ -727,7 +733,8 @@ public sealed partial class PartsPage : PageBase
             if (option != null) items.AddRange(d.SparesNow().Select(s => ($"With {s.Name}", (Func<Task>)(() => { d.PutInto(s.Key, option); return Task.CompletedTask; }))));
             _replace.Flyout = MenuOf(items.ToArray());
         }
-        _newPanel.IsVisible = one && p is { IsStock: false };
+        var added = all.Where(x => !x.IsStock).ToList();
+        _newPanel.IsVisible = one && added.Count > 0 && (upgrade == null || all.Count == 1);
         if (!_newPanel.IsVisible) return;
         var (finishes, bones) = (d.Finishes(), d.Bones());
         if ($"{string.Join("|", finishes)}{bones.Count}" is var of && of != _choicesOf)
@@ -736,15 +743,17 @@ public sealed partial class PartsPage : PageBase
             _finish.ItemsSource = finishes.Select(f => new Named(f.Name, f.Value)).ToList();
             _bone.ItemsSource = bones.Select(b => new Named(b.Name, b.Bone)).ToList();
         }
-        var now = PartFinishes.Of(p!.Finish)?.Value ?? p.Finish;
-        _finish.SelectedItem = ((List<Named>)_finish.ItemsSource!).FirstOrDefault(f => f.Value == now) ?? ((List<Named>)_finish.ItemsSource!)[0];
-        _bone.SelectedItem = ((List<Named>)_bone.ItemsSource!).FirstOrDefault(b => b.Value == p.Bone);
-        ((Control)_bone.Parent!).IsVisible = p.OnCar;
+        bool mixed = added.Select(x => x.Finish).Distinct().Count() > 1;
+        _finish.PlaceholderText = mixed ? "Several" : null;
+        var now = PartFinishes.Of(added[^1].Finish)?.Value ?? added[^1].Finish;
+        _finish.SelectedItem = mixed ? null : ((List<Named>)_finish.ItemsSource!).FirstOrDefault(f => f.Value == now) ?? ((List<Named>)_finish.ItemsSource!)[0];
+        _bone.SelectedItem = ((List<Named>)_bone.ItemsSource!).FirstOrDefault(b => b.Value == p!.Bone);
+        ((Control)_bone.Parent!).IsVisible = all.All(x => x is { IsStock: false, OnCar: true });
     }
 
     private async Task RenameAsync()
     {
-        if (_desk is not { Selection.Count: 1, Primary: { } p } d || _busy) return;
+        if (_desk is not { Units: 1, Primary: { } p } d || _busy) return;
         if (await Choose.TextAsync("Rename", p.Label, $"Only for you, here in the editor: the game calls it {p.Bone}. Leave it empty for \"{p.Was ?? p.Label}\".", "Rename") is { } name) d.Rename(p.Id, name);
     }
 
@@ -753,7 +762,7 @@ public sealed partial class PartsPage : PageBase
         if (_desk is not { } d || _busy || d.Attachable is not { Count: > 0 } those) return;
         var places = d.Places().Select(p => new Place(p.Name, p.Bone, p.Detail)).ToList();
         var now = those.Select(p => p.Bone).Distinct().Count() == 1 ? places.FirstOrDefault(p => p.Bone == those[0].Bone) : null;
-        if (await Choose.FromAsync(those.Count == 1 ? $"Attach {those[0].Label} to…" : $"Attach {those.Count} parts to…", places, p => (p.Name, $"{p.Detail}  ·  {p.Bone}"), "Attach", now) is { } to) d.SetBone(to.Bone);
+        if (await Choose.FromAsync(those.Count == 1 ? $"What {those[0].Label} moves with" : $"What these {those.Count} parts move with", places, p => (p.Name, $"{p.Detail}  ·  {p.Bone}"), "Choose", now) is { } to) d.SetBone(to.Bone);
     }
 
     private void ShowNumbers(PartsDesk d)

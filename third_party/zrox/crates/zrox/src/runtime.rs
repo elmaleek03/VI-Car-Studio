@@ -859,7 +859,7 @@ impl Runtime {
         if mr.failed {
             // The menu can't be drawn: don't let an invisible menu take the keyboard.
             crate::log!("menu: not opened, it can't be shown (see the earlier `menu:` line)");
-            let _ = game.notify("VITrainer: the menu can't be shown in this game build");
+            let _ = game.notify("The menu can't be shown in this version of the game");
             return;
         }
         match mr.handler.open(&game) {

@@ -1120,9 +1120,29 @@ All of this is **[offline]**: read from the files, no game run (no-launch rule f
 
 ### Wipers and openings of the game's cars, 2026-12-27, **[offline]**
 
-- Bones: `wiper_arm_{lf,rf,lr}_parent`, `_mover` and the arm, and `wiper_blade_...`. The arm turns about its parent's local Y and is parked nearly flat. The '95 Cheetah and the Drafter have blades weighted to them, the Akane has none.
-- No angle or speed of the sweep was found in the data. The converter does nothing for these bones, so the wipers of an imported model probably stay still.
+- Bones: `wiper_arm_{lf,rf,lr}_parent`, `_mover` and the arm, and `wiper_blade_...`. The arm turns about its parent's local Y and is parked nearly flat. 139 of the 143 cars have arms and blades weighted to them, the Akane too (`rain_of_the_cars`).
+- No angle or speed of the sweep was found in the data. What a conversion does with them: "Rain" below.
 - How far doors, hood and trunk open is in the car's `_hi.zft`: records of 11 values, then the bone's hash (Drafter about 72 to 75 degrees). The app's Animations tab guesses 65, 50 and 55 (`Openings`).
+
+### Rain on converted cars (`parts/rain.rs`), 2026-12-29, all **[offline]**
+
+- **The sweep mask** is a mesh nobody sees (shader BD71BDBF, 272 to 368 triangles on akane_hi and its mid) on the bone `windscreen`. Its UV 28 runs across and along the
+  sweep, its colours change along it. Until 0.2.0 a conversion took off the game car's wipers and the piece `windscreen` with the mask on it, so nothing moved and nothing was cleared.
+- **What is done now**, in all three distance models, by the plan of the nearest: the old and the new windscreen are found by their panes (facing ahead and up, the widest); the wipers' `_parent`
+  bones, what is on them and the mask go from the one to the other, turned by the difference of the slopes. Each wiper is then set (height and two tilts, least squares) so that its blade, parked and
+  turned 40 and 80 degrees, is as high over the new glass as it was over the old. The mask is draped, and UV sets 30 and 31 of the glass are looked up where the point was on the old glass.
+  '95 Cheetah on akane: within 7 mm over the whole sweep. Wipers of each of 163 vehicles on windscreens of five others: 715 fit, 33 don't (`on_the_games_cars`); then there are none, and the save says so.
+- Rear wipers of the game car go: most models have none there. The model's own front wipers go too, told by name (the converter's part `wipers`) or by their shape (`wipers_by_shape`).
+- **The cabin** is three things in the game's cars, looked at on what is seen from their seats (`what_tells_a_cabin`, `on_the_games_cars`):
+  - the list of meshes: nearly always the inside's or that of what is seen through (painted cabins, as sentinelclassic2's and lasso's, are in the outside's);
+  - UV set 29's u below 0: on 157 of 172 vehicles (median 97 % of the area seen). 15 have it nowhere (sultan, tulip, hellion, sentinelclassic2, mule and other trucks), so it can't be the
+    only thing that keeps a cabin dry;
+  - stream 25's first byte: 0 on 41 to 65 % of the cabin and 0 to 2 % of what looks up under the sky (nine cars, those without the UV mark too). It is highest low down on the sides and under the
+    car, so it may be how much dirt or wet a surface takes: a guess.
+- A conversion took all three from the nearest surface of the game car: 641 of 800 rays up from the Cheetah's driver met a ceiling marked as outside, with 38 in that byte. Now what is seen from the seats
+  and shut in (3 of 4 ways out blocked, windows count) is the cabin's in all three. Paint stays in the outside's meshes. A car without a roof keeps the old rule. **UNVERIFIED in game**: that this is
+  what the rain goes by, and that the wipers move and clear the glass.
+- The shape that keeps water out (`Layout::odd`) is in 6 of 143 cars only, all open ones, and in boats. If drops still *fall* through a converted roof, look at the hitbox: it is the game car's.
 
 ### A model through Blender and back (`whole.rs`, 2026-12-27)
 

@@ -874,6 +874,7 @@ public sealed partial class PartsPage : Page
         _lampsOn.Clear();
         if (_night) _lampsOn.UnionWith(LitLamps().Select(l => l.Part.Bone));
         _selection.RemoveAll(id => _project[id] is not { } p || p.Option != null && !_fitted.Contains(p.Option) || OnAnims);
+        _project.Complete(_selection);
         KeepPieces();
 
         foreach (var p in _project.Parts)
@@ -964,14 +965,14 @@ public sealed partial class PartsPage : Page
             return _project.Parts.Where(p => p.Light && (text.Length > 0 ? p.Label.Contains(text, StringComparison.OrdinalIgnoreCase) || p.Bone.Contains(text, StringComparison.OrdinalIgnoreCase)
                     : group == AllLamps || VehicleLamps.KindOf(p.Bone).Name == group))
                 .OrderBy(p => Array.IndexOf(VehicleLamps.Kinds, VehicleLamps.KindOf(p.Bone)) is var i and >= 0 ? i : 99).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase);
-        return _project.Parts.Where(p => p.OnCar).Where(p =>
+        return _project.Leads(_project.Parts.Where(p => p.OnCar).Where(p =>
         {
             if (text.Length > 0) return p.Label.Contains(text, StringComparison.OrdinalIgnoreCase) || p.Bone.Contains(text, StringComparison.OrdinalIgnoreCase);
             if (group == PartNames.Changed) return p.IsChanged;
             if (!p.IsStock || group == PartNames.Everything) return true;
             var own = PartNames.Group(p.Bone);
             return group == PartNames.Main ? own != PartNames.Mechanical : group == own;
-        }).OrderBy(p => p.IsStock).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase);
+        })).OrderBy(p => p.IsStock).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase);
     }
 
     private void FillRows()
@@ -980,7 +981,7 @@ public sealed partial class PartsPage : Page
         _rows.Clear();
         foreach (var p in Listed())
         {
-            var row = new PartRow { Light = p.Light, Id = p.Id, Bone = p.IsStock ? p.Bone : p.Source!.From, Label = p.Label };
+            var row = new PartRow { Light = p.Light, Id = p.Id, Bone = p.IsStock ? p.Bone : p.Source!.From, Label = _project!.NameOf(p) };
             ShowRow(row, p);
             _rows.Add(row);
         }
@@ -1022,11 +1023,13 @@ public sealed partial class PartsPage : Page
     private void PartList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing) return;
-        foreach (PartRow r in e.RemovedItems) _selection.Remove(r.Id);
+        // a row stands for all of a combined part
+        var gone = e.RemovedItems.Cast<PartRow>().SelectMany(r => Whole(r.Id)).ToHashSet();
+        _selection.RemoveAll(gone.Contains);
         foreach (PartRow r in e.AddedItems) if (!_selection.Contains(r.Id)) _selection.Add(r.Id);
         // a part selected in the viewport that the list doesn't show goes too
         var rows = _rows.Select(r => r.Id).ToHashSet();
-        _selection.RemoveAll(id => !rows.Contains(id));
+        _selection.RemoveAll(id => _project?[id] is not { } p || !rows.Contains(_project.LeadOf(p).Id));
         _project?.Seal();
         Sync();
     }
@@ -1036,7 +1039,7 @@ public sealed partial class PartsPage : Page
     private void Eye_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: int id } || _project?[id] is not { } p) return;
-        Change(OtherSides(new[] { p }).Select(o => o.Other.Id).Append(id).ToList(), x => x with { Hidden = !p.Hidden });
+        Change(OtherSides(new[] { p }).Select(o => o.Other.Id).Concat(Whole(id)).ToList(), x => x with { Hidden = !p.Hidden });
     }
 
     // ---------- selection ----------
@@ -1045,9 +1048,19 @@ public sealed partial class PartsPage : Page
 
     private IEnumerable<PartState> Selected => _selection.Select(id => _project?[id]).OfType<PartState>();
 
+    /// <summary>The parts that are one with this one, itself too.</summary>
+    private IEnumerable<int> Whole(int id) => _project?[id] is { } p ? _project.Together(p).Select(x => x.Id) : new[] { id };
+
+    /// <summary>How many parts are selected, a combined one counted once.</summary>
+    private int Units => _project?.Units(Selected) ?? 0;
+
     private void Select(int id, bool more = false)
     {
-        if (more && _selection.Remove(id)) { }
+        if (more && _selection.Contains(id))
+        {
+            var all = Whole(id).ToHashSet();
+            _selection.RemoveAll(all.Contains);
+        }
         else
         {
             if (!more) _selection.Clear();
@@ -1278,15 +1291,16 @@ public sealed partial class PartsPage : Page
             return;
         }
         _syncing = true;
-        bool gone = Selected.All(x => x.Hidden);
+        bool gone = Selected.All(x => x.Hidden), many = Units > 1;
         if (upgrade == null)
         {
-            PartTitle.Text = _selection.Count > 1 ? $"{_selection.Count} {(!p.Light ? "parts" : Selected.Any(IsPlace) ? "places" : "lamps")}" : p.Label;
-            var (min, max) = BoxOf(new[] { p });
+            PartTitle.Text = many ? $"{Units} {(!p.Light ? "parts" : Selected.Any(IsPlace) ? "places" : "lamps")}" : _project!.NameOf(p);
+            var (min, max) = BoxOf(Selected);
             var size = (max - min) * 100;
-            PartDetail.Text = _selection.Count > 1 ? string.Join(", ", Selected.Select(x => x.Label))
+            PartDetail.Text = many ? string.Join(", ", _project!.Leads(Selected).Select(_project.NameOf))
                 : p.OnCar && !p.Hidden && _covered.Contains(p.Bone) ? $"Not drawn while {NameOfWorn(_worn.Values.First(k => HiddenFor(k).Contains(p.Bone)))} is fitted (Upgrades tab)"
-                : $"{size.X:0.#} × {size.Y:0.#} × {size.Z:0.#} cm  ·  {ShapeOf(p)?.Triangles:N0} triangles";
+                : $"{size.X:0.#} × {size.Y:0.#} × {size.Z:0.#} cm  ·  {Selected.Sum(x => ShapeOf(x)?.Triangles ?? 0):N0} triangles"
+                    + (_selection.Count > 1 ? $"\n{_selection.Count} combined: {string.Join(", ", Selected.Reverse().Select(x => x.Label))}" : "");
         }
         else if (_selection.Count == 1 && In(upgrade).Count(x => !x.Hidden) > 1) PartDetail.Text = $"{p.Label}, one part of it. Click it in the list for all.";
         RemoveButton.Content = IsPlate(p) ? gone ? "Put back" : "Take off" : p.Light ? gone ? "Switch on" : "Switch off" : gone ? "Put back" : "Remove";
@@ -1317,13 +1331,23 @@ public sealed partial class PartsPage : Page
         TakeAlong.Visibility = attached > 0 ? Visibility.Visible : Visibility.Collapsed;
         TakeAlong.Content = IsPlate(p) ? "Take its light along" : attached == 1 ? "Take the attached part along" : $"Take {attached} attached parts along";
 
-        NewPartPanel.Visibility = p.IsStock || _selection.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
-        BoneBox.Visibility = p.OnCar ? Visibility.Visible : Visibility.Collapsed;
-        if (!p.IsStock)
+        // on the car's own tab only: an upgrade is one thing as it is
+        JoinPanel.Visibility = Selected.All(x => x.OnCar) ? Visibility.Visible : Visibility.Collapsed;
+        JoinButton.IsEnabled = CanJoin;
+        JoinButton.Content = CanJoin ? $"Combine {Units} parts into one" : "Ctrl + click another part to combine";
+        ApartButton.Visibility = !many && _selection.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+        var added = Selected.Where(x => !x.IsStock).ToList();
+        bool mixed = added.Select(x => x.Finish).Distinct().Count() > 1;
+        NewPartPanel.Visibility = added.Count == 0 || many || upgrade != null && _selection.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
+        FinishBox.PlaceholderText = mixed ? "Several" : "";
+        // the game's own pieces stay on their bones
+        BoneBox.Visibility = Selected.All(x => x is { IsStock: false, OnCar: true }) ? Visibility.Visible : Visibility.Collapsed;
+        if (added.Count > 0)
         {
             var finishes = (List<Choice>)FinishBox.ItemsSource;
-            var finish = PartFinishes.Of(p.Finish)?.Value ?? p.Finish;
-            FinishBox.SelectedItem = finishes.FirstOrDefault(c => c.Value == finish) ?? finishes[0];
+            var finish = PartFinishes.Of(added[^1].Finish)?.Value ?? added[^1].Finish;
+            FinishBox.SelectedItem = mixed ? null : finishes.FirstOrDefault(c => c.Value == finish) ?? finishes[0];
             BoneBox.SelectedItem = ((List<Choice>)BoneBox.ItemsSource).FirstOrDefault(c => c.Value == p.Bone);
         }
         _syncing = false;
@@ -1367,7 +1391,14 @@ public sealed partial class PartsPage : Page
 
     /// <summary>Mirrors the selected parts where they are: across the vehicle's length.</summary>
     private void Flip_Click(object sender, RoutedEventArgs e) =>
-        Change(_selection.ToList(), p => p with { Pose = p.Pose with { Size = p.Pose.Size * new Vector3(-1, 1, 1), Turn = MirrorTurn(p.Pose.Turn) } });
+        Change(_selection.ToList(), p =>
+        {
+            var pose = p.Pose with { Size = p.Pose.Size * new Vector3(-1, 1, 1), Turn = MirrorTurn(p.Pose.Turn) };
+            if (!_project!.IsJoined(p)) return p with { Pose = pose };
+            // a combined part as one thing, about its middle
+            var (min, max) = BoxOf(_project.Together(p));
+            return p with { Pose = pose with { Move = pose.Move with { X = min.X + max.X - 2 * Pivot(p).X - pose.Move.X } } };
+        });
 
     /// <summary>The turn a mirror across x = 0 makes of <paramref name="q"/>.</summary>
     private static Quaternion MirrorTurn(Quaternion q) => new(q.X, -q.Y, -q.Z, q.W);
@@ -1416,15 +1447,39 @@ public sealed partial class PartsPage : Page
     private void Copy(Func<PartState, PartState> change)
     {
         if (_project == null || Held || _selection.Count == 0 || Selected.Any(p => p.Light)) return;
-        var ids = new List<int>();
-        foreach (var p in Selected.ToList())
+        var ids = _project.AddCopies(Selected.Select(p =>
         {
-            var copy = change(AsAdded(p)) with { Hidden = false };
-            if (p.IsStock) _shapes[KeyOf(copy.Source!)] = ShapeOf(p)!;
-            ids.Add(_project.Add(copy, Array.Empty<int>()));
-        }
+            var added = AsAdded(p);
+            if (p.IsStock) _shapes[KeyOf(added.Source!)] = ShapeOf(p)!;
+            return change(added) with { Hidden = false, Joined = p.Joined, JoinedFrom = p.JoinedFrom };
+        }).ToList());
         _selection.Clear();
         _selection.AddRange(ids);
+        Edited();
+    }
+
+    private bool CanJoin => _project != null && !Held && !OnUpgrades && _project.Units(Selected.Where(p => p is { OnCar: true, Hidden: false })) > 1;
+
+    private void Join_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanJoin) return;
+        var lead = _project!.Join(_selection.ToList(), p => TakeAlong.IsChecked == true ? Attached(p) : new(), p =>
+        {
+            var added = AsAdded(p);
+            if (ShapeOf(p) is { } shape) _shapes[KeyOf(added.Source!)] = shape;
+            return added;
+        });
+        if (lead == 0) return;
+        _selection.Clear();
+        _selection.Add(lead);
+        Edited();
+    }
+
+    private void Apart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || Held || Primary is not { } p || _project.TakeApart(p.Id) is not { Count: > 0 } parts) return;
+        _selection.Clear();
+        _selection.AddRange(parts);
         Edited();
     }
 
@@ -1461,12 +1516,12 @@ public sealed partial class PartsPage : Page
 
     private void FinishBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_syncing && Primary is { IsStock: false } p && FinishBox.SelectedItem is Choice c) Change(new[] { p.Id }, x => x with { Finish = c.Value });
+        if (!_syncing && FinishBox.SelectedItem is Choice c) Change(Selected.Where(p => !p.IsStock).Select(p => p.Id).ToList(), x => x with { Finish = c.Value });
     }
 
     private void BoneBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_syncing && Primary is { IsStock: false } p && BoneBox.SelectedItem is Choice { Value: { } bone }) Change(new[] { p.Id }, x => x with { Bone = bone });
+        if (!_syncing && Primary is { IsStock: false } p && BoneBox.SelectedItem is Choice { Value: { } bone }) Change(_selection.ToList(), x => x.IsStock ? x : x with { Bone = bone, JoinedFrom = x.JoinedFrom == null ? null : bone });
     }
 
     // ---------- new parts ----------
@@ -1642,6 +1697,7 @@ public sealed partial class PartsPage : Page
         {
             case VirtualKey.Z when ctrl: Undo_Click(this, e); break;
             case VirtualKey.Y when ctrl: Redo_Click(this, e); break;
+            case VirtualKey.J when ctrl: Join_Click(this, e); break;
             case VirtualKey.D when ctrl: Duplicate_Click(this, e); break;
             case VirtualKey.Delete: RemoveSelected(); break;
             case VirtualKey.Q when !ctrl: SetMode(GizmoMode.None); break;

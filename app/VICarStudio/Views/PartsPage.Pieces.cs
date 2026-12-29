@@ -159,7 +159,7 @@ public sealed partial class PartsPage
     private void ShowPieces()
     {
         PiecesMode.Visibility = CanPick ? Visibility.Visible : Visibility.Collapsed;
-        PickPiecesButton.Visibility = CanPick && Primary is { } one && HasPieces(one) ? Visibility.Visible : Visibility.Collapsed;
+        PickPiecesButton.Visibility = CanPick && _project!.Units(Selected) == 1 && Selected.Any(HasPieces) ? Visibility.Visible : Visibility.Collapsed;
         foreach (var id in _picks.Where(k => !_pieces || _project?[k.Key] is not { } p || !InView(p) || ShapeOf(p) != k.Value.Shape || OnUpgrades && KeyOf(p) != _upgrade).Select(k => k.Key).ToList()) _picks.Remove(id);
         foreach (var v in _pickViews) _viewport?.Items.Remove(v.View);
         _pickViews.Clear();
@@ -229,7 +229,7 @@ public sealed partial class PartsPage
             {
                 if (f.Left == null)
                 {
-                    cuts[j.Part.Id] = keep ? (j.Part, null) : (null, null);
+                    cuts[j.Part.Id] = keep ? (j.Part with { Joined = null, JoinedFrom = null }, null) : (null, null);
                     continue;
                 }
                 // each has a centre of its own: it is posed about that one from now on, and stays where it is

@@ -184,6 +184,17 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         check("what moves the door moves them", Near(Middle(D.BoxOf(new[] { D.Project[second]! })), with2 + new Vector3(0, 0.3f, 0)), "");
         D.Undo(); D.Undo();
         check("one undo takes them all off it", D.Project[put.Id]!.Bone == onHood && D.Project[second]!.Bone == onHood, "");
+        // ---- several parts as one ----
+        D.Select(new[] { put.Id, second });
+        var (apart, parts2) = (D.BoxOf(D.Selected), D.Listed("", null).Count);
+        D.Join(); await Task.Delay(60);
+        check("two parts become one", D.Units == 1 && D.Selection.Count == 2 && D.CanTakeApart && D.Listed("", null).Count == parts2 - 1 && Near(Middle(D.BoxOf(D.Selected)), Middle(apart)), _page.TitleText);
+        D.Select(0); D.Select(second);
+        D.EditPose(p => p with { Move = p.Move + new Vector3(0, 0.3f, 0) });
+        check("and move as one", D.Selection.Count == 2 && Near(Middle(D.BoxOf(D.Selected)), Middle(apart) + new Vector3(0, 0.3f, 0)), "");
+        D.Undo(); D.TakeApart();
+        check("they can be taken apart", D.Units == 2 && Near(Middle(D.BoxOf(D.Selected)), Middle(apart)), "");
+        D.Undo(); D.Undo();
         D.Select(second); D.Remove(); D.Select(put.Id);
         await shot("parts-attach");
         D.Select(Part("door_dside_f").Id);

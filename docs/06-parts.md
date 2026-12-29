@@ -14,6 +14,19 @@ in a mod of their own, with the Mod name at the bottom right of that tab. Its ot
 
 - **Copy to other side**, **Flip left and right**, **Duplicate** and **Remove** are on the right too. **Reset** puts a part back.
 
+## Combining parts into one
+
+1. Click a part, then Ctrl + click the others.
+2. Choose **Combine 2 parts into one** (or press Ctrl+J).
+
+They stay where they are and are one part from then on: one line in the list, and one click selects, moves, turns, sizes, copies or removes all of it. Each keeps its own finish.
+
+- The combined part goes where its main part goes: the body if it is among them, else a part of the game's car, else the first one you picked. A scoop combined with the hood opens with the hood. A door combined with the body no longer opens.
+- What hangs on a part of the game's car comes along with it, such as a door's window and mirror. Lamps keep their light where it was.
+- **Take apart again** makes them single parts where they are now. This works after saving too.
+
+To only let a new part open with the hood or a door, without combining them, select it and choose that part under **Moves with**.
+
 ## Single pieces
 
 A converted car has one part for each material in a place: everything of dark metal on the body is one part. To take off a single

@@ -5,3 +5,4 @@ is a plain file name, and an outfit can be put on whole
 three shop sites and engine functions of VITrainer's later Z-ROX for the same game build).
 The natives to add and remove a customisation item were the wrong way round here (adding took items off); they are
 swapped back, as in VITrainer's later Z-ROX.
+The message shown when the menu can't be drawn no longer names VITrainer.

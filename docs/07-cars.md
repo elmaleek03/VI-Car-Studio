@@ -131,6 +131,8 @@ The model is turned to face forward, scaled and set on the donor's wheels. Paint
 
 When it is done, the report says where one can see through the car. Look there in the Part Editor: a part may be missing or left out.
 
+**Wipers and rain.** The game car's front wipers go on the new windscreen, set to its slope, and the rain is cleared where they sweep. The model's own wipers can't move, so they are left out of the saved car; the preview still shows them. Where the windscreen has too different a shape, saving says that the car has no wipers that move. A rear wiper isn't kept. What the driver and passengers see around them is told to the game as the cabin, which should stay dry. For a car you converted before VICS 0.2.0, open it in the Part Editor and save it again. Neither has been tried in the running game yet.
+
 ## A new car instead of a replacement
 
 **Add it as a new car instead** makes the converted car a car of its own, which you spawn by its own name. It is built on the game car you choose, keeps its damage, and starts with a copy of its handling and its sounds. The game car stays as it is. See [Adding cars without replacing a stock model](18-add-on-vehicles.md).

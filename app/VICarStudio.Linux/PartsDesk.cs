@@ -85,6 +85,7 @@ public sealed partial class PartsDesk
     {
         Dress();
         Selection.RemoveAll(id => Project[id] is not { } p || p.Option != null && !_fitted.Contains(p.Option) || Tab is PartTab.Animations or PartTab.Plates or PartTab.Wheels);
+        Project.Complete(Selection);
         if (Pieces && (!CanPick || Selection.Count > 0)) Pieces = false;
         if (!Pieces) { _clicked = null; _picks.Clear(); if (Tab != PartTab.Animations) _open.Clear(); }
         foreach (var id in _picks.Where(k => Project[k.Key] is not { } p || !InView(p) || Bench.ShapeOf(p) != k.Value.Shape || Tab == PartTab.Upgrades && KeyOf(p) != Upgrade).Select(k => k.Key).ToList()) _picks.Remove(id);
@@ -160,21 +161,31 @@ public sealed partial class PartsDesk
                 .OrderBy(p => OrderOf(VehicleLamps.KindOf(p.Bone))).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (Tab != PartTab.Parts) return new();
         group ??= PartNames.Main;
-        return Project.Parts.Where(p => p.OnCar).Where(p =>
+        return Project.Leads(Project.Parts.Where(p => p.OnCar).Where(p =>
         {
             if (text.Length > 0) return Has(p);
             if (group == PartNames.Changed) return p.IsChanged;
             if (!p.IsStock || group == PartNames.Everything) return true;
             var own = PartNames.Group(p.Bone);
             return group == PartNames.Main ? own != PartNames.Mechanical : group == own;
-        }).OrderBy(p => p.IsStock).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+        })).OrderBy(p => p.IsStock).ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     // ---- selecting ----
 
+    /// <summary>The parts that are one with this one, itself too.</summary>
+    private IEnumerable<int> Whole(int id) => Project[id] is { } p ? Project.Together(p).Select(x => x.Id) : new[] { id };
+
+    /// <summary>How many parts are selected, a combined one counted once.</summary>
+    public int Units => Project.Units(Selected);
+
     public void Select(int id, bool more = false)
     {
-        if (more && Selection.Remove(id)) { }
+        if (more && Selection.Contains(id))
+        {
+            var all = Whole(id).ToHashSet();
+            Selection.RemoveAll(all.Contains);
+        }
         else
         {
             if (!more) Selection.Clear();
@@ -341,7 +352,15 @@ public sealed partial class PartsDesk
     public void Quarter(int axis) => EditPose(o => o with { Turn = Quaternion.Normalize(Quaternion.Concatenate(o.Turn, Quaternion.CreateFromAxisAngle(axis == 0 ? Vector3.UnitX : axis == 1 ? Vector3.UnitY : Vector3.UnitZ, MathF.PI / 2))) });
 
     /// <summary>Mirrors the selected parts where they are: across the vehicle's length.</summary>
-    public void Flip() => Change(Selection.ToList(), p => p.Light ? p : p with { Pose = p.Pose with { Size = p.Pose.Size * new Vector3(-1, 1, 1), Turn = MirrorTurn(p.Pose.Turn) } });
+    public void Flip() => Change(Selection.ToList(), p =>
+    {
+        if (p.Light) return p;
+        var pose = p.Pose with { Size = p.Pose.Size * new Vector3(-1, 1, 1), Turn = MirrorTurn(p.Pose.Turn) };
+        if (!Project.IsJoined(p)) return p with { Pose = pose };
+        // a combined part as one thing, about its middle
+        var (min, max) = BoxOf(Project.Together(p));
+        return p with { Pose = pose with { Move = pose.Move with { X = min.X + max.X - 2 * Bench.Pivot(p).X - pose.Move.X } } };
+    });
 
     /// <summary>The turn a mirror across x = 0 makes of <paramref name="q"/>.</summary>
     private static Quaternion MirrorTurn(Quaternion q) => new(q.X, -q.Y, -q.Z, q.W);
@@ -363,7 +382,7 @@ public sealed partial class PartsDesk
     /// <summary>Gives a part another name in the editor; an empty one gives it its first name back.</summary>
     public void Rename(int id, string name) => Change(new[] { id }, p => p.Called(name));
 
-    public void Toggle(PartState p) => Change(OtherSides(new[] { p }).Select(o => o.Other.Id).Append(p.Id).ToList(), x => x with { Hidden = !p.Hidden });
+    public void Toggle(PartState p) => Change(OtherSides(new[] { p }).Select(o => o.Other.Id).Concat(Whole(p.Id)).ToList(), x => x with { Hidden = !p.Hidden });
 
     public void Reset()
     {
@@ -419,17 +438,38 @@ public sealed partial class PartsDesk
     private void Copy(Func<PartState, PartState> change)
     {
         if (Selection.Count == 0 || Selected.Any(p => p.Light)) return;
-        var ids = new List<int>();
-        foreach (var p in Selected.ToList())
-        {
-            var added = AsAdded(p);
-            // before it is moved: its centre is that of its shape
-            if (p.IsStock && Bench.ShapeOf(p) is { } shape) Bench.Know(added.Source!, shape);
-            var copy = change(added) with { Hidden = false };
-            ids.Add(Project.Add(copy, Array.Empty<int>()));
-        }
+        // known before it is moved: its centre is that of its shape
+        var ids = Project.AddCopies(Selected.Select(p => change(Known(p)) with { Hidden = false, Joined = p.Joined, JoinedFrom = p.JoinedFrom }).ToList());
         Selection.Clear();
         Selection.AddRange(ids);
+        Edited();
+    }
+
+    private PartState Known(PartState p)
+    {
+        var added = AsAdded(p);
+        if (p.IsStock && Bench.ShapeOf(p) is { } shape) Bench.Know(added.Source!, shape);
+        return added;
+    }
+
+    public bool CanJoin => Tab == PartTab.Parts && Project.Units(Selected.Where(p => p is { OnCar: true, Hidden: false })) > 1;
+    /// <summary>One combined part is selected.</summary>
+    public bool CanTakeApart => Tab == PartTab.Parts && Selection.Count > 1 && Units == 1;
+
+    /// <summary>Makes one part of those that are selected.</summary>
+    public void Join()
+    {
+        if (!CanJoin || Project.Join(Selection.ToList(), p => TakeAlong ? Attached(p) : new(), Known) is not (var lead and not 0)) return;
+        Selection.Clear();
+        Selection.Add(lead);
+        Edited();
+    }
+
+    public void TakeApart()
+    {
+        if (!CanTakeApart || Project.TakeApart(Primary!.Id) is not { Count: > 0 } parts) return;
+        Selection.Clear();
+        Selection.AddRange(parts);
         Edited();
     }
 
@@ -454,13 +494,13 @@ public sealed partial class PartsDesk
         });
     }
 
-    public void SetFinish(string? finish) { if (Primary is { IsStock: false } p) Change(new[] { p.Id }, x => x with { Finish = finish }); }
+    public void SetFinish(string? finish) { Change(Selected.Where(p => !p.IsStock).Select(p => p.Id).ToList(), x => x with { Finish = finish }); }
 
     /// <summary>The selected parts that can hang on another part of the car: those that were put on it. The game's own are the bones themselves.</summary>
     public List<PartState> Attachable => Selected.Where(p => p is { IsStock: false, OnCar: true }).ToList();
 
     /// <summary>Hangs the selected new parts on a bone of the car: they open, fall off and move with what is there. They stay where they are.</summary>
-    public void SetBone(string bone) { if (Attachable is { Count: > 0 } those) Change(those.Select(p => p.Id).ToList(), x => x with { Bone = bone, Seat = x.Seat == null ? null : bone }); }
+    public void SetBone(string bone) { if (Attachable is { Count: > 0 } those) Change(those.Select(p => p.Id).ToList(), x => x with { Bone = bone, Seat = x.Seat == null ? null : bone, JoinedFrom = x.JoinedFrom == null ? null : bone }); }
 
     /// <summary>What parts can hang on, those that open first, with what that means.</summary>
     public List<(string Name, string Bone, string Detail)> Places()

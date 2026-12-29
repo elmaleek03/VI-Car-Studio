@@ -52,6 +52,25 @@ picture shows the car at its new height.
 - Your wheels come first in the list, as **Yours**. Right-click one for **Turn it round** (when the face came out
   on the inside) or **Take it out of the mod**.
 
+## Setups, and the spawner in the game
+
+A **setup** is the wheels as you see them, under a name: rim, tyre, colours, sizes, width, camber and ride height. A car can have as many as you like, and the game's own versions of it stay as they are.
+
+1. Make the wheels, then choose **Setups**, type a name and **Save setup**.
+2. Make the next one, or press **Reset** if the car should otherwise keep the game's wheels: what is on it when you install goes on all its versions.
+3. **Install in game** and start the game.
+4. Press **F7** and choose **Wheel setups**. The car is made with those wheels: nothing of the game's tuning shops is used.
+
+The menu also has your [new cars](18-add-on-vehicles.md) and every vehicle of the game, with a search. **Get in** seats you, and **Replace the last one** takes the car before away.
+
+- Move with the arrows, choose with Enter, go back with Backspace. On a controller, RB with left on the D-pad opens it.
+- The menu is there when an installed mod has a setup or a new car. After installing, start the game again.
+- Another key: write its name, such as `F9` or `Ctrl+F7`, into `menu-key.txt` in the folder `vcs` of your mods folder.
+- A setup keeps the paint and options the mod had when you saved it. Save it again under the same name to change it.
+- If you take an imported rim out of the mod, setups with it get the game's own rim in its place.
+- It needs a Windows launcher. PengVIn on Linux can't show the menu, and a mod exported as one file doesn't bring it.
+- The menu and its cars have **not been tried in the running game yet**.
+
 ## What to know
 
 - Most vehicles come in several versions in the game, with different paint and parts. Your wheels go on all of them.

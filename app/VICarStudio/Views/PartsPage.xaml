@@ -326,7 +326,7 @@
                     <StackPanel Spacing="12">
                         <StackPanel>
                             <TextBlock x:Name="PartTitle" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="PartDetail" Style="{StaticResource MutedTextStyle}"/>
+                            <TextBlock x:Name="PartDetail" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Grid x:Name="LampPick" Visibility="Collapsed">
                             <CheckBox x:Name="BothSides" Content="Both sides" IsChecked="True" ToolTipService.ToolTip="What you change on a lamp or an exhaust changes on the one across from it too"/>
@@ -363,6 +363,11 @@
                             <Button Grid.Row="2" x:Name="RemoveButton" Content="Remove" HorizontalAlignment="Stretch" Click="Remove_Click" ToolTipService.ToolTip="Delete"/>
                             <Button Grid.Row="2" Grid.Column="1" x:Name="ResetButton" Content="Reset" HorizontalAlignment="Stretch" Click="Reset_Click"/>
                         </Grid>
+
+                        <StackPanel x:Name="JoinPanel" Spacing="8">
+                            <Button x:Name="JoinButton" HorizontalAlignment="Stretch" Click="Join_Click" ToolTipService.ToolTip="One part of all that are selected, where they are now (Ctrl+J)"/>
+                            <Button x:Name="ApartButton" Content="Take apart again" HorizontalAlignment="Stretch" Click="Apart_Click" ToolTipService.ToolTip="Each is a part of its own again, where it is now"/>
+                        </StackPanel>
 
                         <StackPanel x:Name="UpgradePanel" Spacing="8" Visibility="Collapsed">
                             <Button x:Name="SwapButton" Content="Make it the car's own" HorizontalAlignment="Stretch" Click="Swap_Click"
@@ -438,7 +443,7 @@
                         <StackPanel x:Name="NewPartPanel" Spacing="12">
                             <Button x:Name="PickPiecesButton" Content="Pick single pieces of it" HorizontalAlignment="Stretch" Click="PickPieces_Click"/>
                             <ComboBox x:Name="FinishBox" Header="Finish" HorizontalAlignment="Stretch" SelectionChanged="FinishBox_SelectionChanged"/>
-                            <ComboBox x:Name="BoneBox" Header="Attached to" HorizontalAlignment="Stretch" SelectionChanged="BoneBox_SelectionChanged"/>
+                            <ComboBox x:Name="BoneBox" Header="Moves with" HorizontalAlignment="Stretch" ToolTipService.ToolTip="The part of the car it goes with: on the hood or a door, it opens and comes off with that. To make one part of two, select both and combine them." SelectionChanged="BoneBox_SelectionChanged"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

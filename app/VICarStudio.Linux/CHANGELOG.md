@@ -1,5 +1,12 @@
 # VICS - VI Car Studio for Linux
 
+## 0.2.0-linux.1 (2026-12-29)
+
+- **Wipers on converted cars**: the game car's wipers now go on the new windscreen, set to its slope, and clear the rain there. The model's own, which can't move, come off. Save the car again to get them. Not tried in the running game yet.
+- **A dry cabin in converted cars**: the ceiling, doors and dashboard are told as the cabin by what the seats see, not by the shape of the game car's. Not tried in the running game yet.
+- **Combine parts into one** in the Part Editor: select two or more and choose **Combine into one part**, or press Ctrl+J. They move, turn, scale, copy and save as one part. **Take apart again** undoes it later.
+- **Attach to…** is now called **Moves with…**: it only lets a new part open and come off with a door, the hood or another part.
+
 ## 0.1.0-linux.1 (2026-12-29)
 
 - **VICS - VI Car Studio**: a fork of VCS - Vice City Studio for Linux 0.7.1-linux.20, for cars only. The program is called `vi-car-studio` and has a data folder of its own.

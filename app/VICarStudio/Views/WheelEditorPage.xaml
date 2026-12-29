@@ -32,6 +32,27 @@
                     <AppBarButton.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control"/></AppBarButton.KeyboardAccelerators>
                 </AppBarButton>
                 <AppBarSeparator/>
+                <AppBarButton x:Name="SetupsButton" Label="Setups" IsEnabled="False" ToolTipService.ToolTip="Save these wheels under a name, for the spawner in the game">
+                    <AppBarButton.Icon><FontIcon Glyph="&#xE728;"/></AppBarButton.Icon>
+                    <AppBarButton.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight" Opening="Setups_Opening">
+                            <StackPanel Width="300" Spacing="10">
+                                <TextBlock x:Name="SetupTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Text="A setup is the wheels as you see them now. In the game, press F7 to spawn the car with it."/>
+                                <Grid ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SetupBox" PlaceholderText="Name, such as Street" MaxLength="40" KeyDown="SetupBox_KeyDown" AutomationProperties.Name="Setup name"/>
+                                    <Button x:Name="SaveSetupButton" Grid.Column="1" Content="Save setup" Style="{StaticResource AccentButtonStyle}" Click="SaveSetup_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="SetupError" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                <ScrollViewer MaxHeight="300"><StackPanel x:Name="SetupList" Spacing="4"/></ScrollViewer>
+                            </StackPanel>
+                        </Flyout>
+                    </AppBarButton.Flyout>
+                </AppBarButton>
                 <AppBarButton x:Name="ResetButton" Label="Reset" IsEnabled="False" Click="Reset_Click" ToolTipService.ToolTip="This vehicle back to the game's own wheels">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE777;"/></AppBarButton.Icon>
                 </AppBarButton>

@@ -39,7 +39,7 @@
 #include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"7"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables
+#define VCS_LOADER_VERSION L"8"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner
 
 namespace {
 

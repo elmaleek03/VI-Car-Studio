@@ -170,6 +170,7 @@ public sealed partial class WheelEditorPage
         Rows.Visibility = Shop.Visibility = If(_at != null);
         UndoButton.IsEnabled = _mod?.CanUndo == true;
         RedoButton.IsEnabled = _mod?.CanRedo == true;
+        SetupsButton.IsEnabled = _at != null;
         ResetButton.IsEnabled = !look.IsStock;
         Mod.Unsaved = _mod?.Changed == true;
         foreach (var v in _vehicles) v.Changed = _mod!.IsChanged(v.Info.Name);
@@ -251,6 +252,10 @@ public sealed partial class WheelEditorPage
             case "forza-dialog": if (a[2] == "open") { _testDialog = new ForzaCarDialog(wheels: true); _ = _testDialog.ShowAsync(); await Task.Delay(2500); return "open"; } else { _testDialog?.Hide(); _testDialog = null; return "closed"; }
             case "turn": { var why = await TurnAsync(_mod!.ImportOf(a[2])!); await Settle(); if (why != null) return "turn failed: " + why; break; }
             case "imports": return string.Join("; ", _mod!.Imported.Select(i => $"{i.Model} {(i.Tyre ? "tyre" : "rim")} from {i.From}{(i.Flip ? " turned round" : "")}, picture {_importPictures.GetValueOrDefault(i.Model)}"));
+            case "setup": return await SaveSetupAsync(a[2]) is { } bad ? "setup failed: " + bad : string.Join("; ", _mod!.SetupsOf(_at!.Info.Name).Select(x => $"{x.Name} {x.Recipe:X8}"));
+            case "setup-put": if (!PutSetup(_mod!.SetupsOf(_at!.Info.Name).First(x => x.Name == a[2]))) return SetupError.Text; break;
+            case "setup-delete": await DeleteSetupAsync(_mod!.SetupsOf(_at!.Info.Name).First(x => x.Name == a[2])); return $"{_mod.SetupsOf(_at.Info.Name).Count} left; {SetupError.Text}";
+            case "setups": SetupsButton.Flyout.ShowAt(SetupsButton); await Task.Delay(800); return $"{SetupList.Children.Count} listed";
             case "save": { var t = System.Diagnostics.Stopwatch.StartNew(); await Mod.SaveAsync(); return $"{t.ElapsedMilliseconds} ms; {string.Join(", ", EditMod.Files())}"; }
         }
         await Settle();

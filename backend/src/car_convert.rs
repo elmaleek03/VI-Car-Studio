@@ -1073,6 +1073,30 @@ fn opens_with(p: &Part, pieces: &HashMap<String, [f32; 3]>) -> Option<String> {
     ["bonnet", "bonnet_mesh", "boot", "boot_mesh"].iter().find(|n| pieces.get(**n).is_some_and(|at| at[1] * mid[1] > 0.0)).map(|n| n.to_string())
 }
 
+/// The part with the model's own windscreen wipers: they can't move, and go when the game car's come along (parts/rain.rs).
+pub(crate) const WIPERS: &str = "wipers";
+
+/// Takes the windscreen's wipers out of what is named so, as a part of its own: a rear window's stay with the body.
+fn wipers_apart(parts: &mut Vec<Part>, opt: &Options) {
+    let Some(b) = bbox(parts.iter().filter(|p| p.kind != Kind::Wheel).flat_map(|p| &p.pos)) else { return };
+    let middle = (b.0[1] + b.1[1]) / 2.0;
+    let mut out = Vec::new();
+    for p in parts.iter_mut().filter(|p| p.tag.is_none() && !matches!(opt.finish_of(p), "none" | "glass" | "livery" | "gauges") && !is_lamp(opt.finish_of(p))) {
+        if !words(&p.name).iter().chain(&words(&p.material)).any(|w| w.contains("wiper")) {
+            continue;
+        }
+        let (front, rest): (Vec<_>, Vec<_>) = islands(&p.pos, &p.idx).into_iter().partition(|of| {
+            of.iter().flat_map(|&t| &p.idx[3 * t..3 * t + 3]).map(|&v| p.pos[v as usize][1]).sum::<f32>() / (3 * of.len()) as f32 > middle
+        });
+        if !front.is_empty() {
+            out.push(Part { name: WIPERS.into(), opens: None, ..p.some_of(&front.concat()) });
+            *p = p.some_of(&rest.concat());
+        }
+    }
+    parts.append(&mut out);
+    parts.retain(|p| !p.idx.is_empty());
+}
+
 /// How the file of a converted car's own wheel ends, beside its parts. The Wheel Editor knows it by that: its face is at the low end of its axle.
 const OWN_WHEEL: &str = ".rim.glb";
 
@@ -1095,6 +1119,7 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
     let behind = room::backing(&mut f.parts, opt);
     f.parts.retain(|p| !p.idx.is_empty());
     let cuts = cut::open(&mut f.parts, panels, pieces, opt);
+    wipers_apart(&mut f.parts, opt);
     let driver = driver::fit(&mut f.parts, steering, seats.first().and_then(|s| Some((s.at, s.back?))));
     std::fs::create_dir_all(out)?;
     let own_wheel = out.join(format!("{}{OWN_WHEEL}", model.file_stem().unwrap_or_default().to_string_lossy()));
@@ -1228,6 +1253,9 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
             }
             continue;
         }
+        if p.name == WIPERS && !is_lamp(look) {
+            look = WIPERS;
+        }
         let key = (p.tag.clone(), opens_with(p, pieces), look);
         let g = groups.entry(key).or_insert_with(|| Group::new(String::new(), None, [0.6, 0.6, 0.6, 1.0]));
         let base = g.pos.len() as u32;
@@ -1261,6 +1289,7 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
             Some(Tag::Unit(k, loose)) => (Some(k), None, loose),
             Some(Tag::Upgrade(n, k)) => (Some(k), Some(n), false),
         };
+        let look = if look == WIPERS { "plastic" } else { look };
         list.push(json!({ "name": name.strip_prefix(&of).unwrap_or(&name), "file": file, "finish": look, "on": on, "triangles": triangles, "unit": unit, "upgrade": upgrade, "loose": loose }));
     }
     let lights: Vec<Value> = f.lights.iter().map(|l| json!({ "kind": l.kind, "at": to_gltf(l.at), "to": to_gltf(l.to), "colour": l.colour, "count": l.count })).collect();
@@ -1593,6 +1622,19 @@ mod tests {
         let mut found = islands(&pos, &[0, 1, 2, 3, 4, 5, 6, 7, 8]);
         found.sort();
         assert_eq!(found, vec![vec![0, 1], vec![2]]);
+    }
+
+    #[test]
+    fn the_windscreens_wipers_are_a_part_of_their_own() {
+        let part = |name: &str, at: &[f32]| Part {
+            name: name.into(), kind: Kind::Other, material: "Black".into(), colour: None, uv: None, picture: None, tag: None, opens: None,
+            pos: at.iter().flat_map(|&y| [[0.0, y, 0.0], [0.1, y, 0.0], [0.0, y, 0.1]]).collect(), nrm: vec![[0.0, 1.0, 0.0]; 3 * at.len()], idx: (0..3 * at.len() as u32).collect(),
+        };
+        let mut parts = vec![part("Body", &[-2.0, 2.0]), part("BodyWindshieldWipers", &[0.9, -1.5, 1.0])];
+        wipers_apart(&mut parts, &Options { fit: None, yaw: None, finishes: HashMap::new() });
+        let told: Vec<(&str, usize)> = parts.iter().map(|p| (p.name.as_str(), p.idx.len() / 3)).collect();
+        assert_eq!(told, [("Body", 2), ("BodyWindshieldWipers", 1), (WIPERS, 2)]);
+        assert!(parts[2].pos.iter().all(|p| p[1] > 0.0));
     }
 
     #[test]

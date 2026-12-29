@@ -8,6 +8,7 @@
 extern crate alloc;
 
 mod recipes;
+mod spawner;
 mod types;
 
 use alloc::format;
@@ -30,7 +31,8 @@ static GAME: AtomicUsize = AtomicUsize::new(0);
 static CAMERA: AtomicUsize = AtomicUsize::new(0);
 
 fn register(m: &mut Mod) {
-    m.author("VICS").description("Lua scripts");
+    m.author("VICS").description("Lua scripts and the spawner");
+    spawner::register(m);
     m.on_start(|g| {
         g.every(1, |g| {
             let tick = TICK.load(Ordering::Acquire);
