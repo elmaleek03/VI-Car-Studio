@@ -46,8 +46,12 @@ the viewport: `PutCube` keeps the view cube beside them. The Linux app still has
 **What is its own**: the name, the logo, the exe and installer (`VICS - VI Car Studio`, Linux `vi-car-studio`), the uninstall key `VICarStudio`, the data folder and
 the Documents folder `VICS - VI Car Studio`. No folder of VCS is moved or read; a VCS user picks their mods folder in Game Setup.
 
-**Updates** (`Services/Updates.cs`): `Repository` is empty and the buttons are hidden, because VICS has no releases. Put "owner/repository" there once it has. It must
-never be VCS's: 0.7.1 is higher than 0.1.0, so its installer would be offered as an update.
+**Updates** (`Services/Updates.cs`): from the newest release of `Repository`, by tag `v<version>`; the file is the one whose name ends in `Setup.exe` or, on Linux,
+`-x64.tar.gz`, checked against the digest GitHub gives. A release needs both files. Never point it at VCS's repository: its numbers are higher. Only the button asks GitHub.
+Windows starts the setup program with `/update`. Linux (`VICarStudio.Linux/Updating.cs`) unpacks beside the app's folder; a shell script swaps the folders when the app has
+ended, starts the new one with `--updated <file>`, which it writes when its window opens, and swaps back if it ends before that. `files.txt` in the package (package.sh) says
+what is the app's: only that is deleted. Without it (a build, 0.2.1 or older) the button leads to the download page. Debug builds take `VCS_UPDATES=<url of a JSON like GitHub's>`.
+Tested 2026-12-29 in a container with Xvfb: a good update, one that doesn't start, a wrong digest, a read-only folder; on Windows up to starting the setup program.
 
 ## Where to read first
 

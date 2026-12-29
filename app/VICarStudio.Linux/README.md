@@ -9,6 +9,8 @@ Makes and installs car mods for GTA VI on [PengVIn](https://radicle.network/node
 
 It needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Arch) and an X11 or XWayland desktop.
 
+**Check for updates**, at the bottom left, brings later versions. Unpack the app where you may write, such as your home folder: it is replaced there. Settings and mods are kept elsewhere.
+
 1. **Game Setup**: the game and PengVIn's mods folder are read from PengVIn's settings. Press *Install mod loader*.
 2. **File Editor**: open a file of the game, change it, *Save*, *Install*. The first time, making the list of files takes a few minutes.
 3. Start the game in PengVIn. *VICS - VI Car Studio* has to be on in its Mods tab.

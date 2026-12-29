@@ -1,5 +1,10 @@
 # VICS - VI Car Studio for Linux
 
+## 0.2.2-linux.1 (2026-12-29)
+
+- **Check for updates**, at the bottom left and in Game Setup: it downloads the new version, checks it, puts it in this one's folder and opens VICS again. If the new one doesn't open, the old one comes back. Files you put into the app's folder yourself stay there. This version still has to be unpacked by hand.
+- On an account without `~/.local/share`, settings went into the folder the app was started from.
+
 ## 0.2.1-linux.1 (2026-12-29)
 
 - **Export for Windows**: the `.dll` also works when another mod has turned off the game's check of archive signatures before it, as can happen on Suspect. Before, the car mods did nothing then. Export your mods again. Not tried in the running game yet.

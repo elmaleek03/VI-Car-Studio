@@ -25,7 +25,8 @@ public enum RuntimeHost
 public sealed class AppSettings
 {
     public static string DataFolder { get; } = Environment.GetEnvironmentVariable("VCS_DATA") is { Length: > 0 } own
-        ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VICS - VI Car Studio");
+        // (its path even when it isn't there yet, as on a new Linux account: else it would be the folder the app was started from)
+        ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "VICS - VI Car Studio");
 
     private static string DocumentsFolder { get; } = Environment.GetEnvironmentVariable("VCS_DOCUMENTS") is { Length: > 0 } own
         ? own : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);

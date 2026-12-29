@@ -52,7 +52,7 @@ public sealed class UpdateDialog : ContentDialog
             }
             _new = r;
             Tell($"Version {r.Version} is out", $"You have {Updates.Current}. The download is {r.Size / 1048576} MB; the app closes to install it.");
-            _notes.Text = Plain(r.Notes);
+            _notes.Text = Updates.Plain(r.Notes);
             _scroll.Visibility = _notes.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             PrimaryButtonText = "Download and install";
             DefaultButton = ContentDialogButton.Primary;
@@ -100,14 +100,5 @@ public sealed class UpdateDialog : ContentDialog
         _page = true;
         IsPrimaryButtonEnabled = true;
         PrimaryButtonText = "Open the download page";
-    }
-
-    /// <summary>A release's notes without their markdown.</summary>
-    private static string Plain(string notes)
-    {
-        var lines = notes.ReplaceLineEndings("\n").Split('\n')
-            .Select(l => System.Text.RegularExpressions.Regex.Replace(l.TrimStart('#', ' '), @"\[([^\]]+)\]\([^)]+\)|\*\*|`", "$1"))
-            .Select(l => l.StartsWith("- ") || l.StartsWith("* ") ? "• " + l[2..] : l);
-        return System.Text.RegularExpressions.Regex.Replace(string.Join("\n", lines), "\n{3,}", "\n\n").Trim();
     }
 }

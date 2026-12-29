@@ -9,11 +9,19 @@ namespace GTA6TechStudio.Services;
 public sealed record Release(Version Version, string Notes, string Page, string Url, long Size, string Sha256);
 
 /// <summary>New versions of the app, from its releases on GitHub. Nothing is looked up until the user asks for it.</summary>
-public static class Updates
+public static partial class Updates
 {
-    /// <summary>Where the releases are on GitHub, "owner/repository". Empty until there is such a place, and nothing offers to look for
-    /// updates then. Never Vice City Studio's own: its installer would be offered as a newer version of this app.</summary>
-    private static readonly string Repository = "";
+    /// <summary>Where the releases are on GitHub, "owner/repository"; empty: nothing offers to look for updates.
+    /// Never Vice City Studio's own: its installer would be offered as a newer version of this app.</summary>
+    private static readonly string Repository = "elmaleek03/VI-Car-Studio";
+
+    /// <summary>How the name of this system's file in a release ends (packaging/release.ps1).</summary>
+    private const string FileEnd =
+#if LINUX
+        "-x64.tar.gz";
+#else
+        "Setup.exe";
+#endif
 
     public static bool Available => Repository.Length > 0;
 
@@ -47,22 +55,22 @@ public static class Updates
         var r = JsonNode.Parse(await answer.Content.ReadAsStringAsync(limit.Token))!;
         var tag = r["tag_name"]!.GetValue<string>();
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var v)) throw new InvalidDataException($"The newest release is called {tag}.");
-        var setup = r["assets"]!.AsArray().FirstOrDefault(a => a!["name"]!.GetValue<string>().EndsWith("Setup.exe", StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidDataException("The newest release has no setup program.");
+        var setup = r["assets"]!.AsArray().FirstOrDefault(a => a!["name"]!.GetValue<string>().EndsWith(FileEnd, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException($"Version {v} has no file for this system yet.");
         var digest = setup["digest"]?.GetValue<string>() ?? "";
         return new Release(new Version(v.Major, v.Minor, Math.Max(0, v.Build)), r["body"]?.GetValue<string>() ?? "", r["html_url"]?.GetValue<string>() ?? ReleasesPage,
             setup["browser_download_url"]!.GetValue<string>(), setup["size"]!.GetValue<long>(), digest.StartsWith("sha256:") ? digest[7..] : "");
     }
 
-    /// <summary>Downloads the release's setup program and makes sure it is the file that was published.</summary>
+    /// <summary>Downloads the release's file for this system and makes sure it is the file that was published.</summary>
     public static async Task<string> DownloadAsync(Release r, IProgress<double> part, CancellationToken stop)
     {
         if (r.Sha256.Length != 64) throw new InvalidDataException("GitHub gives no checksum for this download.");
         var folder = Path.Combine(AppSettings.DataFolder, "updates");
         Directory.CreateDirectory(folder);
-        foreach (var old in Directory.EnumerateFiles(folder, "VICS - VI Car Studio Setup*"))
+        foreach (var old in Directory.EnumerateFiles(folder, "VICS - VI Car Studio *"))
             try { File.Delete(old); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        var to = Path.Combine(folder, $"VICS - VI Car Studio Setup {r.Version}.exe");
+        var to = Path.Combine(folder, $"VICS - VI Car Studio {r.Version} {FileEnd.TrimStart('-')}");
         var half = to + ".part";
 
         using var answer = await Http.GetAsync(r.Url, HttpCompletionOption.ResponseHeadersRead, stop);
@@ -91,6 +99,7 @@ public static class Updates
         return to;
     }
 
+#if !LINUX
     /// <summary>Starts the setup program, which waits until this app is closed.</summary>
     public static void Start(string setup)
     {
@@ -104,6 +113,16 @@ public static class Updates
             p.ArgumentList.Add("/update");
         }
         Process.Start(p);
+    }
+#endif
+
+    /// <summary>A release's notes without their markdown.</summary>
+    public static string Plain(string notes)
+    {
+        var lines = notes.ReplaceLineEndings("\n").Split('\n')
+            .Select(l => System.Text.RegularExpressions.Regex.Replace(l.TrimStart('#', ' '), @"\[([^\]]+)\]\([^)]+\)|\*\*|`", "$1"))
+            .Select(l => l.StartsWith("- ") || l.StartsWith("* ") ? "• " + l[2..] : l);
+        return System.Text.RegularExpressions.Regex.Replace(string.Join("\n", lines), "\n{3,}", "\n\n").Trim();
     }
 
     public static void Open(string page) => Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });

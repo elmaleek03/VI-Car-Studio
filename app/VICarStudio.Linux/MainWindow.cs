@@ -50,8 +50,9 @@ public sealed class MainWindow : Window
         _nav.ItemsSource = Places;
         _nav.SelectionChanged += (_, _) => { if (_nav.SelectedItem is Place p) Show(p); };
         var head = Ui.Row(new Image { Source = logo, Width = 28, Height = 28 }, Ui.Text("VICS - VI Car Studio", 15, bold: true)).With(r => r.Margin = new Thickness(16, 16, 0, 14));
-        var version = Ui.Text("v" + System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion, 11, muted: true).With(t => t.Margin = new Thickness(18, 8, 0, 12));
-        var side = new Border { Background = Brush.Parse("#202020"), Child = Ui.Rows("Auto,*,Auto", head, _nav.With(n => n.Margin = new Thickness(6, 0)), version) };
+        var version = Ui.Text("v" + System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion, 11, muted: true).With(t => t.VerticalAlignment = VerticalAlignment.Center);
+        var foot = Ui.Row(Ui.Button("Check for updates", UpdateView.CheckAsync).With(b => { b.FontSize = 12; b.Padding = new Thickness(8, 4); }), version).With(r => r.Margin = new Thickness(12, 8, 0, 12));
+        var side = new Border { Background = Brush.Parse("#202020"), Child = Ui.Rows("Auto,*,Auto", head, _nav.With(n => n.Margin = new Thickness(6, 0)), foot) };
         Content = new Panel { Children = { Ui.Columns("230,*", side, _page), _over } };
         Closing += async (_, e) =>
         {

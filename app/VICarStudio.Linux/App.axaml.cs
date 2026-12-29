@@ -49,7 +49,22 @@ public sealed class App : Application
         }
         Vicerpf.RefreshLoader();
         MainWindow = new MainWindow();
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = MainWindow;
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.MainWindow = MainWindow;
+            desktop.Exit += (_, _) =>
+            {
+                if (Views.UpdateView.Ready is not { } made) return;
+                try { Updates.Finish(made); } catch (Exception ex) { Log($"update: {ex}"); }
+            };
+            // the script that put this version in place waits for its window (Updating.cs)
+            var args = desktop.Args ?? Array.Empty<string>();
+            MainWindow.Opened += (_, _) =>
+            {
+                if (args is ["--updated", { } started]) try { File.WriteAllText(started, ""); } catch (Exception ex) { Log($"update: {ex}"); }
+                if (args is ["--update-failed"]) _ = ShowMessageAsync("The update didn't work", $"You still have version {Updates.Current}. What happened is in {Path.Combine(AppSettings.DataFolder, "updates", "update.log")}");
+            };
+        }
         base.OnFrameworkInitializationCompleted();
     }
 

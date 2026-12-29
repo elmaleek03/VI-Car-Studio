@@ -1,3 +1,11 @@
+## VICS 0.2.2 - 2026-12-29
+
+- **Check for updates** in the app, on Windows and on Linux: it shows what is new, downloads the new version from VICS's page on GitHub, checks it, installs it and opens VICS again. On Windows the button is at the bottom of the Garage and of Game Setup, on Linux at the bottom left and in Game Setup. Nothing is looked up until you press it
+- On Linux, a new version that doesn't open is taken back out and the old one starts again. Files you put into the app's folder yourself stay there
+- Linux: on an account without `~/.local/share`, settings went into the folder the app was started from
+
+This version still has to be installed by hand. The ones after it come through the button.
+
 ## VICS 0.2.1 - 2026-12-29
 
 - **Car mods did nothing on Suspect when another mod came first**: when something else had already turned off the game's check of archive signatures, the mod loader didn't recognise the game and the game opened its own archives. Mod loader 9 does. Not tried in the running game yet. Install the mod loader again, and export mods in one DLL again: each has the loader in it.

@@ -51,3 +51,7 @@ VICS is a fork of Vice City Studio (VCS) and can be installed beside it.
 - **Settings and folders are its own**: `%LOCALAPPDATA%\VICS - VI Car Studio` and `Documents\VICS - VI Car Studio`. Nothing of VCS is moved. To work on your VCS mods here, choose its `Mods` folder as the mod projects folder.
 - **The mod loader and the installed mods are shared**: both apps install into the same mods folder, and each sees what the other installed. The loader of the app you used last to install it is the one that runs.
 - Mods that also change characters, maps or menus still install, but here only their cars can be edited.
+
+## Updates
+
+**Check for updates**, at the bottom of this page and of the Garage, looks for a newer version on GitHub, shows what is new and installs it. VICS closes for that and opens again. It only looks when you press the button.

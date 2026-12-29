@@ -30,7 +30,8 @@ public sealed class SetupPage : PageBase
                 Step("1. The game", "The folder with game_scarlett_master.exe and packs.rpf.", _game, Ui.Row(Ui.Button("Choose folder…", PickGameAsync)), _gameBar),
                 Step("2. PengVIn's mods folder", "Found in PengVIn's settings. Choose another only if you use a different one.", _mods, Ui.Row(Ui.Button("Choose folder…", PickModsAsync), _own), _modsBar),
                 Step("3. Mod loader", "A PengVIn mod that shows the game your changed files. The game's own files stay as they are.", null, _whole, _loaderBar),
-                Step("Work folder", "Converted files and previews. It can grow large, and can be emptied.", _work, Ui.Row(Ui.Button("Choose folder…", PickWorkAsync), Ui.Button("Open", () => Ui.OpenFolderAsync(App.Settings.WorkFolder))), null))
+                Step("Work folder", "Converted files and previews. It can grow large, and can be emptied.", _work, Ui.Row(Ui.Button("Choose folder…", PickWorkAsync), Ui.Button("Open", () => Ui.OpenFolderAsync(App.Settings.WorkFolder))), null),
+                Step("Updates", "New versions come from VICS's page on GitHub. Nothing is looked up until you press the button.", Ui.Text($"Version {Updates.Current}"), Ui.Row(Ui.Button("Check for updates", UpdateView.CheckAsync)), null))
                 .With(c => { c.Margin = new Thickness(28, 22); c.MaxWidth = 900; c.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left; })
         };
     }

@@ -102,6 +102,7 @@ The car tools themselves come from VCS. This is what VICS adds or changes:
 | **Car lights** | Half of the Lighting Editor | A page of its own |
 | **Launchers in Game Setup** | Darner, VIctory, Vodka | Also **Tequila, Vodka Continued, Suspect, Coroq** and **VCRR**, each with the folder it looks in |
 | **Wipers on converted cars** | None that work | The game car's, set to the new windscreen, with the sweep that clears the rain (not tried in the game yet) |
+| **Updates on Linux** | Unpack each version by hand | **Check for updates** in the app, as on Windows |
 | **Spawner in the game** | A script for each car | A menu (**F7**) with your wheel setups, new cars and every vehicle |
 | **Mod loader** | Version 5 | Version 9, also made for the Native engines of those launchers |
 | **A mod as one file, on Windows** | Not there | One `.dll` for Windows launchers or one `.so` for PengVIn on Linux, for people without VICS |
