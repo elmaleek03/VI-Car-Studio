@@ -81,8 +81,8 @@ public sealed class CarConverterPage : PageBase
         _install = Ui.Button("Install in PengVIn", InstallAsync);
         _export = Ui.Button("Export for PengVIn…", () => ExportAsync(".so"));
         ToolTip.SetTip(_export, "Makes one .so file of the car to share: it loads on its own in PengVIn, without VICS.");
-        _exportDll = Ui.Button("Export for VODKA…", () => ExportAsync(".dll"));
-        ToolTip.SetTip(_exportDll, "Makes one .dll file of the car to share: it loads on its own in VODKA on Windows, and in its relatives with a mods folder, without VICS.");
+        _exportDll = Ui.Button("Export for Windows…", () => ExportAsync(".dll"));
+        ToolTip.SetTip(_exportDll, "Makes one .dll file of the car to share: it loads on its own on Windows in " + Launchers.ForDll + ", without VICS.");
         _fix = Ui.Button("", () => { });
         _fix.Click += Fix;
         _finding = new Bar(_fix);
@@ -641,7 +641,7 @@ public sealed class CarConverterPage : PageBase
     });
 
     /// <summary>Packs the saved car for people without VICS; asks where to, unless <paramref name="to"/> says it.</summary>
-    /// <param name="kind">.so for PengVIn, .dll for VODKA</param>
+    /// <param name="kind">.so for PengVIn, .dll for the Windows launchers</param>
     internal async Task ExportAsync(string kind, string? to = null)
     {
         if (_bench?.Folder is not { } folder || _busy) return;

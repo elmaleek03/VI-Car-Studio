@@ -125,10 +125,6 @@ public static class Vicerpf
         }));
     }
 
-    /// <summary>Converts one texture to DDS, with all its levels and its own format.</summary>
-    public static Task<ToolResult> ConvertDdsAsync(string entryPath, string outFolder) =>
-        ToolRunner.RunAsync(Exe, WithExe("convert", "--dds", entryPath, "-o", outFolder), S.GameFolder);
-
     /// <summary>
     /// Converts a mod's version of an entry: its contents come from <paramref name="file"/> (a <c>VCSVIRT</c> tag after them
     /// included), the rest (its name, the textures it uses) from the game's archive.
@@ -166,19 +162,6 @@ public static class Vicerpf
     public static Task<ToolResult> LiveriesAsync(string game, string vehicle, string json) =>
         ToolRunner.RunAsync(Exe, WithExe("liveries", game, vehicle, "-o", json), S.GameFolder);
 
-    /// <summary>Joins a ped's parts into one rigged glTF on the bones of <paramref name="skeleton"/>.</summary>
-    public static Task<ToolResult> ConvertJoinAsync(string archive, IEnumerable<string> patterns, string skeleton, string outFolder,
-        Action<string>? log = null)
-    {
-        var args = WithExe("convert", archive, "-o", outFolder, "--skeleton", skeleton);
-        foreach (var pattern in patterns)
-        {
-            args.Add("--join");
-            args.Add(pattern);
-        }
-        return ToolRunner.RunAsync(Exe, args, S.GameFolder, log, log);
-    }
-
     /// <summary>Extracts entries (decoded) into <paramref name="outFolder"/>, at their own paths.</summary>
     public static Task<ToolResult> ExtractAsync(string path, string outFolder, string pattern = "*", Action<string>? log = null) =>
         ToolRunner.RunAsync(Exe, WithExe("extract", path, "-o", outFolder, "-p", pattern), S.GameFolder, log, log);
@@ -209,9 +192,6 @@ public static class Vicerpf
         void Say(string line) => _namesLog?.Invoke(line);
         return _names = ToolRunner.RunAsync(Exe, WithExe("names", "build", S.GameFolder), S.GameFolder, Say, Say);
     }
-
-    public static Task<ToolResult> NameStatsAsync() =>
-        ToolRunner.RunAsync(Exe, WithExe("names", "stats", S.GameFolder), S.GameFolder);
 
     // ---- mods ----
 
@@ -297,7 +277,7 @@ public static class Vicerpf
             var result = await ChangeAsync(Changing("mod", "install", S.GameFolder, modFolder, "--mods", S.ModsFolder), S.GameFolder, Tidy(log), Tidy(log));
             if (!result.Ok) return result;
             if (ModActions.HasGameFiles(modFolder) && !DeployedFilesPresent())
-                return new ToolResult(1, result.StdOut, $"vicerpf reported success, but no deployed archive is present in {Path.Combine(S.ModsFolder, "rpf")}. The selected host is {S.Host} and its mods folder is {S.ModsFolder}.");
+                return new ToolResult(1, result.StdOut, $"vicerpf reported success, but no deployed archive is present in {Path.Combine(S.ModsFolder, "rpf")}. The selected launcher is {Launchers.NameOf(S.Host)} and its mods folder is {S.ModsFolder}.");
             // the archives are in the game by now, whatever becomes of the scripts
             return Own(() => ModActions.Install(modFolder)) is { } scripts ? scripts with { StdErr = ModInstaller.WithoutScripts + scripts.StdErr } : result;
         }
@@ -457,8 +437,8 @@ public static class Vicerpf
 
     /// <summary>
     /// Copies the mod loader into the host's mods folder. The bundled DLL is the Darner-aware build of vicerpf's
-    /// loader (it also recognises the title image of Darner and Larp), so it is copied by the app rather than by vicerpf.
-    /// Darner has no mods folder of its own: it gets <see cref="DarnerStarter"/> beside darner.exe, which loads the
+    /// loader (it also recognises the title image of the other launchers), so it is copied by the app rather than by vicerpf.
+    /// Early versions of Darner have no mods folder of their own: they get <see cref="DarnerStarter"/> beside darner.exe, which loads the
     /// loader when darner.exe starts (shown working in game on 2026-12-11, FINDINGS-2026-12-11-continued.md).
     /// </summary>
     public static string InstallLoader()
@@ -470,7 +450,7 @@ public static class Vicerpf
         Directory.CreateDirectory(S.ModsFolder);
         var target = Path.Combine(S.ModsFolder, LoaderDll);
         File.Copy(source, target, overwrite: true);
-        if (S.Host == RuntimeHost.Darner)
+        if (S.Host == RuntimeHost.Darner && Launchers.DarnerNeedsStarter(S.GameFolder))
         {
             var starter = ToolRunner.ToolPath(DarnerStarter);
             if (!File.Exists(starter)) throw new ToolException($"{DarnerStarter} is missing from {ToolRunner.ToolsFolder}.");
@@ -489,8 +469,8 @@ public static class Vicerpf
     public static string DarnerStarterPath => Path.Combine(S.GameFolder, DarnerStarter);
 
     public static bool LoaderInstalled => S.Host == RuntimeHost.PengVIn ? PengVin.LoaderInstalled :
-        (S.Host != RuntimeHost.Vodka || S.VodkaFolderValid) &&
-        File.Exists(Path.Combine(S.ModsFolder, LoaderDll)) && (S.Host != RuntimeHost.Darner || File.Exists(DarnerStarterPath));
+        S.ModsFolderError == null && File.Exists(Path.Combine(S.ModsFolder, LoaderDll))
+        && (S.Host != RuntimeHost.Darner || File.Exists(DarnerStarterPath) || !Launchers.DarnerNeedsStarter(S.GameFolder));
 
     /// <summary>
     /// Puts the app's loader in place of an older one of its own: an update of the app has to reach the mods folder too.

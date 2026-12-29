@@ -37,6 +37,16 @@ public sealed partial class HomePage : Page
     {
         try
         {
+            // a wide picture with its own dark side at the left, under the text
+            if (Path.Combine(AppContext.BaseDirectory, "Assets", "banner.png") is var banner && File.Exists(banner))
+            {
+                Grid.SetColumn(Street, 0);
+                Grid.SetColumnSpan(Street, 2);
+                Street.HorizontalAlignment = HorizontalAlignment.Right;
+                StreetFade.Visibility = Visibility.Collapsed;
+                Street.Source = new BitmapImage(new Uri(banner));
+                return;
+            }
             var pixels = await (_street ??= Task.Run(() => CarPicture.Paint(StreetWidth, StreetHeight, "", _ => LampLook.Stock)));
             var picture = new WriteableBitmap(StreetWidth, StreetHeight);
             using (var stream = picture.PixelBuffer.AsStream()) stream.Write(pixels);
@@ -62,7 +72,7 @@ public sealed partial class HomePage : Page
     {
         var s = App.Settings;
         StatusText.Text = s.GameFolderValid
-            ? $"{(cars.Count == 0 ? "No cars yet" : cars.Count == 1 ? "1 car" : $"{cars.Count} cars")} · {s.Host} · {(Vicerpf.LoaderInstalled ? "mod loader installed" : "mod loader not installed")}"
+            ? $"{(cars.Count == 0 ? "No cars yet" : cars.Count == 1 ? "1 car" : $"{cars.Count} cars")} · {(s.Host == RuntimeHost.Custom ? "own mods folder" : Launchers.NameOf(s.Host))} · {(Vicerpf.LoaderInstalled ? "mod loader installed" : "mod loader not installed")}"
             : "Point VICS at your copy of GTA VI, then pick a car and make it yours.";
         (MainButton.Content, _main) = !s.GameFolderValid ? ("Set up the game", () => ShellPage.Current.Go("Settings"))
             : cars.Count > 0 ? ($"Continue with {cars[0].Name}", () => PartsPage.OpenSaved(cars[0].Folder))

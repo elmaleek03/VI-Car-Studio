@@ -29,6 +29,9 @@
     <Content Include="..\..\backend\target\release\gta6ts-core.exe" Link="tools\gta6ts-core.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\backend\target\release\gta6ts-core.exe')" />
     <Content Include="..\..\third_party\vicerpf\target\release\vicerpf.exe" Link="tools\vicerpf.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\third_party\vicerpf\target\release\vicerpf.exe')" />
     <Content Include="..\..\modloader\build\Release\vicerpf_mods.dll" Link="tools\vicerpf_mods.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\modloader\build\Release\vicerpf_mods.dll')" />
+    <!-- What a mod exported for PengVIn (Linux) holds: from pengvin/build.sh on Linux. Without them only the .dll export is offered. -->
+    <Content Include="..\..\pengvin\bin\libvice_city_studio.so" Link="tools\linux\libvice_city_studio.so" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\pengvin\bin\libvice_city_studio.so')" />
+    <Content Include="..\..\pengvin\bin\vicerpf" Link="tools\linux\vicerpf" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\pengvin\bin\vicerpf')" />
     <Content Include="..\..\modloader\build\Release\winmm.dll" Link="tools\winmm.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\modloader\build\Release\winmm.dll')" />
     <Content Include="..\..\gamelink\target\x86_64-pc-windows-msvc\release\vcs_gamelink.dll" Link="tools\vcs_gamelink.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\gamelink\target\x86_64-pc-windows-msvc\release\vcs_gamelink.dll')" />
     <Content Include="..\..\data\**\*" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />

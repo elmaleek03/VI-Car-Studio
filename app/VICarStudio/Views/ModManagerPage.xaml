@@ -73,6 +73,8 @@
                                                    ToolTipService.ToolTip="{x:Bind SharedDetail}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button Content="Export…" Tag="{x:Bind Name}" Click="Export_Click" Visibility="{x:Bind DeleteVisibility}"
+                                                ToolTipService.ToolTip="Make one .dll or .so file of it, which loads without VICS"/>
                                         <Button Content="Share…" Tag="{x:Bind Name}" Click="Share_Click" Visibility="{x:Bind DeleteVisibility}"
                                                 ToolTipService.ToolTip="Upload it to vicecitymodz.com"/>
                                         <Button Content="Uninstall" Tag="{x:Bind Name}" Click="Uninstall_Click" ToolTipService.ToolTip="Take it out of the game and keep its folder"/>

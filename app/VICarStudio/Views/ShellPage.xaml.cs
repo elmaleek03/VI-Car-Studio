@@ -151,7 +151,6 @@ public sealed partial class ShellPage : Page
         return $"{TestPage.GetType().Name}, {_section}: {string.Join(" ", TabRow.Children.OfType<RadioButton>().Select(b => b.IsChecked == true ? $"[{b.Content}]" : b.Content))}";
     }
 
-    public void TestBack() => ContentFrame.GoBack();
 #endif
 
     // the garage has these steps itself, Game Setup is where they lead

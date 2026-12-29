@@ -435,7 +435,7 @@ pub fn car(file: &Path, livery: Option<usize>, out: &Path) -> Result<Value> {
             None if printed => return None,
             None => std::borrow::Cow::Borrowed(*k.textures.get(texture)?),
         };
-        Some(crate::obj_glb::open_picture(&bytes).and_then(|im| {
+        Some(crate::picture_file::open_picture(&bytes).and_then(|im| {
             let (w, h) = im.dimensions();
             // the alpha is how much it shines, not a hole
             look_of((w, h, im.into_raw()), if printed { 2048 } else { 512 }, false)

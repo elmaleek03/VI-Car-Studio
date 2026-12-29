@@ -1,2 +1,0 @@
-#!/bin/sh
-pnpm check-types && pnpm test && cargo clippy --workspace -- -D warnings && cargo test --workspace

@@ -137,19 +137,5 @@ public sealed class LiveryProject
         return false;
     }
 
-    /// <summary>Every livery of a mod's folder.</summary>
-    public static IEnumerable<LiveryProject> AllIn(string folder)
-    {
-        var dir = Path.Combine(folder, "liveries");
-        if (!Directory.Exists(dir)) yield break;
-        foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
-        {
-            LiveryProject? p = null;
-            try { p = JsonSerializer.Deserialize<LiveryProject>(File.ReadAllText(file), Options); }
-            catch (Exception ex) when (ex is JsonException or IOException) { }
-            if (p != null) yield return p;
-        }
-    }
-
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 }

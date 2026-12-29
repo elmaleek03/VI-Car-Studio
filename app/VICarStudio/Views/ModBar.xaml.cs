@@ -54,7 +54,7 @@ public sealed partial class ModBar : UserControl
     private void UpdateButtons()
     {
         SaveButton.IsEnabled = _unsaved && !_busy;
-        InstallButton.IsEnabled = !_busy && (_unsaved || EditMod.HasContent);
+        ExportButton.IsEnabled = InstallButton.IsEnabled = !_busy && (_unsaved || EditMod.HasContent);
     }
 
     private async void NameBox_LostFocus(object sender, RoutedEventArgs e) => await TakeNameAsync();
@@ -137,16 +137,6 @@ public sealed partial class ModBar : UserControl
         }
     }
 
-#if DEBUG
-    public async Task<string> TestName(string name)
-    {
-        if (name == "+") New_Click(this, null!);
-        else { NameBox.Text = name; await TakeNameAsync(); }
-        await Task.Delay(3000);
-        return $"{EditMod.Name}: {ResultBar.Title}; {string.Join(", ", EditMod.Files())}";
-    }
-#endif
-
     /// <summary>The mod that was open when the bar said what it says.</summary>
     private string? _about;
 
@@ -223,7 +213,7 @@ public sealed partial class ModBar : UserControl
             {
                 wrong = await ModInstaller.InstallAsync(EditMod.Folder, line => { EditMod.Leave(line); DispatcherQueue.TryEnqueue(() => { if (_busy) WorkText.Text = line; }); });
             });
-            if (wrong == null) Show(InfoBarSeverity.Success, "Installed", "Start the game to see it.");
+            if (wrong == null) Show(InfoBarSeverity.Success, "Installed", Launchers.Next("Start the game to see it."));
             else Show(InfoBarSeverity.Error, ModInstaller.Failed(wrong), Short(wrong));
         }
         catch (Exception ex)
@@ -234,6 +224,28 @@ public sealed partial class ModBar : UserControl
         {
             Busy(null);
         }
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e) => ExportFile.Offer(ExportButton, kind => ExportAsync(kind));
+
+    /// <summary>Packs the mod for people without VICS; asks where to, unless <paramref name="to"/> says it.</summary>
+    /// <param name="kind">.dll for the Windows launchers, .so for PengVIn</param>
+    internal async Task ExportAsync(string kind, string? to = null)
+    {
+        if (!await SaveAsync(allEditors: true)) return;
+        if (!EditMod.HasContent) { Show(InfoBarSeverity.Informational, "Nothing is changed yet", ""); return; }
+        if ((to ?? await ExportFile.PickAsync(EditMod.Name, kind)) is not { } file) return;
+        ResultBar.IsOpen = false;
+        Busy("Exporting…");
+        try
+        {
+            string? wrong = null;
+            await EditMod.RunAsync(async () => { wrong = await ExportFile.WriteAsync(EditMod.Folder, file, line => DispatcherQueue.TryEnqueue(() => { if (_busy) WorkText.Text = line; })); });
+            if (wrong == null) Show(InfoBarSeverity.Success, "Exported", ModExport.HowTo(file));
+            else Show(InfoBarSeverity.Error, "Not exported", Short(wrong));
+        }
+        catch (Exception ex) { Show(InfoBarSeverity.Error, "Not exported", ex.Message); }
+        finally { Busy(null); }
     }
 
     /// <summary>The lines of a tool's output that say what is wrong.</summary>

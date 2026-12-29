@@ -13,12 +13,12 @@ This copy started from vicerpf's loader, described below, and does more:
 - What scripts can do in the game comes from `mods\vcs\vcs_gamelink.dll` (`gamelink/`, Rust, on Z-ROX). It is only
   linked when every address it uses fits the running version of the game; else scripts run without it.
 
-- A mod exported for VODKA is this loader, with `vicerpf.exe` and the mod's files behind it in the same `.dll` (`shared.cpp`, and
+- A mod exported for the Windows launchers is this loader, with `vicerpf.exe` and the mod's files behind it in the same `.dll` (`shared.cpp`, and
   `third_party/vicerpf/src/shared.rs` for how it ends). The first such DLL that a port loads has `vicerpf mod shared` build the archives of all of
   them, with the mods installed in that folder, into `vcs-shared`; the others do nothing. Its log is `vice-city-studio.log`.
-  `build-windows.ps1` builds the two programs for the Linux app's *Export for VODKA*.
+  `build-windows.ps1` builds the two programs for the Linux app's *Export for Windows*.
 
-`build\Release\harness.exe` checks all of it without the game.
+`test\run.ps1` runs every check below at once. `build\Release\harness.exe` checks all of it without the game, and `nativegame.exe` the engines whose program is the title itself.
 
 ## The loader of vicerpf
 

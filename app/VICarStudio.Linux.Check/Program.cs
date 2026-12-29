@@ -404,7 +404,7 @@ async Task ExportScenario()
         var file = Path.Combine(output, "test-car." + kind);
         await ModExport.PutAsync(mod, file);
         CheckExport(file, mod);
-        Check($"it is told what to do with the .{kind}", ModExport.HowTo(file).Contains(kind == "so" ? "PengVIn" : "VODKA"), ModExport.HowTo(file));
+        Check($"it is told what to do with the .{kind}", ModExport.HowTo(file).Contains(kind == "so" ? "PengVIn" : "Tequila"), ModExport.HowTo(file));
     }
     foreach (var bad in new[] { "ViceHook.dll", ".x.dll", "x.zip", "vice-city-studio.so" }) Check($"{bad} is refused", await ModExport.WriteAsync(mod, Path.Combine(output, bad)) != null && !File.Exists(Path.Combine(output, bad)));
     foreach (var name in new[] { "File Editor", "Part Editor", "Car Tuning Shop", "Livery Editor", "Car Converter" })
@@ -517,7 +517,7 @@ async Task Scenario()
     CheckExport(shared, EditMod.Folder);
     var forVodka = Path.Combine(output, "shared.dll");
     await editor.Mod.ExportAsync(".dll", forVodka);
-    Check("the mod is exported for VODKA", editor.Mod.Said.StartsWith("Exported") && File.Exists(forVodka), editor.Mod.Said);
+    Check("the mod is exported for Windows", editor.Mod.Said.StartsWith("Exported") && File.Exists(forVodka), editor.Mod.Said);
     CheckExport(forVodka, EditMod.Folder);
     Check("a name another program has is refused", await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "ViceHook.dll")) != null);
     Check("a name PengVIn would not take is refused", await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "shared.zip")) != null && await ModExport.WriteAsync(EditMod.Folder, Path.Combine(output, "vice-city-studio.so")) != null);

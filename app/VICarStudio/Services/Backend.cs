@@ -16,27 +16,6 @@ public static class Backend
 
     private static AppSettings S => App.Settings;
 
-    internal static Action<string>? ProgressSink(IProgress<ScanProgress>? progress)
-    {
-        if (progress == null) return null;
-        return line =>
-        {
-            try
-            {
-                if (JsonNode.Parse(line)?["progress"] is JsonObject p)
-                {
-                    progress.Report(new ScanProgress(
-                        p["phase"]?.GetValue<string>() ?? "",
-                        p["done"]?.GetValue<ulong>() ?? 0,
-                        p["total"]?.GetValue<ulong>() ?? 0));
-                }
-            }
-            catch (JsonException)
-            {
-            }
-        };
-    }
-
     public static async Task<List<MaterialReport>> MaterialsAsync(string glb)
     {
         var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Exe, new[] { "materials", glb }), "Reading materials");
@@ -91,15 +70,4 @@ public static class Backend
     }
 
     public static string NormalizePath(string path) => path.Replace('/', Path.DirectorySeparatorChar);
-}
-
-public sealed record ScanProgress(string Phase, ulong Done, ulong Total)
-{
-    public double Percent => Total == 0 ? 0 : Done * 100.0 / Total;
-    public string Label => Phase switch
-    {
-        "carving" => "Scanning archive",
-        "naming" => "Recovering names",
-        _ => Phase
-    };
 }

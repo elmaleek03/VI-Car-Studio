@@ -53,7 +53,7 @@ public sealed partial class ModManagerPage : Page
         {
             LoaderBar.Severity = InfoBarSeverity.Success;
             LoaderBar.Title = "Mod loader installed";
-            LoaderBar.Message = $"{s.ModsFolder}  ·  host: {s.Host}";
+            LoaderBar.Message = $"{s.ModsFolder}  ·  {Launchers.NameOf(s.Host)}";
             LoaderButton.Content = "Update mod loader";
         }
         else
@@ -157,7 +157,7 @@ public sealed partial class ModManagerPage : Page
         catch (Exception ex) { App.Log($"install {folder}: {ex}"); error = ex.Message; }
         if (error != null) Log(error);
         await RefreshAsync();
-        StatusText.Text = error == null ? "Installed." : $"{ModInstaller.Failed(error)}: see the output.";
+        StatusText.Text = error == null ? Launchers.Next("Installed.") : $"{ModInstaller.Failed(error)}: see the output.";
     }
 
     private async void ShareFolder_Click(object sender, RoutedEventArgs e)
@@ -170,6 +170,21 @@ public sealed partial class ModManagerPage : Page
         if (sender is not Button { Tag: string name }) return;
         if (ModInstaller.ProjectOf(name) is { } folder) await ShareDialog.ShowAsync(XamlRoot, folder, name);
         else await RefreshAsync();
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string name } button) ExportFile.Offer(button, kind => ExportAsync(name, kind));
+    }
+
+    private async Task ExportAsync(string name, string kind)
+    {
+        if (ModInstaller.ProjectOf(name) is not { } folder) { await RefreshAsync(); return; }
+        if (await ExportFile.PickAsync(name, kind) is not { } file) return;
+        SetBusy(true, $"Exporting {name}…");
+        var wrong = await ExportFile.WriteAsync(folder, file, Log);
+        Log(wrong ?? ModExport.HowTo(file));
+        SetBusy(false, wrong == null ? $"{name} exported to {file}" : "Not exported: see the output.");
     }
 
     private async void Uninstall_Click(object sender, RoutedEventArgs e)
@@ -241,7 +256,7 @@ public sealed partial class ModManagerPage : Page
         if (!File.Exists(Vicerpf.LoaderLog))
         {
             Log($"No loader log yet ({Vicerpf.LoaderLog}). Install the mod loader, start the game through " +
-                $"{App.Settings.Host}, then come back: the log lists what the game read from your mods.");
+                $"{Launchers.NameOf(App.Settings.Host)}, then come back: the log lists what the game read from your mods.");
             return;
         }
         SetBusy(true, "Reading the loader's log…");

@@ -491,6 +491,7 @@
                             <Button x:Name="SaveButton" Content="Save mod" HorizontalAlignment="Stretch" IsEnabled="False" Click="Save_Click"/>
                             <Button x:Name="InstallButton" Grid.Column="1" Content="Install in game" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" IsEnabled="False" Click="Install_Click"/>
                         </Grid>
+                        <Button x:Name="ExportButton" Content="Export as one file…" HorizontalAlignment="Stretch" IsEnabled="False" Click="Export_Click" ToolTipService.ToolTip="Make one .dll or .so file of this car, which loads without VICS"/>
                         <ProgressBar x:Name="WorkBar" IsIndeterminate="True" Visibility="Collapsed"/>
                         <TextBlock x:Name="WorkText" Style="{StaticResource MutedTextStyle}" Visibility="Collapsed" MaxLines="2"/>
                         <InfoBar x:Name="ResultBar" IsOpen="False"/>

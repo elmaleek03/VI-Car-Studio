@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sixng-core", "crates/sixng-cli", "crates/sixng-gui"]
+members = ["crates/sixng-core"]
 
 [workspace.package]
 version = "0.8.0"

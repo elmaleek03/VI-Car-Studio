@@ -8,11 +8,26 @@
 
 The folder with `game_scarlett_master.exe` and the `.rpf` archives. VICS reads your own copy of the game and never writes to its archives.
 
-## Compatibility layer and mods folder
+## Launcher and mods folder
 
-The program you start the game with. **Darner** keeps its mods in `%LOCALAPPDATA%\darner\mods`, **VIctory** in `%LOCALAPPDATA%\victory\mods`, and **VODKA** loads them from a `mods` folder beside `vodka.exe`. In Game Setup, choose the VODKA folder containing `vodka.exe`; `VODKA_HOME` can provide that folder for unattended setup. For **Larp** or another program, choose **Custom folder** and pick its `mods` folder: the one the program loads its own DLL mods from.
+Pick the program you start the game with. VICS then puts the mod loader and your installed mods where that program looks for them:
 
-**Install mod loader** copies the loader there. The game refuses archives that were changed; the loader hands it the rebuilt ones and switches that check off in memory while the game runs. For Darner it also puts a small `winmm.dll` beside `darner.exe`, which starts the loader. If another mod already has a `winmm.dll` there, it is left alone and you are told. Starting Darner with `GTS_NO_MODLOADER=1` leaves the loader off.
+| Launcher | Its mods folder | To do |
+| --- | --- | --- |
+| [Tequila](https://github.com/recompdev/tequila) | `mods` beside `tequila.exe` | Choose the folder with `tequila.exe` |
+| [Vodka Continued](https://codefloe.com/ClemEsBot1/vodka-continued), and VODKA before it | `mods` beside `vodka-continued.exe` (or `vodka.exe`) | Choose the folder with that program |
+| [Suspect](https://github.com/DKSus17/Suspect) | `%LOCALAPPDATA%\Suspect\mods` | |
+| Darner | `%LOCALAPPDATA%\darner\mods` | |
+| Coroq | `%LOCALAPPDATA%\Coroq\mods` | In Coroq, open the game's **Mods** tab and switch on `vicerpf_mods.dll`, once for all mods |
+| [VCRR](https://github.com/sh4rron/vcrr) | `%LOCALAPPDATA%\vcrr\mods` | |
+| VIctory | `%LOCALAPPDATA%\victory\mods` | |
+| Larp, or another one | | Choose **Another one** and pick the folder it loads its own DLL mods from |
+
+Where a launcher has two engines (Classic and Native), the same folder serves both. On Linux, the [Linux app](../app/VICarStudio.Linux/README.md) installs for PengVIn.
+
+Each launcher has a mods folder of its own. After you choose another one here, install your mods again.
+
+**Install mod loader** copies the loader there. The game refuses archives that were changed; the loader hands it the rebuilt ones and switches that check off in memory while the game runs. An early Darner that doesn't load mods itself also gets a small `winmm.dll` beside `darner.exe`, which starts the loader. If another mod already has a `winmm.dll` there, it is left alone and you are told. Starting Darner with `GTS_NO_MODLOADER=1` leaves the loader off.
 
 The loader also runs the [scripts](09-scripts.md) and buttons of mods. An older loader in the folder is replaced when you install a mod.
 

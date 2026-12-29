@@ -7,10 +7,20 @@ Two mods can change the same file, for example each a car's handling, or each a 
 - **Install mod folder** adds a mod; **Uninstall** takes one out and keeps its folder, so you can install it again.
 - **Delete…** uninstalls a mod and deletes its folder from your **Mod projects folder**. This is permanent: the folder does not go to the Recycle Bin. The button only shows for mods whose folder is there. A mod you installed from somewhere else keeps its files.
 - **Share…** uploads a mod to [vicecitymodz.com](https://vicecitymodz.com), where everyone can download and rate it. The first time, your browser opens and you log in with Discord. Only what gets installed is uploaded, not the pictures and models you made the mod from. Before it goes online, the app looks for your Windows user name and your folders in its files and tells you if others could read them there. Share it again under the same name to update it: its downloads and ratings stay. **Share mod folder…** does the same for a mod that isn't installed. To get mods of others, see [Asset Library](13-library.md).
+- **Export…** makes one file of a mod that loads without VICS. See [One file for others](#one-file-for-others).
 - **Redeploy** builds all mods again. Do this after a game update, or when the page says that mods were installed with an older version.
 - **Last run** shows which changes the game took in its last run.
 
 A mod can also bring [scripts](09-scripts.md) and buttons that open a website or start a program. The app says so before it installs one from a folder. Only install what you trust. A mod with scripts can't have a space in its name; the app says so before it builds anything.
+
+## One file for others
+
+**Export as one file…** in the editors and the Part Editor, and **Export…** here, pack a mod for people without VICS:
+
+- **For Windows launchers (.dll)**: they copy the file into the mods folder of Tequila, Vodka Continued, Suspect, Darner, Coroq or VCRR and start the game. In Coroq they switch it on in the game's **Mods** tab first.
+- **For PengVIn on Linux (.so)**: in PengVIn's Mods tab they press **Add a mod**, choose the file and switch it on.
+
+The first start after a change takes some seconds longer, as the mod is combined with their copy of the game. Several such mods work together. The players need the same game version as you, and an NTFS drive on Windows, or ext4, Btrfs, XFS or F2FS on Linux. If a mod doesn't show on Windows, the reason is in `vice-city-studio.log` in the mods folder. Scripts and button actions of a mod are not in the file.
 
 ## Room on the drive
 
@@ -20,7 +30,7 @@ Installed mods take about as much room as their own files, and installing takes 
 - **Windows shows the full size** for these files, as if they were still copies. **Size on disk** in their properties is what they really take.
 - **Don't copy, zip or move the files in `mods\rpf`** to another drive: they can become full size there, and lose what belongs in them. Install the mods again instead.
 - **After a game update**, press **Redeploy**. Until then the loader leaves the changed archives out, and the game starts without those mods.
-- If the game has trouble with your mods, you can go back to full copies in [Game Setup](02-setup.md#compatibility-layer-and-mods-folder).
+- If the game has trouble with your mods, you can go back to full copies in [Game Setup](02-setup.md#launcher-and-mods-folder).
 
 Close the game before installing. If Darner keeps running after the game's window is closed, end `darner.exe` in the Task Manager first.
 

@@ -462,9 +462,6 @@ public sealed class VehicleChanges
     /// <summary>Where what is changed of a vehicle goes.</summary>
     public DataChanges Of(uint vehicle) => _addOn != null && vehicle == _donor ? Own : Shared;
 
-    /// <summary>The new car's file is made again with the next <see cref="SaveAsync"/>, changed or not.</summary>
-    public void Remake() => _remake = true;
-
     public async Task SaveAsync()
     {
         Shared.Write(_folder, VehicleData.Lights);

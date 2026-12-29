@@ -1,4 +1,4 @@
-//! Mods in one DLL (Vice City Studio's export for VODKA): the mod loader (modloader/), and behind it this program and the
+//! Mods in one DLL (the export of VICS and Vice City Studio for the Windows launchers): the mod loader (modloader/), and behind it this program and the
 //! mod's files. `mod shared` is what the loader starts before the game: it builds the archives of all such mods in a mods
 //! folder together, as two cars change the same archives, with the mods Vice City Studio installed there.
 //!
@@ -44,12 +44,24 @@ fn carrier(file: &Path) -> io::Result<Option<Carrier>> {
     Ok(Some(Carrier { id, file: file.to_owned(), version, at, len }))
 }
 
-/// The mods in the folder, by name whatever its case: later ones win. One switched off is called `.dll.disabled`.
+/// Whether Coroq has the DLL `name` switched on: `list` is its `COROQ_MODS`, names between semicolons or `all`. Other ports
+/// set none, and rename or move what is switched off. modloader/shared.cpp asks the same.
+fn switched_on(list: Option<&str>, name: &str) -> bool {
+    match list {
+        None | Some("") => true,
+        Some(l) => l.eq_ignore_ascii_case("all") || l.split(';').any(|n| n.trim().to_lowercase() == name.to_lowercase()),
+    }
+}
+
+/// The mods in the folder, by name whatever its case: later ones win. One switched off is called `.dll.disabled`, or not in
+/// Coroq's list.
 fn carriers(dir: &Path) -> Result<Vec<Carrier>> {
     let mut out = Vec::new();
+    let list = std::env::var("COROQ_MODS").ok();
     for e in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let p = e?.path();
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")) && p.is_file() {
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")) && p.is_file()
+            && switched_on(list.as_deref(), &p.file_name().unwrap_or_default().to_string_lossy()) {
             // one that can't be read is not loaded either
             out.extend(carrier(&p).ok().flatten());
         }
@@ -233,6 +245,13 @@ mod tests {
             assert!(unpack(&carrier(&f).unwrap().unwrap(), &to).is_err(), "{path}");
         }
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn takes_only_what_coroq_has_on() {
+        for all in [None, Some(""), Some("all"), Some("ALL")] { assert!(switched_on(all, "car.dll")); }
+        assert!(switched_on(Some("menu.dll; Car.DLL"), "car.dll"));
+        assert!(!switched_on(Some("menu.dll;car.dll.bak"), "car.dll"));
     }
 
     /// Two mods and one installed by the studio, a damaged one, one switched off; built again only when something changed.

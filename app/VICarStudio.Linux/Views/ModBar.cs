@@ -28,8 +28,8 @@ public sealed class ModBar : UserControl
         _install = Ui.Button("Install", InstallAsync, accent: true);
         _export = Ui.Button("Export for PengVIn…", () => ExportAsync(".so"));
         ToolTip.SetTip(_export, "Makes one .so file of this mod to share: it loads on its own in PengVIn, without VICS.");
-        _exportDll = Ui.Button("Export for VODKA…", () => ExportAsync(".dll"));
-        ToolTip.SetTip(_exportDll, "Makes one .dll file of this mod to share: it loads on its own in VODKA on Windows, and in its relatives with a mods folder, without VICS.");
+        _exportDll = Ui.Button("Export for Windows…", () => ExportAsync(".dll"));
+        ToolTip.SetTip(_exportDll, "Makes one .dll file of this mod to share: it loads on its own on Windows in " + Launchers.ForDll + ", without VICS.");
         _name.LostFocus += async (_, _) => await TakeNameAsync();
         _name.KeyDown += async (_, e) => { if (e.Key == Key.Enter) await TakeNameAsync(); };
         ToolTip.SetTip(_name, "A new name makes a copy of this mod. The name of another mod opens that one.");
@@ -163,7 +163,7 @@ public sealed class ModBar : UserControl
     }
 
     /// <summary>Packs the mod for people without VICS; asks where to, unless <paramref name="to"/> says it.</summary>
-    /// <param name="kind">.so for PengVIn, .dll for VODKA</param>
+    /// <param name="kind">.so for PengVIn, .dll for the Windows launchers</param>
     internal async Task ExportAsync(string kind, string? to = null)
     {
         if (!await SaveAsync(allEditors: true)) return;

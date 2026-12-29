@@ -11,7 +11,6 @@ public static class JsonRead
     public static JsonNode? At(this JsonNode? n, int index) => n is JsonArray a && index < a.Count ? a[index] : null;
     public static IEnumerable<JsonNode?> Each(this JsonNode? n) => n as JsonArray ?? Enumerable.Empty<JsonNode?>();
     public static int Count(this JsonNode? n) => (n as JsonArray)?.Count ?? 0;
-    public static IEnumerable<KeyValuePair<string, JsonNode?>> Pairs(this JsonNode? n) => n as JsonObject ?? Enumerable.Empty<KeyValuePair<string, JsonNode?>>();
 
     public static string S(this JsonNode? n) => n switch
     {
@@ -33,10 +32,4 @@ public static class JsonRead
         _ => false
     } || n is JsonObject;
 
-    /// <summary>The lines of an edit's log, without the per-row money detail.</summary>
-    public static string Log(this JsonNode? reply, string none = "Nothing changed.")
-    {
-        var lines = reply.At("log").Each().Select(x => x.S()).Where(x => !System.Text.RegularExpressions.Regex.IsMatch(x, @" row \d+:")).ToList();
-        return lines.Count == 0 ? none : string.Join("\n", lines);
-    }
 }

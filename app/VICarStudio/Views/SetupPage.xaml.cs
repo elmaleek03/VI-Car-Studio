@@ -17,6 +17,7 @@ public sealed partial class SetupPage : Page
     public SetupPage()
     {
         InitializeComponent();
+        HostChoice.ItemsSource = Launchers.Windows.Select(l => l.Name).ToList();
         UpdateButton.Visibility = Updates.Available ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -27,19 +28,33 @@ public sealed partial class SetupPage : Page
         var s = App.Settings;
         GameFolderBox.Text = s.GameFolder;
         CustomModsBox.Text = s.CustomModsFolder;
-        VodkaFolderBox.Text = s.VodkaFolder;
-        // an empty box uses the vodka.exe AmericasLauncher built, when there is one
-        if (AppSettings.LauncherVodka() is { } built) VodkaFolderBox.PlaceholderText = $"{built} (built by AmericasLauncher)";
         WorkFolderBox.Text = s.WorkFolder;
         ProjectsFolderBox.Text = s.ProjectsFolder;
         FullCopiesBox.IsChecked = s.FullCopies;
-        HostChoice.SelectedIndex = (int)s.Host;
+        ShowHost();
         _loading = false;
         VersionText.Text = $"Version {Updates.Current}";
         ShowSwatches();
         Refresh();
         if (Vicerpf.BuildingNames) BuildNames_Click(this, null!);
         _ = RefreshArchivesAsync();
+    }
+
+    /// <summary>The chosen launcher, and the folder picked for it.</summary>
+    private void ShowHost()
+    {
+        var (was, s) = (_loading, App.Settings);
+        _loading = true;
+        HostChoice.SelectedIndex = Array.FindIndex(Launchers.Windows, l => l.Host == s.Host);
+        var launcher = Launchers.Of(s.Host);
+        if (launcher.Beside)
+        {
+            LauncherFolderBox.Header = $"{launcher.Name} folder (contains {launcher.Programs[0]})";
+            // an empty box uses the vodka.exe AmericasLauncher built, when there is one
+            LauncherFolderBox.PlaceholderText = s.Host == RuntimeHost.Vodka && AppSettings.LauncherVodka() is { } built ? $"{built} (built by AmericasLauncher)" : $"{launcher.Name} loads the mods folder beside its program";
+            LauncherFolderBox.Text = s.LauncherFolder;
+        }
+        _loading = was;
     }
 
     private void Save()
@@ -67,7 +82,7 @@ public sealed partial class SetupPage : Page
             GameStatus.Severity = InfoBarSeverity.Success;
             GameStatus.Title = "Game found";
             var host = GameDetection.DetectHost(s.GameFolder);
-            GameStatus.Message = host == null ? "game_scarlett_master.exe and packs.rpf are here." : $"game_scarlett_master.exe and packs.rpf are here; {host} is beside them.";
+            GameStatus.Message = host == null ? "game_scarlett_master.exe and packs.rpf are here." : $"game_scarlett_master.exe and packs.rpf are here; {Launchers.NameOf(host.Value)} is beside them.";
         }
         else
         {
@@ -77,34 +92,39 @@ public sealed partial class SetupPage : Page
         }
 
         CustomModsRow.Visibility = s.Host == RuntimeHost.Custom ? Visibility.Visible : Visibility.Collapsed;
-        VodkaFolderRow.Visibility = s.Host == RuntimeHost.Vodka ? Visibility.Visible : Visibility.Collapsed;
+        LauncherFolderRow.Visibility = Launchers.Of(s.Host).Beside ? Visibility.Visible : Visibility.Collapsed;
         ModsFolderText.Text = $"Mods folder: {s.ModsFolder}\nRebuilt archives: {Path.Combine(s.ModsFolder, "rpf")}";
-        if (loaderReady)
+        if (loaderReady && Launchers.Blocked(s) is { } blocked)
+        {
+            LoaderStatus.Severity = InfoBarSeverity.Warning;
+            LoaderStatus.Title = "One more step";
+            LoaderStatus.Message = blocked;
+        }
+        else if (loaderReady)
         {
             LoaderStatus.Severity = InfoBarSeverity.Success;
             LoaderStatus.Title = "Mod loader installed";
-            LoaderStatus.Message = "Installed mods load when the game starts under " + s.Host + ".";
+            LoaderStatus.Message = "Installed mods load when the game starts under " + Launchers.NameOf(s.Host) + ".";
         }
-        else if (s.Host == RuntimeHost.Vodka && !s.VodkaFolderValid)
+        else if (s.ModsFolderError != null)
         {
             LoaderStatus.Severity = InfoBarSeverity.Warning;
-            LoaderStatus.Title = "VODKA folder needed";
-            LoaderStatus.Message = "Choose the folder containing vodka.exe. VODKA loads mods beside that runner.";
+            LoaderStatus.Title = "Folder needed";
+            LoaderStatus.Message = s.Host == RuntimeHost.Custom ? "Choose the mods folder of your launcher above."
+                : $"Choose the folder with {Launchers.Of(s.Host).Programs[0]} above. {Launchers.NameOf(s.Host)} loads the mods folder beside it.";
         }
         else
         {
             LoaderStatus.Severity = InfoBarSeverity.Informational;
             LoaderStatus.Title = "Mod loader not installed";
-            LoaderStatus.Message = s.Host == RuntimeHost.Vodka && !s.VodkaFolderValid
-                ? "Choose the folder containing vodka.exe first; VODKA loads mods beside that runner."
-                : "Mods need it.";
+            LoaderStatus.Message = "Mods need it.";
         }
 
         static string State(string exe) => ToolRunner.Exists(exe) ? "found" : "MISSING";
         ToolsText.Text =
             $"gta6ts-core.exe   {State("gta6ts-core.exe")}   characters, textures, GLB export (OpenVI / SixNG, GPL-3.0)\n" +
             $"vicerpf.exe       {State("vicerpf.exe")}   archives by name, glTF convert, mods (vicerpf, MIT)\n" +
-            $"vicerpf_mods.dll  {State("vicerpf_mods.dll")}   mod loader, Darner-aware build (vicerpf + MinHook, MIT/BSD)\n" +
+            $"vicerpf_mods.dll  {State("vicerpf_mods.dll")}   mod loader for all launchers (vicerpf + MinHook, MIT/BSD)\n" +
             $"Tools folder: {ToolRunner.ToolsFolder}";
     }
 
@@ -135,12 +155,10 @@ public sealed partial class SetupPage : Page
     {
         if (_loading) return;
         App.Settings.GameFolder = GameFolderBox.Text.Trim().Trim('"');
-        if (GameDetection.DetectHost(App.Settings.GameFolder) is RuntimeHost host && App.Settings.Host == RuntimeHost.Darner)
+        if (App.Settings.Host == RuntimeHost.Darner && (GameDetection.DetectHost(App.Settings.GameFolder) ?? (App.Settings.GameFolderValid ? Launchers.Used() : null)) is { } host)
         {
             App.Settings.Host = host;
-            _loading = true;
-            HostChoice.SelectedIndex = (int)host;
-            _loading = false;
+            ShowHost();
         }
         Save();
         _ = RefreshArchivesAsync();
@@ -164,7 +182,8 @@ public sealed partial class SetupPage : Page
     private void HostChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || HostChoice.SelectedIndex < 0) return;
-        App.Settings.Host = (RuntimeHost)HostChoice.SelectedIndex;
+        App.Settings.Host = Launchers.Windows[HostChoice.SelectedIndex].Host;
+        ShowHost();
         Save();
     }
 
@@ -182,10 +201,10 @@ public sealed partial class SetupPage : Page
         Save();
     }
 
-    private void VodkaFolderBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void LauncherFolderBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_loading) return;
-        App.Settings.VodkaFolder = VodkaFolderBox.Text.Trim().Trim('"');
+        App.Settings.LauncherFolder = LauncherFolderBox.Text.Trim().Trim('"');
         Save();
     }
 
@@ -195,10 +214,10 @@ public sealed partial class SetupPage : Page
         if (folder != null) CustomModsBox.Text = folder;
     }
 
-    private async void BrowseVodka_Click(object sender, RoutedEventArgs e)
+    private async void BrowseLauncher_Click(object sender, RoutedEventArgs e)
     {
         var folder = await PickFolderAsync();
-        if (folder != null) VodkaFolderBox.Text = folder;
+        if (folder != null) LauncherFolderBox.Text = Launchers.ProgramFolder(folder, Launchers.Of(App.Settings.Host));
     }
 
     private async void InstallLoader_Click(object sender, RoutedEventArgs e)
@@ -208,7 +227,7 @@ public sealed partial class SetupPage : Page
             var path = Vicerpf.InstallLoader();
             Refresh();
             await App.ShowMessageAsync("Mod loader installed",
-                $"{path}\n\nUse mods in the offline story mode only.");
+                $"{path}\n\n{(Launchers.Blocked(App.Settings) is { } blocked ? blocked + "\n\n" : "")}Use mods in the offline story mode only.");
         }
         catch (Exception ex)
         {
@@ -275,6 +294,14 @@ public sealed partial class SetupPage : Page
 
 
 #if DEBUG
+    public string TestLauncher(string host, string? folder)
+    {
+        HostChoice.SelectedIndex = Array.FindIndex(Launchers.Windows, l => $"{l.Host}" == host);
+        if (folder != null) (host == "Custom" ? CustomModsBox : LauncherFolderBox).Text = folder;
+        var s = App.Settings;
+        return $"{s.Host}, mods in {s.ModsFolder}, folder row {LauncherFolderRow.Visibility}, wrong: {s.ModsFolderError ?? "-"}, loader {Vicerpf.LoaderInstalled}, says {LoaderStatus.Title}: {LoaderStatus.Message}";
+    }
+
     public void TestAccent(string color) => Use(Accent.Parse(color));
 #endif
 

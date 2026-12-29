@@ -83,8 +83,6 @@ public sealed partial class PartsPage
         return Swing(o, f.Now);
     }
 
-    private readonly Dictionary<string, Matrix4x4> _fullOpen = new();
-
     /// <summary>The turn of opening <paramref name="o"/> as far as <paramref name="share"/>, about its bone: a door about the upright,
     /// outwards; a lid across the car, upwards (which way is told by where the parts on it go).</summary>
     private Matrix4x4 Swing(Opening o, float share)

@@ -8,10 +8,17 @@ public enum RuntimeHost
     Darner,
     Victory,
     Custom,
-    /// <summary>The VODKA port: its mods folder is beside the vodka.exe picked in Game Setup (or found).</summary>
+    /// <summary>Vodka Continued, and VODKA before it: the mods folder is beside the program picked in Game Setup (or found).</summary>
     Vodka,
     /// <summary>The PengVIn port (Linux): mods go into the package of the studio's own loader in its mods folder (<see cref="PengVin"/>).</summary>
-    PengVIn
+    PengVIn,
+    // kept in the settings by number: new ones go to the end
+    /// <summary>Tequila: its mods folder is beside tequila.exe, as with Vodka.</summary>
+    Tequila,
+    Suspect,
+    /// <summary>Coroq loads only the mods switched on in it (<see cref="Launchers.Blocked"/>).</summary>
+    Coroq,
+    Vcrr
 }
 
 /// <summary>The app's settings, kept as JSON in %LOCALAPPDATA%\VICS - VI Car Studio\settings.json.</summary>
@@ -34,8 +41,19 @@ public sealed class AppSettings
     /// <summary>Only used when <see cref="Host"/> is Custom.</summary>
     public string CustomModsFolder { get; set; } = "";
 
-    /// <summary>The VODKA folder holding vodka.exe; its mods folder is beside that runner.</summary>
+    /// <summary>The folder of Vodka Continued (or VODKA); its mods folder is beside that program.</summary>
     public string VodkaFolder { get; set; } = "";
+
+    /// <summary>The folder holding tequila.exe.</summary>
+    public string TequilaFolder { get; set; } = "";
+
+    /// <summary>The folder picked for the chosen launcher, when its mods folder is beside its program (<see cref="Launcher.Beside"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string LauncherFolder
+    {
+        get => Host == RuntimeHost.Tequila ? TequilaFolder : Host == RuntimeHost.Vodka ? VodkaFolder : "";
+        set { if (Host == RuntimeHost.Tequila) TequilaFolder = value; else if (Host == RuntimeHost.Vodka) VodkaFolder = value; }
+    }
 
     /// <summary>PengVIn's mods folder, when it isn't the one its settings name.</summary>
     public string PengVinModsFolder { get; set; } = "";
@@ -45,8 +63,6 @@ public sealed class AppSettings
 
     /// <summary>Where new mod folders are created.</summary>
     public string ProjectsFolder { get; set; } = Path.Combine(OwnFolder, "Mods");
-
-    public string LastExportFolder { get; set; } = "";
 
     /// <summary>The mod the editors save into.</summary>
     public string EditMod { get; set; } = "my-mod";
@@ -81,7 +97,10 @@ public sealed class AppSettings
     {
         RuntimeHost.Darner => Path.Combine(DarnerHome(), "mods"),
         RuntimeHost.Victory => Path.Combine(VictoryHome(), "mods"),
-        RuntimeHost.Vodka => Path.Combine(VodkaHome(), "mods"),
+        RuntimeHost.Vodka or RuntimeHost.Tequila => Path.Combine(LauncherHome(), "mods"),
+        RuntimeHost.Suspect => Path.Combine(SuspectHome(), "mods"),
+        RuntimeHost.Coroq => Path.Combine(LocalAppData, "Coroq", "mods"),
+        RuntimeHost.Vcrr => Path.Combine(LocalAppData, "vcrr", "mods"),
         RuntimeHost.PengVIn => PengVin.Package,
         _ => CustomModsFolder
     };
@@ -94,18 +113,19 @@ public sealed class AppSettings
         return string.IsNullOrWhiteSpace(home) ? Path.Combine(LocalAppData, "darner") : home;
     }
 
-    private string VodkaHome()
+    /// <summary>The folder of a launcher that loads the mods beside its program.</summary>
+    private string LauncherHome()
     {
-        // The folder picked in Game Setup first: VODKA loads mods beside its own exe (and from LARP_MODS_DIR), and
-        // reads no VODKA_HOME, so that variable is only a fallback for setups that set it themselves.
-        if (!string.IsNullOrWhiteSpace(VodkaFolder)) return VodkaFolder.Trim().Trim('"');
-        var home = Environment.GetEnvironmentVariable("VODKA_HOME");
-        if (!string.IsNullOrWhiteSpace(home)) return home.Trim().Trim('"');
-        // Some portable VODKA installs keep the runner beside the game.
-        if (File.Exists(Path.Combine(GameFolder, "vodka.exe"))) return GameFolder;
+        var launcher = Launchers.Of(Host);
+        // The folder picked in Game Setup first. VODKA reads no VODKA_HOME, so that variable is only a fallback for setups
+        // that set it themselves.
+        if (!string.IsNullOrWhiteSpace(LauncherFolder)) return Launchers.ProgramFolder(LauncherFolder, launcher);
+        if (Host == RuntimeHost.Vodka && Environment.GetEnvironmentVariable("VODKA_HOME") is { } home && !string.IsNullOrWhiteSpace(home)) return home.Trim().Trim('"');
+        // Some portable installs keep the program beside the game.
+        if (Launchers.HasProgram(GameFolder, launcher)) return GameFolder;
         // AmericasLauncher builds VODKA from source and runs it from there.
-        if (LauncherVodka() is { } built) return built;
-        return Path.Combine(LocalAppData, "VODKA");
+        if (Host == RuntimeHost.Vodka && LauncherVodka() is { } built) return built;
+        return Path.Combine(LocalAppData, Host == RuntimeHost.Vodka ? "VODKA" : launcher.Name);
     }
 
     /// <summary>
@@ -125,17 +145,25 @@ public sealed class AppSettings
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Whether the configured VODKA folder is the folder VODKA itself runs from.</summary>
-    public bool VodkaFolderValid => Host == RuntimeHost.Vodka && File.Exists(Path.Combine(VodkaHome(), "vodka.exe"));
-
-    public string VodkaExe => Path.Combine(VodkaHome(), "vodka.exe");
+    /// <summary>Whether the folder of the chosen launcher holds its program; true for those that don't need one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LauncherFolderValid => Launchers.Of(Host) is not { Beside: true } l || Launchers.HasProgram(LauncherHome(), l);
 
     public string? ModsFolderError => Host switch
     {
-        RuntimeHost.Vodka when !VodkaFolderValid => "Choose the VODKA folder containing vodka.exe in Game Setup.",
+        RuntimeHost.Vodka or RuntimeHost.Tequila when !LauncherFolderValid => $"Choose the folder with {Launchers.Of(Host).Programs[0]} in Game Setup.",
         RuntimeHost.Custom when !Path.IsPathFullyQualified(CustomModsFolder) => "Choose an absolute mods folder in Game Setup.",
         _ => null
     };
+
+    /// <summary>The first name a variable or today's Suspect gives it; the one up to 2.4.0 while only that is there.</summary>
+    private static string SuspectHome()
+    {
+        foreach (var name in new[] { "SUSPECT_HOME", "VICTORY_SUSPECT_HOME" })
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } home) return home;
+        string now = Path.Combine(LocalAppData, "Suspect"), before = Path.Combine(LocalAppData, "VIctorySuspect");
+        return !Directory.Exists(now) && Directory.Exists(before) ? before : now;
+    }
 
     private static string VictoryHome()
     {

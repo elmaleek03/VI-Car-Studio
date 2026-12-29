@@ -45,28 +45,23 @@
             <!-- Runtime -->
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Compatibility layer and mods folder" Style="{StaticResource SectionHeaderStyle}"/>
-                    <RadioButtons x:Name="HostChoice" SelectionChanged="HostChoice_SelectionChanged" MaxColumns="4">
-                        <x:String>Darner</x:String>
-                        <x:String>VIctory</x:String>
-                        <x:String>Custom folder</x:String>
-                        <x:String>VODKA</x:String>
-                    </RadioButtons>
+                    <TextBlock Text="Launcher and mods folder" Style="{StaticResource SectionHeaderStyle}"/>
+                    <ComboBox x:Name="HostChoice" Header="The program you start the game with" MinWidth="320" SelectionChanged="HostChoice_SelectionChanged"/>
                     <Grid ColumnSpacing="8" x:Name="CustomModsRow">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="CustomModsBox" PlaceholderText="Mods folder the layer loads DLLs from" TextChanged="CustomModsBox_TextChanged"/>
+                        <TextBox x:Name="CustomModsBox" PlaceholderText="Mods folder the launcher loads DLLs from" TextChanged="CustomModsBox_TextChanged"/>
                         <Button Grid.Column="1" Content="Browse…" Click="BrowseMods_Click"/>
                     </Grid>
-                    <Grid ColumnSpacing="8" x:Name="VodkaFolderRow" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8" x:Name="LauncherFolderRow" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="VodkaFolderBox" Header="VODKA folder (contains vodka.exe)" PlaceholderText="Folder beside which VODKA loads mods" TextChanged="VodkaFolderBox_TextChanged"/>
-                        <Button Grid.Column="1" Content="Browse&#x2026;" Click="BrowseVodka_Click" VerticalAlignment="Bottom"/>
+                        <TextBox x:Name="LauncherFolderBox" TextChanged="LauncherFolderBox_TextChanged"/>
+                        <Button Grid.Column="1" Content="Browse&#x2026;" Click="BrowseLauncher_Click" VerticalAlignment="Bottom"/>
                     </Grid>
                     <TextBlock x:Name="ModsFolderText" FontSize="12" Opacity="0.8" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">

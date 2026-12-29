@@ -14,4 +14,4 @@ A model's picture inside its GLB (an image with a `bufferView`, as Blender and V
 
 Vice City Studio's backend builds against this copy and against `third_party/sixng` (`[patch]` in `backend/Cargo.toml`).
 
-Its `.git` folder is left out.
+Its `.git` folder is left out. VICS also leaves out what it doesn't build: the desktop app, `openvi-index`, the documents and the packaging.

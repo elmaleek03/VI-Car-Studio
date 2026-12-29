@@ -26,4 +26,4 @@ An item's normal map is the second texture of its colour parameter (field `d689b
 
 `hairtone::display` uses the power 0.7, fitted to the game's own picture of Lucia's hair (`crates/sixng-core/src/hairtone.rs`).
 
-Its `.git` folder is left out.
+Its `.git` folder is left out. VICS also leaves out what it doesn't build: `sixng-cli`, `sixng-gui`, the examples, the pictures and the packaging.

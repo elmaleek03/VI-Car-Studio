@@ -39,7 +39,7 @@
 #include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"6"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp)
+#define VCS_LOADER_VERSION L"7"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables
 
 namespace {
 
@@ -284,8 +284,36 @@ std::vector<std::wstring> splitArgs(const std::wstring& line) {
     return out;
 }
 
-// The folder of the game's executable named on the command line, known before the port maps it; empty when none is.
-std::wstring gameOnCommandLine() {
+bool isThere(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+// The game's executable when no argument names it: beside the host program (Darner started bare, from its menu), else in the
+// folder one of the ports' own variables names. The Native engines, whose program is the title itself, get it only that way.
+// Empty when it is nowhere.
+std::wstring titleWithoutArgument() {
+    const std::wstring name = L"game_scarlett_master.exe";
+    wchar_t buf[2048];
+    DWORD n = GetModuleFileNameW(nullptr, buf, 2048);
+    std::wstring host(buf, n < 2048 ? n : 0);
+    size_t cut = host.find_last_of(L"/\x5C");
+    if (cut != std::wstring::npos && isThere(host.substr(0, cut + 1) + name)) return host.substr(0, cut + 1) + name;
+    for (auto var : {L"DARNER_GAME_DIR", L"LARP_GAME_DIR", L"SUSPECT_NATIVE_GAME_DIR", L"SUSPECT_GAME_DIR", L"VCRR_GAME_DIR", L"COROQ_GAME_DIR", L"LARP_GAME_EXE"}) {
+        n = GetEnvironmentVariableW(var, buf, 2048);
+        if (!n || n >= 2048) continue;
+        std::wstring at(buf, n);
+        if (endsWith(lower(at), L".exe")) {
+            cut = at.find_last_of(L"/\x5C");
+            if (cut == std::wstring::npos) continue;
+            at.resize(cut);
+        }
+        while (!at.empty() && (at.back() == kSep || at.back() == L'/')) at.pop_back();
+        if (isThere(at + kSep + name)) return at + kSep + name;
+    }
+    return L"";
+}
+
+// The game's folder, known before the port maps the title: that of the executable named on the command line, or found
+// otherwise; empty when there is none.
+std::wstring gameFolder() {
     std::vector<std::wstring> args = splitArgs(processCommandLine());
     for (size_t i = 1; i < args.size(); i++) {
         if (args[i].size() < 5 || _wcsicmp(args[i].c_str() + args[i].size() - 4, L".exe") != 0) continue;
@@ -296,7 +324,8 @@ std::wstring gameOnCommandLine() {
         dir.resize(dir.find_last_of(kSep));
         return dir;
     }
-    return L"";
+    std::wstring exe = titleWithoutArgument();
+    return exe.empty() ? exe : exe.substr(0, exe.find_last_of(kSep));
 }
 
 void readLayout(const uint8_t* mapped) {
@@ -316,21 +345,14 @@ void readLayout(const uint8_t* mapped) {
             if (orig) hdr = reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(orig) & ~uintptr_t(3));
         }
     }
-    // Vice City Studio: no .exe on the command line (Darner started bare, from its menu): darner.exe sits in the
-    // game folder, so try game_scarlett_master.exe beside the host program. Darner's copy has no entry point either.
+    // Vice City Studio: no .exe on the command line. Darner's copy has no entry point either, and that of a Native engine's
+    // program is the engine's own, which has run by now: the title's own is in the original.
     if (!orig) {
-        wchar_t host[MAX_PATH];
-        DWORD n = GetModuleFileNameW(nullptr, host, MAX_PATH);
-        std::wstring exe(host, n < MAX_PATH ? n : 0);
-        size_t cut = exe.find_last_of(L"/\x5C");
-        if (cut != std::wstring::npos) {
-            exe = exe.substr(0, cut + 1) + L"game_scarlett_master.exe";
-            if (GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                orig = LoadLibraryExW(exe.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-                logf(L"original executable beside the host %s: %s", exe.c_str(), orig ? L"mapped" : L"NOT mapped");
-                rootExe = exe;
-                if (orig) hdr = reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(orig) & ~uintptr_t(3));
-            }
+        if (std::wstring exe = titleWithoutArgument(); !exe.empty()) {
+            orig = LoadLibraryExW(exe.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+            logf(L"original executable found at %s: %s", exe.c_str(), orig ? L"mapped" : L"NOT mapped");
+            rootExe = exe;
+            if (orig) hdr = reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(orig) & ~uintptr_t(3));
         }
     }
     // Vice City Studio: the game folder, for the host's own opens: DARNER_GAME_DIR (Darner's switch for it), else
@@ -536,7 +558,8 @@ void lookThroughMemory(std::vector<const uint8_t*>& titles, std::vector<const ui
     const uint8_t* start = nullptr;
     size_t size = 0;
     auto weigh = [&] {
-        if (!start || size < kTitleSize || start == reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr))) return;
+        // the host program counts too: that of a Native engine is the title itself, made into a program of Windows
+        if (!start || size < kTitleSize) return;
         for (auto& list : {titles, others})
             if (std::find(list.begin(), list.end(), start) != list.end()) return;
         MEMORY_BASIC_INFORMATION h;
@@ -637,7 +660,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     // a mod in one DLL has a name of its own; its log doesn't get in the way of an older vicerpf_mods.dll beside it
     bool own = endsWith(lower(path), L"\x5Cvicerpf_mods.dll");
     g_log = _wfsopen((g_dir + kSep + (own ? L"vicerpf_mods.log" : L"vice-city-studio.log")).c_str(), L"w, ccs=UTF-8", _SH_DENYNO);
-    std::wstring rpf = vcs::sharedArchives(g_dir, gameOnCommandLine());
+    std::wstring rpf = vcs::sharedArchives(g_dir, gameFolder());
     if (rpf.empty()) rpf = g_dir + kSep + L"rpf";
     findMods(rpf, L"");
     wchar_t host[MAX_PATH] = L"";

@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # no VC++ redist needed
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 include(FetchContent)
-FetchContent_Declare(minhook GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git GIT_TAG v1.3.3)
+FetchContent_Declare(minhook GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git GIT_TAG 9fbd087432700d73fc571118d6a9697a36443d88)  # v1.3.3; a commit can't be moved, as a tag can
 FetchContent_GetProperties(minhook)
 if(NOT minhook_POPULATED)
   FetchContent_Populate(minhook)  # v1.3.3 has no CMake build of its own
@@ -14,7 +14,7 @@ add_library(minhook STATIC ${minhook_SOURCE_DIR}/src/buffer.c ${minhook_SOURCE_D
 target_include_directories(minhook PUBLIC ${minhook_SOURCE_DIR}/include)
 
 # Vice City Studio: Lua (MIT) for the scripts a menu's buttons start (scripts.cpp)
-FetchContent_Declare(lua GIT_REPOSITORY https://github.com/lua/lua.git GIT_TAG v5.4.7)
+FetchContent_Declare(lua GIT_REPOSITORY https://github.com/lua/lua.git GIT_TAG 1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3)  # v5.4.7
 FetchContent_GetProperties(lua)
 if(NOT lua_POPULATED)
   FetchContent_Populate(lua)
@@ -32,6 +32,8 @@ target_compile_options(vicerpf_mods PRIVATE /W4 /EHsc)
 add_library(fakegame SHARED test/fakegame.cpp)
 set_target_properties(fakegame PROPERTIES OUTPUT_NAME "victory-image-test")
 add_executable(harness test/harness.cpp)
+# and one for the Native engines: build/Release/nativegame.exe build/Release LARP_GAME_DIR (see test/nativegame.cpp)
+add_executable(nativegame test/nativegame.cpp)
 
 # Vice City Studio: winmm.dll beside darner.exe starts vicerpf_mods.dll from Darner's mods folder (proxy/winmm_proxy.cpp)
 add_library(winmm_proxy SHARED proxy/winmm_proxy.cpp)

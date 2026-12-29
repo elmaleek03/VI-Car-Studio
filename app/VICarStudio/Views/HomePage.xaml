@@ -19,14 +19,14 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <!-- the street outside, painted by CarPicture -->
+            <!-- Assets/banner.png, or the street outside, painted by CarPicture, without one -->
             <Grid Height="330" CornerRadius="11,0,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*"/>
                     <ColumnDefinition Width="3*"/>
                 </Grid.ColumnDefinitions>
                 <Image x:Name="Street" Grid.Column="1" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                <Border Grid.Column="1">
+                <Border x:Name="StreetFade" Grid.Column="1">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                             <GradientStop Color="#FF0B0C0E" Offset="0"/>

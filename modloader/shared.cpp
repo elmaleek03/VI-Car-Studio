@@ -5,6 +5,7 @@
 // loader lock is held; another process doesn't need that lock.
 #include "shared.h"
 #include <windows.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -129,6 +130,24 @@ std::vector<std::wstring> linesOf(const std::wstring& path) {
     return out;
 }
 
+// Coroq loads only the DLLs switched on in it, which COROQ_MODS lists (names between semicolons, or "all"); the others stay in the
+// same folder and are not to be taken along. The other ports rename or move what is switched off. shared.rs asks the same.
+bool switchedOff(const std::wstring& name) {
+    wchar_t buf[8192];
+    DWORD n = GetEnvironmentVariableW(L"COROQ_MODS", buf, 8192);
+    if (!n || n >= 8192 || _wcsicmp(buf, L"all") == 0) return false;
+    std::wstring all(buf, n);
+    for (size_t at = 0; at <= all.size();) {
+        size_t end = (std::min)(all.find(L';', at), all.size());
+        std::wstring one = all.substr(at, end - at);
+        while (!one.empty() && one.front() == L' ') one.erase(0, 1);
+        while (!one.empty() && one.back() == L' ') one.pop_back();
+        if (_wcsicmp(one.c_str(), name.c_str()) == 0) return false;
+        at = end + 1;
+    }
+    return true;
+}
+
 bool begins(const std::wstring& s, const wchar_t* with) { return s.compare(0, wcslen(with), with) == 0; }
 
 }  // namespace
@@ -151,7 +170,7 @@ std::wstring sharedArchives(const std::wstring& dir, const std::wstring& game) {
         // Windows finds names that only begin with .dll too
         std::wstring name = fd.cFileName;
         End e{};
-        if (name.size() < 4 || _wcsicmp(name.c_str() + name.size() - 4, L".dll") != 0 || !readEnd(dir + kSep + name, &e)) continue;
+        if (name.size() < 4 || _wcsicmp(name.c_str() + name.size() - 4, L".dll") != 0 || switchedOff(name) || !readEnd(dir + kSep + name, &e)) continue;
         vcsLog(L"a mod in one DLL: %s", name.c_str());
         if (newest.empty() || e.version > best.version) newest = dir + kSep + name, best = e;
     } while (FindNextFileW(find, &fd));

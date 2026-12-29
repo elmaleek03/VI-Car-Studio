@@ -28,12 +28,6 @@ public static class GameDetection
         && File.Exists(Path.Combine(folder, "game_scarlett_master.exe"))
         && File.Exists(Path.Combine(folder, "packs.rpf"));
 
-    /// <summary>Which compatibility layer sits beside the game, if any.</summary>
-    public static RuntimeHost? DetectHost(string folder)
-    {
-        if (File.Exists(Path.Combine(folder, "darner.exe"))) return RuntimeHost.Darner;
-        if (File.Exists(Path.Combine(folder, "victory.exe"))) return RuntimeHost.Victory;
-        if (File.Exists(Path.Combine(folder, "vodka.exe"))) return RuntimeHost.Vodka;
-        return null;
-    }
+    /// <summary>Which launcher sits beside the game, if any.</summary>
+    public static RuntimeHost? DetectHost(string folder) => Launchers.BesideGame(folder);
 }

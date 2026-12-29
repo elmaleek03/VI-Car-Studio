@@ -130,7 +130,7 @@ mod sys {
         let ok = unsafe { DeviceIoControl(f.as_raw_handle(), 0x900C4, std::ptr::null(), 0, std::ptr::null_mut(), 0, &mut got, std::ptr::null_mut()) };
         if ok == 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
     }
-    fn stream(path: &std::path::Path) -> std::path::PathBuf {
+    pub(super) fn stream(path: &std::path::Path) -> std::path::PathBuf {
         let mut s = path.as_os_str().to_owned();
         s.push(":vcsmap");
         s.into()
@@ -457,7 +457,7 @@ mod tests {
         assert!(mapped.read(want.len() - 5, 6).is_none());
         drop(mapped);
         assert!(Map::of(&game).unwrap().is_none());
-        let mut bad = std::fs::read(stream(&moved)).unwrap();
+        let mut bad = std::fs::read(sys::stream(&moved)).unwrap();
         bad[60] ^= 1;
         assert!(Map::from_bytes(&bad).is_err());
         std::fs::write(&game, &g[1..]).unwrap();

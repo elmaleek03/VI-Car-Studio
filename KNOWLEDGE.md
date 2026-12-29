@@ -23,7 +23,8 @@ What was known about those is in this file up to commit 9d938cf (`git show 9d938
 | `GizmoPaint`, `ToolLine`, `ToolCorner` in `Services/World` | `Services/GizmoPaint.cs`, still in the namespace `Services.World` |
 | the car half of the Lighting Editor | `Views/CarLightsPage`, over `Services/CarLights.cs` |
 | the FBX records in `motion.rs` | `backend/src/fbx.rs`, for Need for Speed cars |
-| `member_glb`, `place_glb` in `map.rs` | `backend/src/save_model.rs` |
+| the desktop app of OpenVI, SixNG's viewer and command line, in `third_party` | gone: only the crates the backend links are kept |
+| `scan`, `texture-png`, `save-textures`, `model-glb`, `save-model`, `model-scale`, `model-import`, `model-replace`, `obj-glb` of the backend, and the three `gltf` tools | gone: nothing here used them. `model-edit` does what import and replace did |
 | `savetool/gta6save/data/vehicles.json` | `data/vehicles/vehicles.json`, with the notices its licence wants kept beside it |
 
 **Names that stay VCS's, on purpose.** VICS and VCS share one mod loader and one set of installed mods: two loaders in one game would each hand it their own
@@ -67,7 +68,7 @@ never be VCS's: 0.7.1 is higher than 0.1.0, so its installer would be offered as
   mods in `%LOCALAPPDATA%\darner\mods`; our `winmm.dll` beside darner.exe starts the loader) **[game]**.
   VIctory (`%LOCALAPPDATA%\victory\mods`) **[game]**. Larp (the user picks Larp's own `mods` folder; fixed
   in 0.4.1) **[game]**. VODKA (a `mods` folder beside `vodka.exe`, added in 0.5.0) **[external docs; VODKA not
-  seen here]**.
+  seen here]**. The others: "Launchers", below.
 - The loader finds the title image by its contents, not its name, so it works under any port that loads DLLs
   from a mods folder **[game, for Darner, VIctory and Larp]**.
 - **larp-more-better** (0.8.0, 2026-12-20) loads the DLLs of `<root>\mods`, `bin\mods` and `%LOCALAPPDATA%\larp\mods` only after the title
@@ -76,6 +77,18 @@ never be VCS's: 0.7.1 is higher than 0.1.0, so its installer would be offered as
   Loader 3 looks once in DllMain and goes in there (`installed before the title runs`); its entry point hook still runs, so
   scripts start **[game, own copy of 0.8.0, hidden: past init to the account picker, scripts: 1 mod(s), 1 action(s)]**. The
   harness's `late` mode checks this order. Its launcher refuses a `mods` folder that is a link (`ensure_mods_dirs`).
+- **Launchers** (`Services/Launchers.cs`; read in their source on 2026-12-29, none run with our loader **[source only]**):
+  - Tequila 0.8.2: `mods` beside `tequila.exe`, and `LARP_MODS_DIR`. `all-off.txt` in it turns everything off, `disabled\` holds what is off. Its `native\` folder
+    has a program also called `tequila.exe`, made of the game.
+  - Vodka Continued 1.1.3: `mods` beside `vodka-continued.exe`. Off is `.off`/`.disabled`. Suspect 3.1.0: `%LOCALAPPDATA%\Suspect\mods` for both engines
+    (`VIctorySuspect` up to 2.4.0; `SUSPECT_HOME`). VCRR: `%LOCALAPPDATA%\vcrr\mods`.
+  - Darner loads `%LOCALAPPDATA%\darner\mods` itself now; `DARNER_NO_MODS` in the exe tells such a version, which gets no `winmm.dll`.
+  - Coroq 1.5.1: `%LOCALAPPDATA%\Coroq\mods`, but only what is switched on: its launcher passes the names in `COROQ_MODS`, from `%APPDATA%\Coroq\settings`. We
+    read that file and never write it. A shared DLL takes along only the mods in `COROQ_MODS` (shared.cpp, shared.rs).
+  - PengVIn 0.3.3 offers mod interface 1.9; our loader asks for 1.8, which it still takes.
+  - **Native engines** (Tequila, Vodka Continued, Darner, Suspect): the process's main module is the title, with sections `.pcdata` and `.pctext` added and nothing of
+    the original moved. Its header names the engine's entry point, so the title's own is read from `game_scarlett_master.exe`. That may be named only by a variable
+    (`LARP_GAME_DIR`, `DARNER_GAME_DIR`, `SUSPECT_NATIVE_GAME_DIR`, …). Loader 7 does both; `modloader/test/nativegame.cpp` checks it with a stand-in.
 - The archive keys come from the user's own executable. vicerpf always needs `--exe`.
 
 ## Names and hashes

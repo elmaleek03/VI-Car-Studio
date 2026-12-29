@@ -2,6 +2,9 @@ name: build
 
 # Builds both apps from a fresh checkout, the way a release is built. The packages are kept for a week.
 # release.yml runs this too, and publishes what comes out.
+#
+# Kept safe: every action is pinned to a commit (Dependabot proposes newer ones), no job can write to the repository, no
+# credentials stay in the checkout, and nothing comes from a cache another run could have filled.
 on:
   push:
     branches: [main]
@@ -10,35 +13,91 @@ on:
   workflow_dispatch:
   workflow_call:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  # a newer push replaces the build of an older one; that of a release is left to finish
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+  CARGO_NET_RETRY: 5
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
 
 jobs:
+  # the programs that run on Linux: for the Linux app, and for the .so export of the Windows one
+  linux-tools:
+    # the oldest system they run on: its glibc (2.39) becomes the least that is needed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Build the tools and the loader
+        run: pengvin/build.sh
+      - name: Test the backend
+        run: cargo test --release --locked --manifest-path backend/Cargo.toml
+      - name: Test vicerpf
+        run: cargo test --release --locked --manifest-path third_party/vicerpf/Cargo.toml
+      - name: Test the loader of PengVIn
+        run: cargo test --release --locked --manifest-path pengvin/loader/Cargo.toml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-tools
+          path: pengvin/bin
+          if-no-files-found: error
+          retention-days: 1
+
   windows:
+    needs: linux-tools
     runs-on: windows-2022
     timeout-minutes: 90
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with: { dotnet-version: 8.0.x }
+      - name: Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
       - name: Test the backend
         run: cargo test --release --locked
         working-directory: backend
+      # the skipped one writes to a file Windows still has mapped (error 1224), since before the fork; it runs on Linux
+      - name: Test vicerpf
+        run: cargo test --release --locked -- --skip small_installs_read_as_whole_ones
+        working-directory: third_party/vicerpf
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-tools
+          path: pengvin/bin
       - name: Build the installer
         run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
-      - uses: actions/upload-artifact@v4
+      - name: Test the mod loader
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File modloader\test\run.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-installer
           path: dist/VICS - VI Car Studio Setup.exe
           if-no-files-found: error
           retention-days: 7
-      # what "Export for VODKA" of the Linux app puts into a mod
+      # what "Export for Windows" of the Linux app puts into a mod
       - name: Collect the Windows files of the Linux app
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force linux-needs | Out-Null
           Copy-Item third_party/vicerpf/target/release/vicerpf.exe, modloader/build/Release/vicerpf_mods.dll linux-needs -ErrorAction Stop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-needs
           path: linux-needs
@@ -47,25 +106,29 @@ jobs:
 
   linux:
     needs: windows
-    # the oldest system the package runs on: its glibc (2.39) becomes the least that is needed
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with: { dotnet-version: 8.0.x }
-      - name: Test the backend
-        run: cargo test --release --locked
-        working-directory: backend
-      - name: Build the tools and the loader
-        run: pengvin/build.sh
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-tools
+          path: pengvin/bin
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-needs
           path: pengvin/bin/windows
       - name: Pack the app
         run: app/VICarStudio.Linux/package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-package
           path: dist/vi-car-studio-*-x64.tar.gz

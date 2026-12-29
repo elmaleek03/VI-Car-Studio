@@ -947,7 +947,7 @@ public sealed partial class PartsPage : Page
         RedoButton.IsEnabled = ready && _project!.CanRedo;
         ResetAllButton.IsEnabled = ready && (OnPlates ? !Look.IsStock : OnLights ? _project!.Parts.Any(p => p.Light && p.IsEdited)
             : OnUpgrades ? !_project!.IsConverted && _project.Parts.Any(p => p.Option != null && p.IsChanged) : _project!.IsChanged);
-        SaveButton.IsEnabled = InstallButton.IsEnabled = ready && (_project!.IsChanged || AddOnName != null || _project.Colour != null || _project.Coat != null) && ModInstaller.IsValidName(NameBox.Text.Trim())
+        SaveButton.IsEnabled = InstallButton.IsEnabled = ExportButton.IsEnabled = ready && (_project!.IsChanged || AddOnName != null || _project.Colour != null || _project.Coat != null) && ModInstaller.IsValidName(NameBox.Text.Trim())
             && (AddOnName is not { } addOn || Vehicles.AddOnProblem(addOn, _project.Vehicle) == null);
         ModeBar.Visibility = _project != null && !OnPlates && !OnAnims ? Visibility.Visible : Visibility.Collapsed;
         HintText.Text = _project == null ? "" : OnPlates ? "Drag: look around  ·  Shift+drag: pan" : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: pan  ·  Ctrl while dragging an arrow: snap";
@@ -1852,7 +1852,7 @@ public sealed partial class PartsPage : Page
             }
 
             if (await ModInstaller.InstallAsync(folder, InstallProgress) is { } wrong) Result(InfoBarSeverity.Error, ModInstaller.Failed(wrong), wrong);
-            else await CheckedAsync(InfoBarSeverity.Success, "Installed", addOn != null ? $"Start the game and spawn {addOn}." : "Start the game and find the vehicle.");
+            else await CheckedAsync(InfoBarSeverity.Success, "Installed", Launchers.Next(addOn != null ? $"Start the game and spawn {addOn}." : "Start the game and find the vehicle."));
         }
         catch (Exception ex)
         {
@@ -1863,6 +1863,24 @@ public sealed partial class PartsPage : Page
             timer.Stop();
             Working(null);
         }
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e) => ExportFile.Offer(ExportButton, kind => ExportAsync(kind));
+
+    /// <summary>Saves the car and packs it for people without VICS; asks where to, unless <paramref name="to"/> says it.</summary>
+    /// <param name="kind">.dll for the Windows launchers, .so for PengVIn</param>
+    internal async Task ExportAsync(string kind, string? to = null)
+    {
+        if (await SaveAsync() is not { } folder) return;
+        if ((to ?? await ExportFile.PickAsync(Path.GetFileName(folder), kind)) is not { } file) return;
+        Working("Exporting…");
+        try
+        {
+            if (await ExportFile.WriteAsync(folder, file, Progress) is { } wrong) Result(InfoBarSeverity.Error, "Not exported", wrong);
+            else await CheckedAsync(InfoBarSeverity.Success, "Exported", ModExport.HowTo(file));
+        }
+        catch (Exception ex) { Result(InfoBarSeverity.Error, "Not exported", ex.Message); }
+        finally { Working(null); }
     }
 
     /// <summary>Makes the mod's folder anew. Returns it, or null when that failed (and an old one was kept).</summary>

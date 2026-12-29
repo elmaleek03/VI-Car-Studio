@@ -101,7 +101,7 @@ public static class ModInstaller
     /// <summary>Installs a mod folder, and the mod loader with it when it is not there yet. Null when done, else what went wrong.</summary>
     public static async Task<string?> InstallAsync(string folder, Action<string>? log = null)
     {
-        log?.Invoke($"Installing for {App.Settings.Host}: {App.Settings.ModsFolder}");
+        log?.Invoke($"Installing for {Launchers.NameOf(App.Settings.Host)}: {App.Settings.ModsFolder}");
         if (App.Settings.ModsFolderError is { } problem) return problem;
         if (!Vicerpf.LoaderInstalled)
         {

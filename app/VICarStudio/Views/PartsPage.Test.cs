@@ -1,3 +1,5 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 #if DEBUG
@@ -289,6 +291,25 @@ public sealed partial class PartsPage
                 await Task.Delay(int.Parse(a[1]));
                 DispatcherQueue.GetForCurrentThread().TryEnqueue(async () => { await Task.Delay(2500); d.Hide(); });
                 break;
+            }
+            // launcher|<host>|<folder>: on the Setup page; pack|<mod folder>|<file>: the export itself, without the check that needs the game
+            case "launcher": return ((SetupPage)ShellPage.Current.TestPage).TestLauncher(a[1], a.Length > 2 ? a[2] : null);
+            case "loader": return Vicerpf.InstallLoader();
+            case "incoroq": return $"{Launchers.InCoroq(a[1], a[2], a[3])}";
+            case "pack": await ModExport.PutAsync(a[1], a[2]); return ModExport.HowTo(a[2]);
+            case "refused": return $"{await ExportFile.WriteAsync(a[1], a[2])}; left behind: {File.Exists(a[2])}";
+            case "offer":
+            {
+                static FrameworkElement? In(DependencyObject o)
+                {
+                    if (o is FrameworkElement { Name: "ExportButton" } f) return f;
+                    for (int n = 0; n < VisualTreeHelper.GetChildrenCount(o); n++) if (In(VisualTreeHelper.GetChild(o, n)) is { } there) return there;
+                    return null;
+                }
+                if (In((DependencyObject)ShellPage.Current.TestPage) is not { } button) return "no button";
+                ExportFile.Offer(button, _ => Task.CompletedTask);
+                await Task.Delay(int.Parse(a[1]));
+                return string.Join(", ", VisualTreeHelper.GetOpenPopupsForXamlRoot(button.XamlRoot).Select(o => (o.Child as MenuFlyoutPresenter)?.Items.Count));
             }
             case "accent": ((SetupPage)ShellPage.Current.TestPage).TestAccent(a[1]); await Task.Delay(500); break;
             case "update":

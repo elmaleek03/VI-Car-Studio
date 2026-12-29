@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "crates/openvi-engine", "crates/openvi-formats", "crates/openvi-index"]
+members = ["crates/openvi-engine", "crates/openvi-formats"]
 resolver = "3"
 
 # `pnpm dev` runs a debug build: scans inflate gigabytes, exports decode and PNG-encode textures, catalogs parse large

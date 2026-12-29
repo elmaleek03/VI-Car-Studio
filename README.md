@@ -1,3 +1,5 @@
+> **Credits first:** VICS is built on **[VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** by DVS-code and its contributors. It started as their work, under the GPL-3.0; thank you.
+
 <div align="center">
   <img src="app/VICarStudio/Assets/logo.png" width="96" alt="VICS logo">
 
@@ -43,7 +45,7 @@ The pictures were taken in Vice City Studio; the pages are the same.
 
 ## Install
 
-You need Windows 10 or 11 (64-bit) and your own copy of GTA VI (the Xbox Series build), run on the PC through Darner, VIctory, VODKA or Larp.
+You need Windows 10 or 11 (64-bit) and your own copy of GTA VI (the Xbox Series build), run on the PC through Tequila, Vodka Continued, Suspect, Darner, Coroq, VCRR, VIctory or Larp.
 
 1. There are no releases of VICS yet: [build the installer yourself](#build-it-yourself), then run **VICS - VI Car Studio Setup.exe**. No administrator rights are needed.
 2. Windows may say it doesn't know the app, because it isn't signed: **More info**, then **Run anyway**.

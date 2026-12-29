@@ -5,25 +5,16 @@
 //! exits with 1. Nothing is ever written into the game folder: scans, exports and previews go to `--work`.
 //!
 //! Commands (all paths absolute; `<archive>` is the archive's path relative to the game folder, e.g. `packs.rpf`;
-//! `<offset>` is a resource's offset from `scan`, or its entry path from `toc`, e.g. `data.rpf/data/x.ztd`):
+//! `<offset>` is a resource's offset, or its entry path from `toc`, e.g. `data.rpf/data/x.ztd`):
 //!   archives        --game G
 //!   toc             --game G <archive> [--out file.json] [--names names.txt] [--match-scan --work W]
 //!   toc-read        --game G <archive> <entry path> --out file [--names names.txt]
-//!   scan            --game G --work W <archive> [--out file.json]
 //!   details         --game G --work W <archive> <offset>
-//!   texture-png     --game G --work W <archive> <offset> <index> --out file.png [--max 2048] [--mip N]
-//!   save-textures   --game G --work W <archive> <offset> --out folder
-//!   model-glb       --game G --work W <archive> <offset>
-//!   save-model      --game G --work W <archive> <offset> --out folder --name N
 //!   raw             --game G --work W <archive> <offset> --out file
 //!   text            --game G --work W <archive> <offset>
 //!   materials       <file.glb>
-//!   model-scale     <in> --virt N --scale K|x,y,z [--about own|origin|base] --out <file>   (a decoded .zdr/.zdd/.zft;
-//!                   same length out)
-//!   model-import    <in> --virt N --gltf edited.glb --out <file>   (vertex positions of vicerpf's glTF of <in>, edited)
-//!   model-replace   <in> --virt N --gltf remodelled.glb --out <file> [--lod 0..3] [--clear]   (a new mesh, any
-//!                   topology, within <in>'s room)
-//!   model-edit      <in> --virt N --gltf edited.glb --out <file>   (the one of those two it takes)
+//!   model-edit      <in> --virt N --gltf edited.glb --out <file>   (a decoded .zdr/.zdd/.zft with vicerpf's glTF of it
+//!                   changed: moved vertices, or a new mesh within its room)
 //!   car-split       --game G <car.glb|.gltf|.obj> --entry levels.rpf/.../<donor>_hi.zft --donor-glb <vicerpf's glTF of it>
 //!                   [--fit wheels|uniform|bounds|none] [--yaw 0..3] [--finishes '{"material":"paint|glass|...|none"}']
 //!                   --out <folder>   (a car from outside the game fitted onto a donor, a glTF for each finish and door)
@@ -85,11 +76,10 @@ mod looks;
 mod mesh_store;
 mod opus;
 mod parts;
-mod obj_glb;
+mod picture_file;
 mod kn5;
 mod nfs;
 mod shine;
-mod save_model;
 mod sounds;
 mod toc;
 mod vehicle;
@@ -305,15 +295,6 @@ fn list_archives(game: &Path) -> Result<Vec<ArchiveFile>> {
     Ok(found)
 }
 
-/// One row of the archive explorer: the scan entry plus its display type.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Row<'a> {
-    #[serde(flatten)]
-    entry: &'a ovf::ArchiveEntry,
-    type_name: &'static str,
-}
-
 fn run(raw: &[String]) -> Result<serde_json::Value> {
     let Some((command, rest)) = raw.split_first() else {
         bail!("usage: gta6ts-core <command> [args]; see the source header for the list");
@@ -371,105 +352,11 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             json!({ "out": out, "bytes": bytes.len() })
         }
 
-        "scan" => {
-            let ctx = Ctx::from(&args)?;
-            let id = args.word(0, "archive")?;
-            let scan = ctx.ensure_scanned(id)?;
-            let rows: Vec<Row> = scan
-                .entries
-                .iter()
-                .map(|entry| Row {
-                    entry,
-                    type_name: entry.type_name(),
-                })
-                .collect();
-            let body = json!({ "archive": id, "coverage": scan.coverage, "entries": rows });
-            match args.opts.get("out") {
-                // Archives hold up to hundreds of thousands of resources: the app reads them from a file.
-                Some(out) => {
-                    let out = PathBuf::from(out);
-                    if let Some(parent) = out.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-                    std::fs::write(&out, serde_json::to_vec(&body)?)?;
-                    json!({ "archive": id, "coverage": scan.coverage, "count": scan.entries.len(), "out": out })
-                }
-                None => body,
-            }
-        }
-
         "details" => {
             let ctx = Ctx::from(&args)?;
             let (path, id) = ctx.archive(args.word(0, "archive")?)?;
             ctx.ensure_scanned(&id)?;
             serde_json::to_value(ovf::resource_details(&path, &id, &ctx.index_dir(), args.offset(1)?)?)?
-        }
-
-        "texture-png" => {
-            let ctx = Ctx::from(&args)?;
-            let (path, id) = ctx.archive(args.word(0, "archive")?)?;
-            ctx.ensure_scanned(&id)?;
-            let index: usize = args.word(2, "index")?.parse().context("<index> is not a number")?;
-            let max: u32 = args.opts.get("max").map_or(Ok(2048), |v| v.parse()).context("--max")?;
-            let mip = args.opts.get("mip").map(|v| v.parse::<u32>()).transpose().context("--mip")?;
-            let png = ovf::texture_png(&path, &id, &ctx.index_dir(), args.offset(1)?, index, max, mip)?;
-            let out = args.path("out")?;
-            if let Some(parent) = out.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&out, &png)?;
-            json!({ "out": out, "bytes": png.len() })
-        }
-
-        "save-textures" => {
-            let ctx = Ctx::from(&args)?;
-            let (path, id) = ctx.archive(args.word(0, "archive")?)?;
-            ctx.ensure_scanned(&id)?;
-            let offset = args.offset(1)?;
-            let out = args.path("out")?;
-            std::fs::create_dir_all(&out)?;
-            let details = ovf::resource_details(&path, &id, &ctx.index_dir(), offset)?;
-            let mut files = Vec::new();
-            let mut failed = Vec::new();
-            for texture in &details.textures {
-                match ovf::texture_png(&path, &id, &ctx.index_dir(), offset, texture.index, u32::MAX, None) {
-                    Ok(png) => {
-                        let file = out.join(format!("{}.png", ovf::export::file_name(&texture.name)));
-                        std::fs::write(&file, png)?;
-                        files.push(file);
-                    }
-                    Err(error) => failed.push(json!({ "name": texture.name, "error": format!("{error:#}") })),
-                }
-            }
-            json!({ "files": files, "failed": failed })
-        }
-
-        "model-glb" => {
-            let ctx = Ctx::from(&args)?;
-            let (_, id) = ctx.archive(args.word(0, "archive")?)?;
-            ctx.ensure_scanned(&id)?;
-            let glb = ovf::model::model_glb(&ctx.game, &ctx.work, &id, args.offset(1)?)?;
-            json!({ "glb": glb })
-        }
-
-        "save-model" => {
-            let ctx = Ctx::from(&args)?;
-            let (_, id) = ctx.archive(args.word(0, "archive")?)?;
-            ctx.ensure_scanned(&id)?;
-            let key = args.offset(1)?;
-            let out = args.path("out")?;
-            let name = args.opt("name")?;
-            std::fs::create_dir_all(&out)?;
-            // above its 40 bits a key can hold a model's place in a drawable dictionary, from 1
-            if key >> 40 != 0 {
-                let (glb, member) = save_model::member_glb(&ctx.game, &ctx.work, args.word(0, "archive")?, key)?;
-                let (saved, textures) = save_model::place_glb(&glb, &out, name)?;
-                json!({ "out": saved, "member": member, "textures": textures })
-            } else {
-                let glb = ovf::model::model_glb(&ctx.game, &ctx.work, &id, key)?;
-                let (saved, textures) = save_model::place_glb(&glb, &out, name)?;
-                json!({ "out": saved, "member": null, "textures": textures })
-            }
         }
 
         "raw" => {
@@ -490,48 +377,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             let (path, id) = ctx.archive(args.word(0, "archive")?)?;
             ctx.ensure_scanned(&id)?;
             serde_json::to_value(ovf::resource_text(&path, &id, &ctx.index_dir(), args.offset(1)?, 4 << 20)?)?
-        }
-
-        // A same-length geometry edit: every quantized vertex buffer scaled about its own centre.
-        "model-scale" => {
-            let input = PathBuf::from(args.word(0, "in")?);
-            let mut bytes = std::fs::read(&input).with_context(|| format!("reading {}", input.display()))?;
-            let virt: usize = args.opt("virt")?.parse().context("--virt")?;
-            let k: Vec<f32> = args.opt("scale")?.split(',').map(|v| v.trim().parse()).collect::<Result<_, _>>().context("--scale")?;
-            let k = match k[..] {
-                [k] => [k; 3],
-                [x, y, z] => [x, y, z],
-                _ => bail!("--scale is one factor or three (x,y,z)"),
-            };
-            let pivot: geometry_edit::Pivot = args.opts.get("about").map_or(Ok(geometry_edit::Pivot::Own), |s| s.parse())?;
-            let before = bytes.clone();
-            let report = geometry_edit::scale(&mut bytes, virt, k, pivot)?;
-            geometry_edit::keep_shape(&mut bytes, virt, &before)?;
-            let out = args.path("out")?;
-            if let Some(parent) = out.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&out, &bytes)?;
-            json!({ "out": out, "bytes": bytes.len(), "report": report })
-        }
-
-        // An edited glTF (as vicerpf converts this entry) written back into the entry: same length out.
-        "model-import" => {
-            let input = PathBuf::from(args.word(0, "in")?);
-            let mut bytes = std::fs::read(&input).with_context(|| format!("reading {}", input.display()))?;
-            let virt: usize = args.opt("virt")?.parse().context("--virt")?;
-            let gltf = args.path("gltf")?;
-            let glb = std::fs::read(&gltf).with_context(|| format!("reading {}", gltf.display()))?;
-            let before = bytes.clone();
-            let report = geometry_edit::import(&mut bytes, virt, &glb)?;
-            geometry_edit::keep_shape(&mut bytes, virt, &before)?;
-            ensure!(bytes.len() == before.len(), "the entry changed length");
-            let out = args.path("out")?;
-            if let Some(parent) = out.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&out, &bytes)?;
-            json!({ "out": out, "bytes": bytes.len(), "report": report })
         }
 
         // Either of the two around this: `model-import` when the glTF still has the entry's own mesh, else
@@ -628,27 +473,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             wheel::build(&args.path("game")?, names, &args.path("model")?, args.opt("as")?, args.flag("tyre"), args.flag("flip"), face, args.opts.get("mesh").map(String::as_str), colours, &args.path("out")?)?
         }
 
-        // A glTF of any topology (vicerpf's glTF of this entry, remodelled) put into the entry's own buffers.
-        "model-replace" => {
-            let input = PathBuf::from(args.word(0, "in")?);
-            let mut bytes = std::fs::read(&input).with_context(|| format!("reading {}", input.display()))?;
-            let virt: usize = args.opt("virt")?.parse().context("--virt")?;
-            let gltf = args.path("gltf")?;
-            let glb = std::fs::read(&gltf).with_context(|| format!("reading {}", gltf.display()))?;
-            let before = bytes.clone();
-            let lod: usize = args.opts.get("lod").map_or(Ok(0), |v| v.parse()).context("--lod")?;
-            ensure!(lod < 4, "--lod is 0 (high) to 3");
-            let report = geometry_edit::replace(&mut bytes, virt, &glb, lod, args.flag("clear"))?;
-            geometry_edit::keep_shape(&mut bytes, virt, &before)?;
-            let bytes = mesh_store::finish(bytes, virt, before.len());
-            let out = args.path("out")?;
-            if let Some(parent) = out.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&out, &bytes)?;
-            json!({ "out": out, "bytes": bytes.len(), "report": report })
-        }
-
         // Every geometry read, written back and read again, in place and grown: what comes back must be what went in.
         "mesh-check" => {
             let input = PathBuf::from(args.word(0, "in")?);
@@ -732,9 +556,6 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
             json!({ "donors": parts::donors(&reader, &game, Path::new(args.word(0, "car model")?))? })
         }
-
-        // A model of your own for the Map Editor: an OBJ, its materials and pictures as one .glb (obj_glb.rs).
-        "obj-glb" => obj_glb::obj_to_glb(Path::new(args.word(0, "file.obj")?), Path::new(args.opt("out")?))?,
 
         "materials" => {
             let glb = PathBuf::from(args.word(0, "file.glb")?);

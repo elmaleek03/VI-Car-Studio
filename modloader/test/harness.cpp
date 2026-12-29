@@ -75,7 +75,8 @@ static void* find(HMODULE m, const char* name) {
 }
 
 // Mods in one DLL (shared.cpp), as VODKA loads them: `harness.exe <folder> <image> shared <folder>\a game\title.exe`. Two DLLs,
-// each the loader with this program behind it, which stands in for vicerpf and is started as it is.
+// each the loader with this program behind it, which stands in for vicerpf and is started as it is. `sharedcoroq <game folder>`: the
+// folder is in a variable, not on the command line, and only the first DLL is switched on, as Coroq says it.
 static int builder(int argc, wchar_t** argv) {
     // --small mod shared <game> --mods <dir>
     if (argc != 7 || wcscmp(argv[2], L"mod") || wcscmp(argv[3], L"shared") || wcscmp(argv[5], L"--mods")) return 2;
@@ -111,7 +112,7 @@ static bool carrying(const std::wstring& to, const std::string& loader, const st
     return ok;
 }
 
-static int sharedMods(const std::wstring& dir, const std::wstring& image, const std::wstring& exe, bool refuse) {
+static int sharedMods(const std::wstring& dir, const std::wstring& image, const std::wstring& exe, bool refuse, bool coroq) {
     std::wstring game = exe.substr(0, exe.find_last_of(sep)), mods = dir + sep + L"mods";
     put(game + sep + L"common.rpf", "ORIG");
     put(game + sep + L"other.rpf", "OTHER");
@@ -123,8 +124,14 @@ static int sharedMods(const std::wstring& dir, const std::wstring& image, const 
     std::string loader = whole(dir + sep + L"vicerpf_mods.dll"), tool = whole(self);
     // the newer program is in the second one
     if (!carrying(mods + sep + L"one.dll", loader, tool, 4) || !carrying(mods + sep + L"two.dll", loader, tool, 5)) { printf("FAIL: the DLLs were not made\n"); return 1; }
+    if (coroq) {
+        put(game + sep + L"title.exe", "");
+        put(game + sep + L"game_scarlett_master.exe", "");
+        SetEnvironmentVariableW(L"COROQ_GAME_DIR", game.c_str());
+        SetEnvironmentVariableW(L"COROQ_MODS", L"menu.dll; One.dll");
+    }
     for (auto name : {L"one.dll", L"two.dll"})
-        if (!LoadLibraryW((mods + sep + name).c_str())) { printf("FAIL: a DLL did not load (error %lu)\n", GetLastError()); return 1; }
+        if ((name[0] == L'o' || !coroq) && !LoadLibraryW((mods + sep + name).c_str())) { printf("FAIL: a DLL did not load (error %lu)\n", GetLastError()); return 1; }
     HMODULE title = LoadLibraryW(image.c_str());
     if (!title) { printf("FAIL: the stand-in image did not load\n"); return 1; }
     auto open = reinterpret_cast<HANDLE (*)(const wchar_t*)>(find(title, "openIt"));
@@ -134,10 +141,10 @@ static int sharedMods(const std::wstring& dir, const std::wstring& image, const 
     std::string runs = whole(mods + sep + L"vcs-shared" + sep + L"runs"), log = whole(mods + sep + L"vice-city-studio.log");
     const unsigned char* s = reinterpret_cast<const unsigned char* (*)()>(find(title, "sigSwitch"))();
     bool patched = s[5] == 0x30 && s[6] == 0xD2;
-    bool newer = GetFileAttributesW((mods + sep + L"vcs-shared" + sep + L"vicerpf-5.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
+    bool newer = GetFileAttributesW((mods + sep + L"vcs-shared" + sep + (coroq ? L"vicerpf-4.exe" : L"vicerpf-5.exe")).c_str()) != INVALID_FILE_ATTRIBUTES;
     bool ok = newer && patched && !log.empty() && (refuse ? a == "ORIG" && b == "INSTALLED" && runs.empty() : a == "MOD" && b == "OTHER" && runs == "x");
     printf("%s: mods in one DLL%s: common.rpf read %s, other.rpf read %s, built %zu time(s), by the %s program, signature check %s\n", ok ? "PASS" : "FAIL",
-           refuse ? " that can't be used" : "", a.c_str(), b.c_str(), runs.size(), newer ? "newer" : "WRONG", patched ? "off" : "on");
+           refuse ? " that can't be used" : "", a.c_str(), b.c_str(), runs.size(), newer ? coroq ? "switched on" : "newer" : "WRONG", patched ? "off" : "on");
     return ok ? 0 : 1;
 }
 
@@ -147,7 +154,10 @@ int wmain(int argc, wchar_t** argv) {
     wchar_t full[MAX_PATH];  // the current folder changes below
     GetFullPathNameW(argv[1], MAX_PATH, full, nullptr);
     std::wstring dir = full;
-    if (argc > 4 && wcsncmp(argv[3], L"shared", 6) == 0) return sharedMods(dir, dir + sep + argv[2], argv[4], wcscmp(argv[3], L"shared") != 0);
+    if (argc > 4 && wcsncmp(argv[3], L"shared", 6) == 0) {
+        bool coroq = wcscmp(argv[3], L"sharedcoroq") == 0;
+        return sharedMods(dir, dir + sep + argv[2], coroq ? argv[4] + sep + L"title" : std::wstring(argv[4]), !coroq && wcscmp(argv[3], L"shared") != 0, coroq);
+    }
     std::wstring store = L"data" + sep + L"ttdb" + sep + L"ui" + sep + L"x.ttpf";
     put(dir + sep + L"rpf" + sep + L"common.rpf", "MOD");
     put(dir + sep + L"rpf" + sep + store, "STORE");
@@ -180,18 +190,25 @@ int wmain(int argc, wchar_t** argv) {
     if (!game) { printf("FAIL: the stand-in image did not load\n"); return 1; }
     using Open = HANDLE (*)(const wchar_t*);
     auto open = reinterpret_cast<Open>(find(game, "openIt"));
+    using Sig = const unsigned char* (*)();
+    const unsigned char* sig = reinterpret_cast<Sig>(find(game, "sigSwitch"))();
     SetCurrentDirectoryW((dir + sep + L"game").c_str());
     wchar_t cwd[MAX_PATH];
     GetCurrentDirectoryW(MAX_PATH, cwd);
     std::wstring drive(cwd, 2);  // "C:": "C:common.rpf" is common.rpf in the current folder, as VIctory's G:\common.rpf
+    // nobody tells the loader of an image mapped by hand: it finds it by itself, later on a busy computer. The title's own opens are
+    // the last it takes over. The game takes far longer to start
+    if (byHand && !late) {
+        ULONGLONG since = GetTickCount64();
+        while (first(open(L"common.rpf")) != "MOD" && GetTickCount64() - since < 10000) Sleep(1);
+        printf("the loader was in %llu ms after the 400 it had\n", GetTickCount64() - since);
+    }
     std::string a = first(open(L"common.rpf"));
     std::string d = first(open((drive + L"common.rpf").c_str()));
     std::string b = first(open(L"other.rpf"));
     std::string s = first(open((L"." + sep + store).c_str()));
     std::string p = first(open((L"pack" + sep + L"p" + sep + store).c_str()));
     std::string g = first(open(L"gone.rpf"));
-    using Sig = const unsigned char* (*)();
-    const unsigned char* sig = reinterpret_cast<Sig>(find(game, "sigSwitch"))();
     bool patched = sig[5] == 0x30 && sig[6] == 0xD2 && sig[7] == 0x90;  // sete dl -> xor dl,dl; nop
     // Vice City Studio: the host's own opens, by the full path on the PC, not through the title's imports
     auto hostOpen = [](const std::wstring& path, DWORD access) {

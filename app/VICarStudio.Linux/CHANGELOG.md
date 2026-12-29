@@ -4,6 +4,7 @@
 
 - **VICS - VI Car Studio**: a fork of VCS - Vice City Studio for Linux 0.7.1-linux.20, for cars only. The program is called `vi-car-studio` and has a data folder of its own.
 - The mod loader and the installed mods are shared with Vice City Studio.
+- **Export for Windows** was *Export for VODKA*: the same `.dll`, now also made for Tequila, Vodka Continued, Suspect, Darner, Coroq and VCRR and their Native engines. In Coroq, only the mods switched on there are loaded. Not tried in the running game yet.
 
 The entries below are the history of Vice City Studio for Linux.
 
