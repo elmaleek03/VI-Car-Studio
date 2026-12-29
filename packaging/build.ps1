@@ -1,10 +1,11 @@
 # Builds VICS - VI Car Studio and its installer: dist\VICS - VI Car Studio Setup.exe
 #
-#   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-SkipTools]
+#   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-SkipTools] [-Test]
 #
 # Needs: .NET 8 SDK, Rust (stable), CMake with the MSVC build tools.
 # -SkipTools uses the Rust tools and the mod loader as they were built last.
-param([switch]$SkipTools, [string]$Stage = "$PSScriptRoot\out")
+# -Test runs the tests of the Rust tools too, built as the tools are, and stops when one fails.
+param([switch]$SkipTools, [switch]$Test, [string]$Stage = "$PSScriptRoot\out")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $cache = "$PSScriptRoot\cache"
@@ -22,6 +23,11 @@ if (-not $SkipTools) {
     $env:CARGO_ENCODED_RUSTFLAGS = "-C", "target-feature=+crt-static", "--remap-path-prefix=$env:USERPROFILE=C:\src" -join [char]0x1f
     Invoke-Tool cargo @('build', '--release', '--locked') "$root\backend"
     Invoke-Tool cargo @('build', '--release', '--locked', '-p', 'vicerpf') "$root\third_party\vicerpf"
+    if ($Test) {
+        Invoke-Tool cargo @('test', '--release', '--locked') "$root\backend"
+        # the skipped one writes to a file Windows still has mapped (error 1224), since before the fork; it runs on Linux
+        Invoke-Tool cargo @('test', '--release', '--locked', '--', '--skip', 'small_installs_read_as_whole_ones') "$root\third_party\vicerpf"
+    }
     $env:CARGO_ENCODED_RUSTFLAGS = $null
     # this one has linker flags of its own (gamelink\.cargo\config.toml), which the variable would replace
     Invoke-Tool cargo @('build', '--release', '--locked', '--config', "target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix=$env:USERPROFILE=C:\src']") "$root\gamelink"

@@ -67,19 +67,13 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - name: Rust
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
-      - name: Test the backend
-        run: cargo test --release --locked
-        working-directory: backend
-      # the skipped one writes to a file Windows still has mapped (error 1224), since before the fork; it runs on Linux
-      - name: Test vicerpf
-        run: cargo test --release --locked -- --skip small_installs_read_as_whole_ones
-        working-directory: third_party/vicerpf
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-tools
           path: pengvin/bin
-      - name: Build the installer
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
+      # the tests are built with the flags of the tools, so that nothing is compiled twice
+      - name: Test the tools and build the installer
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1 -Test
       - name: Test the mod loader
         run: powershell -NoProfile -ExecutionPolicy Bypass -File modloader\test\run.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
