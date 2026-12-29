@@ -8,7 +8,7 @@
   [Documentation](docs/01-start.md) · [Changelog](CHANGELOG.md) · [Credits](docs/15-credits.md)
 </div>
 
-> **This project is forked from [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** (version 0.7.1). VICS keeps its car tools and leaves out the rest: characters, outfits, animations, the map, menus and saves. For those, use VCS. The people behind VCS don't make, check or support VICS, so please don't report problems with VICS there.
+> **This project is forked from [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** (up to its 0.7.3). VICS keeps its car tools and leaves out the rest: characters, outfits, animations, the map, menus and saves. For those, use VCS. The people behind VCS don't make, check or support VICS, so please don't report problems with VICS there.
 
 ![The Car Tuning Shop after a dyno pull, with a flame from the exhaust](docs/images/car-tuning.png)
 
@@ -22,7 +22,7 @@
 | **Car Tuning Shop** | Runs a car on a dyno with its engine's sound; changes torque, gearing, turbo and backfire, and plays engines from your copy of Forza Horizon 6 |
 | **Scripts** | Lua scripts that run in the game, such as the one that brings a new car into it |
 | **Car Lights** | Changes the colour, brightness and reach of car lights |
-| **Backfire Editor** | Changes the colour and size of every car's backfire flame, and gives the pops Forza Horizon 6's backfire sounds |
+| **Backfire Editor** | Changes the colour, size and duration of every car's backfire flame, and gives the pops Forza Horizon 6's backfire sounds |
 | **Sound Editor** (beta) | Changes what vehicles sound like: another vehicle's sounds or recordings of your own |
 | **Livery Editor** | Puts your own pictures on a car's paint and windows, or paints the whole car as one picture, and changes or adds window stickers, and replaces the liveries of the tuning shops |
 | **Wheel Editor** | The Part Editor's Wheels tab: other rims, tyres, rim colours, sizes, camber, stance and ride height |
@@ -32,8 +32,8 @@
 | **3D Viewer** | Opens `.glb`, `.gltf` and zipped models |
 | **Model Swap** | Replaces one model with another, or with your own version from Blender |
 | **Mod Manager** | Installs and removes mods |
-| **Asset Library** | Mods of others on vicecitymodz.com, and a place to share yours |
-| **Plugins** | Adds tools made by others, in Python, .NET or any other language |
+| **Asset Library** | Mods and plugins of others on vicecitymodz.com, and a place to share yours |
+| **Plugins** | Adds tools made by others, from vicecitymodz.com or a file, in Python, .NET or any other language |
 
 | Part Editor | Livery Editor |
 |---|---|
@@ -60,7 +60,7 @@ For Linux, with PengVIn, see [the Linux app](app/VICarStudio.Linux/README.md).
 - [Cars in Blender](docs/07-editing-cars.md): how the game's cars are put together, and how to reshape one or its interior
 - [Car Converter](docs/07-cars.md): preparing a car model of your own
 - [Car Tuning Shop](docs/09-tuning.md): change a car's handling and compare dyno runs
-- [Backfire](docs/09-tuning.md#backfire), in the Car Tuning Shop: the flame's colour and size, and Forza's backfire sounds, seen and heard on the dyno
+- [Backfire](docs/09-tuning.md#backfire), in the Car Tuning Shop: the flame's colour, size and how long it lasts, and Forza's backfire sounds, seen and heard on the dyno
 - [New cars](docs/18-add-on-vehicles.md): add a car to the game instead of replacing one
 - [Scripts](docs/09-scripts.md): what Lua scripts can do in the game
 - [Making plugins](docs/17-making-plugins.md): bring your own tool or library into the app

@@ -130,7 +130,7 @@ internal sealed class WheelsCheck(string output, string what, Action<string, boo
         var wheel = SteeringAt(page.Bench!);
         page.NameBox.Text = "my-cheetah"; await page.SaveAsync();
         var folder = page.Bench!.Folder!;
-        check("the mod knows what it was made from", Conversion.Read(folder) is { Fit: "uniform", SwapSide: false } r && r.Model == model && r.Finishes[two.Name] == "chrome", "");
+        check("the mod knows what it was made from", Conversion.Read(folder) is { Fit: "uniform" } r && r.Model == model && r.Finishes[two.Name] == "chrome", "");
         var bench = page.Bench;
 
         // another model comes between
@@ -148,14 +148,13 @@ internal sealed class WheelsCheck(string output, string what, Action<string, boo
         page.Bench!.Project.Colour = "123FA8";
         page.SetFinish(one, "chrome");
         check("another finish asks for converting again", page.Bench == null, "");
-        await page.GoToAsync(1); page.SwapSide.IsChecked = true;
+        await page.GoToAsync(1); page.FitBox.SelectedIndex = 0;
         await shot("reopen-changed");
         await page.GoToAsync(3); await page.ConvertAsync();
         check("it is converted again under its own name", page.Result.Title == "Converted" && page.NameBox.Text == "my-cheetah" && page.Bench?.Project.Colour == "123FA8", $"{page.Result.Title} {page.Result.Message} {page.NameBox.Text}");
         check("it looks different", Apart(straight, Keep("again", page.View)) > 1, "");
-        check("a steering wheel out of the driver's reach turns with nobody", wheel < -0.2 && SteeringAt(page.Bench!) == null, $"{wheel:0.00} -> {SteeringAt(page.Bench!):0.00}");
         await page.SaveAsync();
-        check("it is saved over itself", page.Result.Title == "Saved" && page.Bench!.Folder == folder && Conversion.Read(folder) is { SwapSide: true } n && n.Finishes.Count == 2, $"{page.Result.Title}: {page.Result.Message}");
+        check("it is saved over itself", page.Result.Title == "Saved" && page.Bench!.Folder == folder && Conversion.Read(folder) is { Fit: "wheels" } n && n.Finishes.Count == 2, $"{page.Result.Title}: {page.Result.Message}");
 
         // the Part Editor keeps it too
         var parts = (PartsPage)App.MainWindow.Navigate("Part Editor");
@@ -182,20 +181,17 @@ internal sealed class WheelsCheck(string output, string what, Action<string, boo
         await page.ImportAsync(moved, resume: true);
         check("and goes on with it", page.StepOpen(1) && page.Bench != null && page.NameBox.Text == "my-cheetah", "");
         await page.ImportAsync(moved);
-        check("a plain import is a new car", page.Bench == null && page.Needs == "" && page.FitBox.SelectedIndex == 0 && page.SwapSide.IsChecked == false, "");
+        check("a plain import is a new car", page.Bench == null && page.Needs == "" && page.FitBox.SelectedIndex == 0, "");
 
-        // what the switch is for: a car with its steering wheel on the right
+        // a car with its steering wheel on the right: it stays there, out of the driver's reach
         var right = Path.Combine(output, "right.glb");
         Mirror(moved, right);
         await page.ImportAsync(right); page.SetDonor(akane);
         await page.GoToAsync(2); await shot("reopen-right");
         check("a steering wheel on the right is told", page.MaterialsText.Contains(Vehicles.OnTheRight), page.MaterialsText);
-        await page.GoToAsync(1); page.SwapSide.IsChecked = true;
-        await page.GoToAsync(2);
-        check("and not once it changes sides", !page.MaterialsText.Contains(Vehicles.OnTheRight), page.MaterialsText);
         await page.ConvertAsync();
-        Keep("right-to-left", page.View);
-        check("it comes to the driver's hands", page.Bench != null && SteeringAt(page.Bench) is { } at && Math.Abs(at - wheel!.Value) < 0.05, $"{wheel:0.00}, {(page.Bench == null ? null : SteeringAt(page.Bench)):0.00}");
+        Keep("right", page.View);
+        check("and turns with nobody", wheel < -0.2 && page.Bench != null && SteeringAt(page.Bench) == null, $"{wheel:0.00}");
     }
 
     /// <summary>The same model as in a mirror: a node above all others turns it over.</summary>

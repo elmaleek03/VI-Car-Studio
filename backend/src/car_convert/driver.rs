@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Group, Kind, Mat4, Options, Part, Tag, Wheel, bbox, is_lamp, islands, normalize, sub};
+use super::{Group, Kind, Mat4, Part, Tag, Wheel, bbox, normalize, sub};
 
 type V3 = [f32; 3];
 
@@ -21,7 +21,9 @@ pub struct Steering {
 #[derive(Serialize, Default, Clone, Debug)]
 pub struct Driver {
     pub seats: f32,
-    /// how far the steering wheel went, metres; null when the model has none that is known as one
+    /// how far the driver goes forward, with what they sit on, hold and step on
+    pub ahead: f32,
+    /// how far the steering wheel was from the donor's, metres; null when the model has none that is known as one
     pub steering: Option<f32>,
 }
 
@@ -100,6 +102,8 @@ pub fn back<'a>(seat: V3, triangles: impl Iterator<Item = [&'a V3; 3]>) -> Optio
 /// How far a model's steering wheel may be from the donor's, and lean from it: more, and it isn't one or was read wrong.
 const REACH: f32 = 0.3;
 const LEAN: f32 = 0.75;
+/// Cabins that differ by less along the car are left as they are.
+const NEAR: f32 = 0.02;
 /// The seats go no further than this.
 const SLIDE: (f32, f32) = (-0.2, 0.1);
 
@@ -109,7 +113,7 @@ fn named(p: &Part, what: &str) -> bool {
     })
 }
 
-/// The side the model's steering wheel is on, when it has one that is named so.
+/// The side the model's steering wheel is on, when it has one that is named so. The game seats drivers on the left only.
 pub(super) fn side(parts: &[Part]) -> Option<&'static str> {
     let car = bbox(parts.iter().filter(|p| p.kind != Kind::Wheel).flat_map(|p| &p.pos))?;
     let wheel = bbox(parts.iter().filter(|p| named(p, "steeringwheel")).flat_map(|p| &p.pos))?;
@@ -117,78 +121,41 @@ pub(super) fn side(parts: &[Part]) -> Option<&'static str> {
     (off.abs() > 0.05).then_some(if off > 0.0 { "right" } else { "left" })
 }
 
-/// What is under the car or before the driver's feet though it lies between the panes: it stays on its side.
-const OUTSIDE: &[&str] = &["exhaust", "chassis", "underbody", "undercarriage", "suspension", "engine", "driveshaft", "brake", "caliper"];
-
-/// Puts the cabin on the other side of the car, piece by piece: all that lies between the panes and isn't paint, glass or a
-/// lamp. The game seats drivers on the left only. Returns how many triangles went over.
-pub(super) fn swap(parts: &mut [Part], opt: &Options) -> usize {
-    let Some(car) = bbox(parts.iter().filter(|p| p.kind != Kind::Wheel).flat_map(|p| &p.pos)) else { return 0 };
-    let mid = (car.0[0] + car.1[0]) / 2.0;
-    // the glass over the waist: headlights have some too
-    let waist = car.0[2] + (car.1[2] - car.0[2]) * 0.55;
-    let panes = parts.iter().filter(|p| p.kind != Kind::Wheel && opt.finish_of(p) == "glass").flat_map(|p| &p.pos).filter(|v| v[2] > waist);
-    let Some(room) = bbox(panes) else { return 0 };
-    let mut went = 0;
-    for p in parts.iter_mut() {
-        let look = opt.finish_of(p);
-        if p.kind == Kind::Wheel || matches!(look, "paint" | "glass" | "livery" | "none") || is_lamp(look) || matches!(p.tag, Some(Tag::Upgrade(..))) || OUTSIDE.iter().any(|n| named(p, n)) {
-            continue;
-        }
-        // corners that two pieces share can't be: pieces hang together by their corners
-        let (mut seen, mut over) = (vec![false; p.pos.len()], Vec::new());
-        for piece in islands(&p.pos, &p.idx) {
-            let corners: Vec<usize> = piece.iter().flat_map(|&t| &p.idx[3 * t..3 * t + 3]).map(|&i| i as usize).collect();
-            let Some(b) = bbox(corners.iter().map(|&i| &p.pos[i])) else { continue };
-            // from the pedals under the windscreen to the rear window, up to the roof
-            if b.0[0] > room.0[0] && b.1[0] < room.1[0] && b.0[1] > room.0[1] && b.1[1] < room.1[1] + 0.25 && b.1[2] < room.1[2] + 0.03 {
-                went += piece.len();
-                over.push((piece, corners));
-            }
-        }
-        for (piece, corners) in over {
-            for t in piece {
-                p.idx.swap(3 * t + 1, 3 * t + 2);
-            }
-            // a picture on it stays readable
-            let wide = p.uv.as_ref().map(|uv| corners.iter().fold((f32::MAX, f32::MIN), |a, &i| (a.0.min(uv[i][0]), a.1.max(uv[i][0]))));
-            for i in corners {
-                if std::mem::replace(&mut seen[i], true) {
-                    continue;
-                }
-                p.pos[i][0] = 2.0 * mid - p.pos[i][0];
-                p.nrm[i][0] = -p.nrm[i][0];
-                if let (Some(uv), Some((lo, hi))) = (&mut p.uv, wide) {
-                    uv[i][0] = lo + hi - uv[i][0];
-                }
-            }
-        }
-    }
-    went
-}
-
-/// Puts the model's steering wheel where the donor's is, to turn with it, and its front seats behind the driver's back.
-/// `seat`: the driver's, with the place of the donor's own back rest.
+/// Puts the model's steering wheel on the donor's bone, to turn with it, and its front seats behind the driver's back. How far along the
+/// car the two cabins differ is what the driver goes (`ahead`), and the donor's bones with them: a wheel moved into the dashboard of the
+/// RX-7 is none. `seat`: the driver's, with the place of the donor's own back rest.
 pub(super) fn fit(parts: &mut [Part], steering: Option<&Steering>, seat: Option<(V3, f32)>) -> Driver {
     let mut told = Driver::default();
-    if let Some((at, own)) = seat {
-        let is = |p: &Part| named(p, "seatfront");
+    let ours = |p: &Part| named(p, "steeringwheel");
+    let own: Vec<V3> = parts.iter().filter(|p| ours(p)).flat_map(|p| p.pos.iter().copied()).collect();
+    let rings = steering.and_then(|s| {
+        let axle = [s.world[1][0], s.world[1][1], s.world[1][2]];
+        let to = ring(&s.corners, axle).filter(|r| (0.12..0.3).contains(&r.2)).unwrap_or(([s.world[3][0], s.world[3][1], s.world[3][2]], normalize(axle), 0.0));
+        let (c, n, r) = ring(&own, to.1)?;
+        let way = dot(sub(to.0, c), sub(to.0, c)).sqrt();
+        ((0.1..0.35).contains(&r) && way <= REACH && dot(n, to.1) >= LEAN).then_some((s, to, c, n, r, way))
+    });
+    let is = |p: &Part| named(p, "seatfront");
+    // where the model's own back rest is, looked for from over a seat that is so far ahead
+    let rest = |parts: &[Part], ahead: f32| {
+        let (at, own) = seat?;
         let tris = parts.iter().filter(|p| is(p)).flat_map(|p| p.idx.chunks_exact(3).map(|t| [&p.pos[t[0] as usize], &p.pos[t[1] as usize], &p.pos[t[2] as usize]]));
-        if let Some(by) = back(at, tris).map(|y| own - y).filter(|by| by.abs() > 0.015) {
-            told.seats = by.clamp(SLIDE.0, SLIDE.1);
-            parts.iter_mut().filter(|p| is(p)).flat_map(|p| &mut p.pos).for_each(|v| v[1] += told.seats);
-        }
+        back([at[0], at[1] + ahead, at[2]], tris).map(|y| own + ahead - y)
+    };
+    let far = match &rings {
+        Some((_, to, c, ..)) => c[1] - to.0[1],
+        None => rest(parts, 0.0).map_or(0.0, |by| -by),
+    };
+    if far.abs() > NEAR {
+        told.ahead = far.clamp(-REACH, REACH);
     }
-    let Some(s) = steering else { return told };
-    let is = |p: &Part| named(p, "steeringwheel");
-    let own: Vec<V3> = parts.iter().filter(|p| is(p)).flat_map(|p| p.pos.iter().copied()).collect();
-    let axle = [s.world[1][0], s.world[1][1], s.world[1][2]];
-    let to = ring(&s.corners, axle).filter(|r| (0.12..0.3).contains(&r.2)).unwrap_or(([s.world[3][0], s.world[3][1], s.world[3][2]], normalize(axle), 0.0));
-    let Some((c, n, r)) = ring(&own, to.1) else { return told };
-    let way = dot(sub(to.0, c), sub(to.0, c)).sqrt();
-    if !(0.1..0.35).contains(&r) || way > REACH || dot(n, to.1) < LEAN {
-        return told;
+    if let Some(by) = rest(parts, told.ahead).filter(|by| by.abs() > 0.015) {
+        told.seats = by.clamp(SLIDE.0, SLIDE.1);
+        parts.iter_mut().filter(|p| is(p)).flat_map(|p| &mut p.pos).for_each(|v| v[1] += told.seats);
     }
+    let Some((s, mut to, c, n, r, way)) = rings else { return told };
+    to.0[1] += told.ahead;
+    let is = ours;
     // the turn from the one axle to the other, about what stands on both
     let (k, cos) = (cross(n, to.1), dot(n, to.1));
     let turn = |v: V3| -> V3 {
@@ -245,7 +212,7 @@ pub(super) fn wheel(parts: &[Part], wheels: &[Wheel; 4]) -> Option<Vec<Group>> {
 }
 
 pub(super) fn told(d: &Driver, wheel: Option<&std::path::Path>) -> Value {
-    json!({ "seats": d.seats, "steering": d.steering, "wheel": wheel })
+    json!({ "seats": d.seats, "ahead": d.ahead, "steering": d.steering, "wheel": wheel })
 }
 
 #[cfg(test)]
@@ -266,37 +233,10 @@ mod tests {
     }
 
     #[test]
-    fn a_cabin_goes_to_the_other_side() {
-        let square = |x: f32, y: f32, z: f32, r: f32| vec![[x - r, y - r, z], [x + r, y - r, z], [x + r, y + r, z]];
-        let look = |mut p: Part, m: &str| {
-            p.material = m.into();
-            p
-        };
-        let tri = || vec![0, 1, 2];
-        let mut dial = part("Dials", Kind::Other, square(0.4, 0.6, 0.9, 0.05), tri());
-        dial.uv = Some(vec![[0.2, 0.0], [0.4, 0.0], [0.4, 1.0]]);
-        // the wheel and the seat of one mesh, one of them under the car
-        let mut both = square(0.36, 0.5, 0.9, 0.18);
-        both.extend(square(0.36, -2.0, 0.3, 0.1));
-        let mut parts = vec![
-            look(part("Body", Kind::Paint, [square(0.0, 0.0, 0.0, 1.0), square(0.0, 0.0, 1.4, 1.0)].concat(), (0..6).collect()), "Paint"),
-            look(part("Windows", Kind::Glass, [square(0.0, 0.0, 1.0, 0.8), square(0.0, 0.0, 1.35, 0.8)].concat(), (0..6).collect()), "Glass"),
-            part("SteeringWheel", Kind::Other, both.clone(), (0..6).collect()),
-            dial,
-            part("Exhaust", Kind::Other, square(0.3, 0.0, 0.2, 0.05), tri()),
-        ];
-        let opt = Options { fit: None, yaw: None, swap_side: true, finishes: HashMap::from([("Glass".to_string(), "glass".to_string()), ("Paint".to_string(), "paint".to_string())]) };
-        let (body, pipe) = (parts[0].pos.clone(), parts[4].pos.clone());
-        assert_eq!(side(&parts), Some("right"));
-        assert_eq!(swap(&mut parts, &opt), 2);
-        assert!((parts[2].pos[0][0] + both[0][0]).abs() < 1e-5 && parts[2].pos[3] == both[3], "{:?}", parts[2].pos);
-        assert_eq!(parts[2].idx, [0, 2, 1, 3, 4, 5]);
-        assert!((parts[3].uv.as_ref().unwrap()[0][0] - 0.4).abs() < 1e-5, "its writing still reads from left to right");
-        assert!(parts[0].pos == body && parts[4].pos == pipe);
-        parts[2].pos.truncate(3);
-        parts[2].idx.truncate(3);
-        parts[2].nrm.truncate(3);
-        assert_eq!(side(&parts), Some("left"));
+    fn the_side_of_the_steering_wheel_is_told() {
+        let square = |x: f32, r: f32| vec![[x - r, -r, 0.0], [x + r, -r, 0.0], [x + r, r, 0.0]];
+        let car = |x: f32| [part("Body", Kind::Paint, square(0.0, 1.0), vec![0, 1, 2]), part("SteeringWheel", Kind::Other, square(x, 0.18), vec![0, 1, 2])];
+        assert_eq!((side(&car(0.36)), side(&car(-0.36)), side(&car(0.0)), side(&car(0.36)[..1])), (Some("right"), Some("left"), None, None));
     }
 
     #[test]
@@ -309,7 +249,9 @@ mod tests {
         let was = parts[1].pos.clone();
         let told = fit(&mut parts, Some(&donor), None);
         assert!((told.steering.unwrap() - 0.115).abs() < 0.01, "{told:?}");
-        let off = parts[0].pos[..64].iter().zip(&theirs).map(|(a, b)| dot(sub(*a, *b), sub(*a, *b)).sqrt()).fold(0.0, f32::max);
+        // across and up it goes to the donor's, along the car the driver comes to it
+        assert!((told.ahead + 0.09).abs() < 0.005, "{told:?}");
+        let off = parts[0].pos[..64].iter().zip(&theirs).map(|(a, b)| [a[0], a[1] - told.ahead, a[2]].iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt()).fold(0.0, f32::max);
         assert!(off < 0.004, "{off}");
         assert_eq!((parts[0].opens.as_deref(), parts[1].opens.is_none(), &parts[1].pos), (Some("steeringwheel"), true, &was));
         // one that is somewhere else stays there
@@ -324,8 +266,15 @@ mod tests {
         let idx = vec![0, 1, 2, 0, 2, 3];
         let (seat, own) = ([-0.4, 0.0, 0.3], -0.12);
         let mut parts = vec![part("SeatFront | | |", Kind::Other, rest(-0.02), idx.clone()), part("Body | | |", Kind::Other, rest(0.05), idx.clone())];
-        assert!((fit(&mut parts, None, Some((seat, own))).seats + 0.1).abs() < 1e-4);
-        assert!((parts[0].pos[0][1] - own).abs() < 1e-4 && parts[1].pos[0][1] == 0.05);
+        // without a steering wheel to go by the driver goes to the seat
+        let told = fit(&mut parts, None, Some((seat, own)));
+        assert!((told.ahead - 0.1).abs() < 1e-4 && told.seats == 0.0 && parts[0].pos[0][1] == -0.02 && parts[1].pos[0][1] == 0.05, "{told:?}");
+        // with one the seat goes behind the driver
+        let (ring, _) = steering([-0.36, 0.5, 0.2], 0.18, 0.43);
+        let donor = Steering { piece: "steeringwheel".into(), world: [[1.0, 0.0, 0.0, 0.0], [0.0, 0.91, -0.42, 0.0], [0.0, 0.0, 1.0, 0.0], [-0.36, 0.5, 0.2, 1.0]], corners: ring.clone() };
+        let mut parts = vec![part("SeatFront | | |", Kind::Other, rest(-0.02), idx.clone()), part("SteeringWheel | | |", Kind::Other, ring, (0..9).collect())];
+        let told = fit(&mut parts, Some(&donor), Some((seat, own)));
+        assert!(told.ahead == 0.0 && (told.seats + 0.1).abs() < 1e-4 && (parts[0].pos[0][1] - own).abs() < 1e-4, "{told:?}");
         let mut parts = vec![part("SeatFront | | |", Kind::Other, rest(-0.12), idx)];
         assert_eq!(fit(&mut parts, None, Some((seat, own))).seats, 0.0);
     }

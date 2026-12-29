@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn a_missing_side_is_a_hole_and_a_closed_body_has_none() {
-        let opt = Options { fit: None, yaw: None, swap_side: false, finishes: Default::default() };
+        let opt = Options { fit: None, yaw: None, finishes: Default::default() };
         assert!(find(&[boxy(false)], &opt).is_empty());
         let holes = find(&[boxy(true)], &opt);
         assert!(holes.first().is_some_and(|h| h.size > 5000.0), "{holes:?}");

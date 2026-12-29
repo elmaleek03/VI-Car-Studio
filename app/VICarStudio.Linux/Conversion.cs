@@ -7,7 +7,7 @@ namespace GTA6TechStudio;
 /// <param name="Model">the model's full path (of a pack: the car taken out of it)</param>
 /// <param name="From">the pack it came out of, or null</param>
 /// <param name="Finishes">the user's finish by the material's name</param>
-public sealed record Conversion(string Model, string? From, string Fit, int Turn, bool SwapEnds, bool SwapSide, bool KeepSide, bool Rims, int? Mods, Dictionary<string, string> Finishes)
+public sealed record Conversion(string Model, string? From, string Fit, int Turn, bool SwapEnds, bool KeepSide, bool Rims, int? Mods, Dictionary<string, string> Finishes)
 {
     /// <summary>Beside what else is the app's own of a mod: it goes into no game and no export.</summary>
     private const string FileName = "vcs-sources/conversion.json";

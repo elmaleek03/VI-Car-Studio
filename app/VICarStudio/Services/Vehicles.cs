@@ -78,7 +78,8 @@ public sealed record ForzaUpgrade(int N, string Kind, string? Slot, long Id, str
 /// <param name="Cabin">the colour (RRGGBB) of the parts in the cabin's own, or null: it has none</param>
 /// <param name="OwnWheel">the model's own wheel by itself, a .glb; null: it has none, or its rims stay behind</param>
 /// <param name="OwnTyre">the tyre of that wheel comes too</param>
-public sealed record SplitCar(List<SplitPart> Parts, List<SplitLight> Lights, List<ForzaUpgrade> Upgrades, JsonNode? Told, float SeatsDown = 0, List<WheelStance>? Stance = null, string? OwnWheel = null, string? Warning = null, string? Cabin = null, bool OwnTyre = false)
+/// <param name="DriverAhead">how far the driver goes forward to be where the model's steering wheel is, metres</param>
+public sealed record SplitCar(List<SplitPart> Parts, List<SplitLight> Lights, List<ForzaUpgrade> Upgrades, JsonNode? Told, float SeatsDown = 0, List<WheelStance>? Stance = null, string? OwnWheel = null, string? Warning = null, string? Cabin = null, bool OwnTyre = false, float DriverAhead = 0)
 {
     /// <summary>How the name of <see cref="OwnWheel"/> ends: a wheel whose face is at the low end of its axle.</summary>
     public const string OwnWheelEnd = ".rim.glb";
@@ -288,21 +289,20 @@ public static class Vehicles
 
     /// <summary>Fits a car model onto a vehicle and sorts it into parts, kept as <paramref name="name"/> in the work folder.</summary>
     /// <param name="finishes">The user's finish per material name ("none" leaves one out), in place of the converter's.</param>
-    public static async Task<SplitCar> SplitAsync(string model, VehicleInfo donor, string fit, int turns, string name, IReadOnlyDictionary<string, string>? finishes = null, bool swapSide = false)
+    public static async Task<SplitCar> SplitAsync(string model, VehicleInfo donor, string fit, int turns, string name, IReadOnlyDictionary<string, string>? finishes = null)
     {
         var entry = donor.Models[0];
         var args = new List<string>
         {
             "car-split", model, "--game", S.GameFolder, "--entry", entry, "--donor-glb", await ConvertAsync(entry), "--fit", fit,
-            "--out", Path.Combine(S.WorkFolder, "parts", "cars", $"{name}-on-{donor.Name}-{fit}{turns}{(swapSide ? "-swapped" : "")}")
+            "--out", Path.Combine(S.WorkFolder, "parts", "cars", $"{name}-on-{donor.Name}-{fit}{turns}")
         };
-        if (swapSide) args.Add("--swap-side");
         if (turns > 0) args.AddRange(new[] { "--yaw", turns.ToString() });
         if (finishes is { Count: > 0 }) args.AddRange(new[] { "--finishes", JsonSerializer.Serialize(finishes) });
         var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Core, args), $"Fitting {Path.GetFileName(model)}");
         return new(node["parts"].Deserialize<List<SplitPart>>(Json) ?? new(), node["lights"].Deserialize<List<SplitLight>>(Json) ?? new(), UpgradesOf(node["forza"]), node["forza"]?.DeepClone(), node["seats"]?["down"]?.GetValue<float>() ?? 0,
             node["fit"]?["stance"].Deserialize<List<WheelStance>>(Json), (string?)node["driver"]?["wheel"],
-            (string?)(node["fit"]?["warnings"] as JsonArray)?.FirstOrDefault(), (string?)node["cabin"]);
+            (string?)(node["fit"]?["warnings"] as JsonArray)?.FirstOrDefault(), (string?)node["cabin"], DriverAhead: node["driver"]?["ahead"]?.GetValue<float>() ?? 0);
     }
 
     /// <summary>Said of a model whose steering wheel is where the game seats nobody.</summary>
@@ -313,10 +313,9 @@ public static class Vehicles
     /// one it guessed, and whether it is a wheel's (the game car keeps its own wheels). Also the finishes there are.
     /// </summary>
     /// <remarks>Of a Forza car also what of it was changed, and its upgrades.</remarks>
-    public static async Task<(List<CarMaterial> Materials, List<string> Finishes, List<string> Warnings, JsonNode? Forza)> MaterialsAsync(string model, int turns, bool swapSide = false)
+    public static async Task<(List<CarMaterial> Materials, List<string> Finishes, List<string> Warnings, JsonNode? Forza)> MaterialsAsync(string model, int turns)
     {
         var args = new List<string> { "car-materials", model };
-        if (swapSide) args.Add("--swap-side");
         if (turns > 0) args.AddRange(new[] { "--yaw", turns.ToString() });
         var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Core, args), $"Reading the materials of {Path.GetFileName(model)}");
         var warnings = node["warnings"].Deserialize<List<string>>(Json) ?? new();

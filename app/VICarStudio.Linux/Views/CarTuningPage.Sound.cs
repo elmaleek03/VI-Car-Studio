@@ -45,7 +45,9 @@ public sealed partial class CarTuningPage
         _forzaButton.HorizontalAlignment = HorizontalAlignment.Stretch;
         ToolTip.SetTip(_forzaButton, "Hear any engine of your Forza Horizon 6, and put it on a converted car");
         _silent.IsVisible = false;
-        var engine = Section("Engine sound", "This car", null, _voiceNote, _silent, _forzaButton, _voiceBox);
+        var engine = Section("Engine sound", "This car", null, _voiceNote, _silent, _forzaButton, _cams, _voiceBox);
+        _cams.Changed += SetTune;
+        ToolTip.SetTip(_cams, "The choppy idle of a V8 with big cams, for an engine sound from Forza");
 
         _turboReset = Ui.Button("Reset", ResetTurbo);
         ToolTip.SetTip(_turboReset, "The game's own turbo");
@@ -75,12 +77,13 @@ public sealed partial class CarTuningPage
         swatches.Children.Add(more);
         _popKindBox.Fill(new[] { "Bangs and crackles", "Bangs only", "Crackles only" }, 0);
         _flameSize.Changed += () => SetBackfire(_bf with { Size = Math.Round(_flameSize.Value, 1) });
+        _flameLife.Changed += () => SetBackfire(_bf with { Life = Math.Round(_flameLife.Value * 2) / 2 });
         _loud.Changed += () => SetBackfire(_bf with { Loud = Math.Round(_loud.Value) });
         _popsBox.Picked += PickPops;
         _popKindBox.Picked += () => { if (_popKindBox.At >= 0) SetBackfire(_bf with { Kind = PopKinds[_popKindBox.At] }); };
         _fireButton = Ui.Button("Backfire now", () => Fire());
         ToolTip.SetTip(_fireButton, "One backfire, as loud beside the engine as in the game");
-        var backfire = Section("Backfire", "Every car in the game", _backfireReset, Ui.Text("Flame colour", 13), swatches, _flameSize, _popsBox, _popKindBox, _loud, _popsNote, Ui.Wrap(_fireButton, Ui.Button("See the exhaust", SeeExhaust)));
+        var backfire = Section("Backfire", "Every car in the game", _backfireReset, Ui.Text("Flame colour", 13), swatches, _flameSize, _flameLife, _popsBox, _popKindBox, _loud, _popsNote, Ui.Wrap(_fireButton, Ui.Button("See the exhaust", SeeExhaust)));
         _bfFilling = false;
         return Ui.Column(10, engine, _turboCard, backfire);
     }
@@ -187,7 +190,7 @@ public sealed partial class CarTuningPage
     /// <summary>A whistle or a blow-off valve in the list: one of Forza's by its name, or the game's (which has no valve).</summary>
     private sealed record Valve(string? Name, string Title) { public override string ToString() => Title; }
 
-    private readonly SliderBox _turbo = new("Turbo volume", -24, 3, 1, 0);
+    private readonly SliderBox _turbo = new("Turbo volume", -24, 3, 1, 0), _cams = new("Cams", 0, 100, 10, 0);
     private readonly PickBox _whistleBox = new("Whistle", "The turbo as it spins up; one of Forza's or the game's"), _valveBox = new("Blow-off valve", "The hiss when you lift; it goes with an engine from Forza");
     private readonly CheckBox _turboClear = new() { Content = Ui.Text("Loud enough to hear over the engine") };
     private Border _turboCard = null!;
@@ -226,8 +229,8 @@ public sealed partial class CarTuningPage
             if (load != _tuneLoads) return;
             static List<Valve> All(string none, IReadOnlyList<string> names, string? has) => new[] { new Valve(null, none) }.Concat(names.Append(has).OfType<string>().Distinct().Select(n => new Valve(n, BlowOff.Title(n)))).ToList();
             (_valves, _whistles) = (All("None", valves, valve), All("The game's", whistles, kept.Whistle));
-            _valveBox.IsEnabled = engine?.Engine != null;
-            (_tuneSaved, _setUp) = (kept with { Valve = valve }, of);
+            _valveBox.IsEnabled = _cams.IsEnabled = engine?.Engine != null;
+            (_tuneSaved, _setUp) = (kept with { Valve = valve, Cams = engine?.Cams ?? 0 }, of);
         }
         catch (Exception ex)
         {
@@ -244,6 +247,8 @@ public sealed partial class CarTuningPage
         _turboCard.IsVisible = HasTurbo;
         _turbo.Value = now?.Turbo ?? 0;
         _turboClear.IsChecked = now?.Clear == true;
+        _cams.Value = Math.Round((now?.Cams ?? 0) * 100);
+        if (now == null) _cams.IsEnabled = false;
         _valveBox.Fill(_valves, Math.Max(0, _valves.ToList().FindIndex(v => v.Name == now?.Valve)));
         _whistleBox.Fill(_whistles, Math.Max(0, _whistles.ToList().FindIndex(v => v.Name == now?.Whistle)));
         _tuneFilling = false;
@@ -254,6 +259,7 @@ public sealed partial class CarTuningPage
     {
         int db = (int)_turbo.Value;
         _turbo.Head = db == 0 ? "Turbo volume: the game's" : $"Turbo volume: {db.ToString("+0;-0", CultureInfo.CurrentCulture)} dB";
+        _cams.Head = _cams.Value == 0 ? "Cams: stock" : $"Cams: {_cams.Value.ToString("0", CultureInfo.CurrentCulture)}% choppy idle";
         _turboReset.IsEnabled = TuneNow is { } t && (!t.Nothing || t.Valve != null);
         UpdateButtons();
     }
@@ -261,7 +267,7 @@ public sealed partial class CarTuningPage
     private void SetTune()
     {
         if (_tuneFilling || _tuneSaved is not { } saved || _setUp == null) return;
-        var tune = saved with { Turbo = _turbo.Value == 0 ? null : _turbo.Value, Clear = _turboClear.IsChecked == true, Valve = _valves.ElementAtOrDefault(_valveBox.At)?.Name, Whistle = _whistles.ElementAtOrDefault(_whistleBox.At)?.Name };
+        var tune = saved with { Turbo = _turbo.Value == 0 ? null : _turbo.Value, Clear = _turboClear.IsChecked == true, Valve = _valves.ElementAtOrDefault(_valveBox.At)?.Name, Whistle = _whistles.ElementAtOrDefault(_whistleBox.At)?.Name, Cams = _cams.Value / 100 };
         if (tune == saved) _tunes.Remove(saved.Car); else _tunes[saved.Car] = tune;
         // heard at once on the dyno; another whistle, once it is saved
         if (_synth is RecordedEngine { Whistle: not null } playing) playing.Whistle = _setUp.Whistle(_turbo.Value);
@@ -282,14 +288,14 @@ public sealed partial class CarTuningPage
     {
         var edits = new SoundEdits();
         edits.Load(EditMod.Folder);
-        foreach (var t in _tunes.Values) edits.Set(t with { Valve = null });
+        foreach (var t in _tunes.Values) edits.Set(t with { Valve = null, Cams = 0 });
         await edits.SaveAsync(EditMod.Folder);
         if (_tuneSaved is { } s)
         {
             var now = _tunes.GetValueOrDefault(s.Car, s);
-            if (now.Valve != s.Valve) await EngineSounds.ValveAsync(EditMod.Folder, now.Valve);
+            if (now.Valve != s.Valve || now.Cams != s.Cams) await EngineSounds.SetUpAsync(EditMod.Folder, now.Valve, now.Cams);
             edits.Load(EditMod.Folder);
-            _tuneSaved = edits.Tune(s.Car) with { Valve = now.Valve };
+            _tuneSaved = edits.Tune(s.Car) with { Valve = now.Valve, Cams = now.Cams };
         }
         _tunes.Clear();
         FillTune();
@@ -299,7 +305,7 @@ public sealed partial class CarTuningPage
     // ---- the backfire ----
 
     private static readonly string[] PopKinds = { "both", "bangs", "crackles" };
-    private readonly SliderBox _flameSize = new("Flame size", 0.5, 4, 0.1, 1), _loud = new("Pops volume", -12, 12, 1, 0);
+    private readonly SliderBox _flameSize = new("Flame size", 0.5, 4, 0.1, 1), _flameLife = new("Flame lasts", 0.5, 10, 0.5, 1), _loud = new("Pops volume", -12, 12, 1, 0);
     private readonly PickBox _popsBox = new("Pops"), _popKindBox = new("On the cars with");
     private readonly ColourBox _flameColour = new(light: true);
     private readonly List<Button> _swatches = new();
@@ -344,6 +350,7 @@ public sealed partial class CarTuningPage
     {
         _bfFilling = true;
         _flameSize.Value = _bf.Size;
+        _flameLife.Value = _bf.Life;
         _banks = Backfire.Banks().Cast<string?>().Prepend(null).ToList();
         if (!_banks.Contains(_bf.Pops)) _banks.Add(_bf.Pops);
         _popsBox.Fill(_banks.Select(PopsTitle).ToList(), _banks.IndexOf(_bf.Pops));
@@ -374,10 +381,11 @@ public sealed partial class CarTuningPage
 
     private void ShowBackfire(bool sound = true)
     {
-        _stage.Room.FlameLook(_bf.Colour, (float)_bf.Size);
+        _stage.Room.FlameLook(_bf.Colour, (float)_bf.Size, (float)_bf.Life);
         for (int i = 0; i < _swatches.Count; i++)
             _swatches[i].BorderBrush = (FlameColours[i].Hex is { } c ? _bf.Colour != null && Fraction(c).SequenceEqual(_bf.Colour) : _bf.Colour == null) ? Ui.Accent : Brushes.Transparent;
         _flameSize.Head = Math.Abs(_bf.Size - 1) < 0.001 ? "Flame size: as big as the game's" : $"Flame size: {_bf.Size.ToString("0.0", CultureInfo.CurrentCulture)} times the game's";
+        _flameLife.Head = Math.Abs(_bf.Life - 1) < 0.001 ? "Flame lasts: as long as the game's" : $"Flame lasts: {_bf.Life.ToString("0.0", CultureInfo.CurrentCulture)} times as long";
         _loud.Head = _bf.Over == 0 ? "Pops volume: the game's" : $"Pops volume: {_bf.Over.ToString("+0;-0", CultureInfo.CurrentCulture)} dB";
         _popKindBox.IsVisible = _bf.Pops != null;
         _backfireReset.IsEnabled = !_bf.IsStock;

@@ -26,7 +26,6 @@
 //!   model-edit      <in> --virt N --gltf edited.glb --out <file>   (the one of those two it takes)
 //!   car-split       --game G <car.glb|.gltf|.obj> --entry levels.rpf/.../<donor>_hi.zft --donor-glb <vicerpf's glTF of it>
 //!                   [--fit wheels|uniform|bounds|none] [--yaw 0..3] [--finishes '{"material":"paint|glass|...|none"}']
-//!                   [--swap-side]   (the cabin mirrored: a right-hand-drive model's steering wheel comes to the left)
 //!                   --out <folder>   (a car from outside the game fitted onto a donor, a glTF for each finish and door)
 //!   car-materials   <car.glb|.gltf|.obj> [--yaw 0..3] [--finishes ...]   (each material and the finish it gets)
 //!   car-donors      --game G <car.glb|.gltf|.obj>               (the game's cars, most alike first)
@@ -132,7 +131,7 @@ struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "swap-side", "anyway", "cutout", "joined", "collision", "new-car", "original", "windows"];
+const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "lamps-shut", "anyway", "cutout", "joined", "collision", "new-car", "original", "windows"];
 
 impl Args {
     fn parse(raw: &[String]) -> Result<Self> {
@@ -659,7 +658,7 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
         }
 
         // A Forza Horizon car's zip as a glTF (forza.rs).
-        "forza-car" => forza::car(Path::new(args.word(0, "car.zip")?), args.opts.get("stock").map(Path::new), &args.path("out")?, args.flag("keep-side"))?,
+        "forza-car" => forza::car(Path::new(args.word(0, "car.zip")?), args.opts.get("stock").map(Path::new), &args.path("out")?, args.flag("keep-side"), args.flag("lamps-shut"))?,
         // GTA V add-on cars (fivem.rs): the ones in a folder or the one in a file, and one as a glTF
         "fivem-cars" => fivem::cars(Path::new(args.word(0, "folder or car.yft")?))?,
         "fivem-car" => {
@@ -710,7 +709,8 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             // the exhaust at Forza's Stock, Street, Sport and Race, `|` between them (an empty one: none)
             let levels: Vec<Option<&Path>> = args.opts.get("exhaust-levels").map(|l| l.split('|').map(|p| (!p.is_empty()).then(|| Path::new(p))).collect()).unwrap_or_default();
             let scale = args.opts.get("scale").map(|s| s.parse::<f32>()).transpose().context("--scale")?;
-            let how = forza_sound::How::new(pack("intake").map(Path::to_path_buf), scale, pack("valve").map(Path::to_path_buf), pack("packs"), pack("stock"), args.flag("original"));
+            let mut how = forza_sound::How::new(pack("intake").map(Path::to_path_buf), scale, pack("valve").map(Path::to_path_buf), pack("packs"), pack("stock"), args.flag("original"));
+            how.cams = args.opts.get("cams").map(|c| c.parse::<f32>()).transpose().context("--cams")?.unwrap_or(0.0);
             forza_sound::plan(&ctx.game, names, &ctx.index_dir(), args.opt("donor")?, pack("engine"), pack("exhaust"), &levels, &how, &taken, args.flag("new-car"), &args.path("out")?)?
         }
         "forza-wheel" => forza::wheel(Path::new(args.word(0, "wheel.zip")?), &args.path("out")?)?,
@@ -1038,6 +1038,5 @@ fn car_options(args: &Args) -> Result<car_convert::Options> {
         fit: args.opts.get("fit").map(|s| s.parse()).transpose()?,
         yaw: args.opts.get("yaw").map(|s| s.parse()).transpose().context("--yaw (quarter turns, 0 to 3)")?,
         finishes: args.opts.get("finishes").map(|s| serde_json::from_str(s)).transpose().context("--finishes: a JSON object, material name to finish")?.unwrap_or_default(),
-        swap_side: args.flag("swap-side"),
     })
 }

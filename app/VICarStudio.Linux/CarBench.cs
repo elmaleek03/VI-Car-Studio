@@ -76,7 +76,7 @@ public sealed partial class CarBench
         b.Project.Forza = forza;
         int missing = b.Project.Restore(parts.Where(p => p.IsStock || (p.Option == null ? b._shapes.ContainsKey(KeyOf(p.Source!)) : p.Source!.FromGame || File.Exists(p.Source.From))).ToArray());
         if (missing > 0) lost.Add($"{missing} of the vehicle's parts were not found.");
-        (b.AddOn, b.Project.Title, b.Project.Clean, b.Project.SeatsDown) = (PartProject.AddOnOf(file), PartProject.TitleOf(file), PartProject.CleanOf(file), PartProject.SeatsOf(file));
+        (b.AddOn, b.Project.Title, b.Project.Clean, (b.Project.SeatsDown, b.Project.DriverAhead)) = (PartProject.AddOnOf(file), PartProject.TitleOf(file), PartProject.CleanOf(file), PartProject.SeatsOf(file));
         (b.Project.Colour, b.Project.Shine, b.Project.Coat) = PartProject.ColourOf(file);
         b.Project.Cabin = PartProject.CabinOf(file);
         (b.Folder, b.Recipe) = (folder, Conversion.Read(folder));
@@ -219,7 +219,7 @@ public sealed partial class CarBench
         // the suspension stays; the gas struts that hold the game car's hood and trunk up go with them
         Project.PutCar(added, p => PartNames.Group(p.Bone) == PartNames.Mechanical && !p.Bone.StartsWith("deform") && !p.Bone.Contains("liner") && !IsLidStrut(p.Bone),
             await LightsForAsync(added.Where(p => p.OnCar).ToList(), converted.Lights));
-        Project.SeatsDown = converted.SeatsDown;
+        (Project.SeatsDown, Project.DriverAhead) = (converted.SeatsDown, converted.DriverAhead);
         Project.Cabin = converted.Cabin;
         // the game car's rust and odd panels are its own, not the new body's
         Project.Clean = true;
