@@ -1,47 +1,111 @@
 > **Credits first:** VICS is built on **[VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** by DVS-code and its contributors. It started as their work, under the GPL-3.0; thank you.
 
 <div align="center">
-  <img src="app/VICarStudio/Assets/logo.png" width="96" alt="VICS logo">
+  <img src="app/VICarStudio/Assets/logo.png" width="112" alt="VICS logo">
 
   # VICS - VI Car Studio
 
-  **Car modding tools for GTA VI in one app**: vehicles, parts, wheels, converted cars, tuning, liveries, lights and sounds.
+  **The car studio for GTA VI.** Build it, paint it, tune it, hear it on the dyno, then drive it in the game.
 
-  [Documentation](docs/01-start.md) · [Changelog](CHANGELOG.md) · [Credits](docs/15-credits.md)
+  [What it does](#the-workshop) · [What is new next to VCS](#what-is-new-next-to-vcs) · [Install](#install) · [Documentation](docs/01-start.md) · [Changelog](CHANGELOG.md)
 </div>
 
-> **This project is forked from [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** (up to its 0.7.3). VICS keeps its car tools and leaves out the rest: characters, outfits, animations, the map, menus and saves. For those, use VCS. The people behind VCS don't make, check or support VICS, so please don't report problems with VICS there.
+![The Car Tuning Shop: an Elegy on the dyno with a flame from its exhaust, and its power before and after](docs/images/car-tuning.png)
 
-![The Car Tuning Shop after a dyno pull, with a flame from the exhaust](docs/images/car-tuning.png)
+## Only cars, on purpose
 
-## What it does
+VICS does one thing: **car modification**. Every page is there to change a car, or to get that car into the game.
+
+It is forked from [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio) (up to its 0.7.3), an editor for the whole game. VICS keeps the car tools and leaves out the characters, outfits, animations, map, menus and saves. For those, use VCS. The people behind VCS don't make, check or support VICS, so please don't report problems with VICS there.
+
+## The workshop
+
+Pick a car once. **Cars, Parts, Wheels, Livery, Tuning, Lights** and **Sound** are tabs beside each other.
+
+### Part Editor
+
+Move, turn, resize, hide, replace and add parts, from other vehicles or your own 3D models. Open the doors, hood and trunk to see how parts swing with them.
+
+![The Part Editor with an orange Elegy, its doors, hood and trunk open](docs/images/part-editor.png)
+
+| Upgrades | Lights and places |
+|---|---|
+| ![A tuning hood fitted to the car, with the handles that move it](docs/images/upgrades.png) | ![The car's lamps, exhaust and license plate as points that can be moved](docs/images/lights-and-places.png) |
+| Fit the game's hoods, bumpers, skirts, spoilers and cages, and reshape them | Place every lamp, exhaust and license plate |
+
+### Wheel Editor
+
+Rims, tyres, rim colours, sizes, camber, stance and ride height, or a rim of your own.
+
+![The Wheel Editor with a lowered car and the list of street rims](docs/images/wheel-editor.png)
+
+### Car Tuning Shop
+
+Torque, final drive and every gear, on a dyno with the engine's sound. Keep a run and compare the next one with it, as in the picture at the top. Change the turbo, the backfire's colour, size and pops, or put in an engine sound from your copy of Forza Horizon 6.
+
+![The Sound and backfire tab of the Car Tuning Shop](docs/images/sound-and-backfire.png)
+
+### Livery Editor
+
+Your own pictures on paint and windows, the whole car painted as one picture, window stickers, and the liveries of the tuning shops.
+
+| On the car | On the layout |
+|---|---|
+| ![A Futo in 3D with stripes and a number](docs/images/livery-editor.png) | ![The same livery on the flat views of the car](docs/images/livery-layout.png) |
+
+### Car Converter
+
+Puts a car of your own onto a car of the game: a 3D model, a FiveM car, a Need for Speed Unbound car or one from your copy of Forza Horizon 6. It lists the game cars that fit it best and sorts its materials, lamps and rims.
+
+![The Car Converter with the game cars that match a model best](docs/images/car-converter.png)
+
+### Car Lights and Sound Editor
+
+| Car Lights | Sound Editor (beta) |
+|---|---|
+| ![Car Lights with the pink and blue Vice look](docs/images/car-lights.png) | ![The Sound Editor with the engine recordings of the Elegy](docs/images/sound-editor.png) |
+| The colour, brightness and reach of headlights, tail lights, neon and more | Another vehicle's sounds, or recordings of your own |
+
+### Garage and Vehicle Browser
+
+| Garage | Vehicle Browser |
+|---|---|
+| ![The Garage with three saved cars in their paint](docs/images/garage.png) | ![The Vehicle Browser with the paints and add-on parts of the Banshee](docs/images/vehicle-browser.png) |
+| Your saved cars in their paint, one click from where you left off | Every vehicle of the game with its paints and parts, to view, edit or export |
+
+### And around the car
 
 | Page | What it does |
 |---|---|
-| **Vehicle Browser** | Shows every vehicle whole in 3D, in any paint, and exports it |
-| **Part Editor** | Moves, turns, resizes, hides, replaces and adds parts, from other vehicles or your own 3D models |
-| **Car Converter** | Puts a car model of your own, a FiveM car, a Need for Speed Unbound car or a car from your copy of Forza Horizon 6, onto a car of the game, with its lamps and lights in place |
-| **Car Tuning Shop** | Runs a car on a dyno with its engine's sound; changes torque, gearing, turbo and backfire, and plays engines from your copy of Forza Horizon 6 |
-| **Scripts** | Lua scripts that run in the game, such as the one that brings a new car into it |
-| **Car Lights** | Changes the colour, brightness and reach of car lights |
-| **Backfire Editor** | Changes the colour, size and duration of every car's backfire flame, and gives the pops Forza Horizon 6's backfire sounds |
-| **Sound Editor** (beta) | Changes what vehicles sound like: another vehicle's sounds or recordings of your own |
-| **Livery Editor** | Puts your own pictures on a car's paint and windows, or paints the whole car as one picture, and changes or adds window stickers, and replaces the liveries of the tuning shops |
-| **Wheel Editor** | The Part Editor's Wheels tab: other rims, tyres, rim colours, sizes, camber, stance and ride height |
-| **UV Editor** | Moves the parts of a model on its texture |
-| **File Editor**, **Texture Editor** | Edit data (XML), texts and textures |
-| **Archive Browser** | Browses, converts and extracts the game's files |
-| **3D Viewer** | Opens `.glb`, `.gltf` and zipped models |
-| **Model Swap** | Replaces one model with another, or with your own version from Blender |
-| **Mod Manager** | Installs and removes mods |
+| **Mod Manager** | Installs and removes mods, and exports a mod as one file for others |
 | **Asset Library** | Mods and plugins of others on vicecitymodz.com, and a place to share yours |
-| **Plugins** | Adds tools made by others, from vicecitymodz.com or a file, in Python, .NET or any other language |
+| **3D Viewer**, **Model Swap**, **UV Editor** | Look at models, replace one with your own from Blender, move its texture |
+| **File Editor**, **Texture Editor**, **Archive Browser** | The game's data, texts, textures and files |
+| **Scripts** | Lua scripts that run in the game, such as the one that brings a new car into it |
+| **Plugins** | Tools made by others, in Python, .NET or any other language |
 
-| Part Editor | Livery Editor |
-|---|---|
-| ![The Part Editor with a car's doors, hood and trunk open](docs/images/part-editor.png) | ![The Livery Editor with stripes and a number on a car](docs/images/livery-editor.png) |
+![The 3D Viewer with a blue Banshee](docs/images/viewer.png)
 
-The pictures were taken in Vice City Studio; the pages are the same.
+The pictures show VICS 0.1.0 on Windows with cars of the game. In the converter's picture, a car exported from the game stands in for a model of your own.
+
+## What is new next to VCS
+
+The car tools themselves come from VCS. This is what VICS adds or changes:
+
+| | VCS 0.7.3 | VICS |
+|---|---|---|
+| **Made for** | The whole game | Cars only |
+| **Start page** | Tiles for every editor | The **Garage**: your saved cars in their paint, and the first steps |
+| **Finding things** | The menu | **Ctrl+K** finds any tool, saved car or vehicle |
+| **Car tools** | Pages in a menu of 25 or so | Tabs of one **Workshop**, which says which car is open |
+| **Part Editor** | Panels beside the 3D view | The car fills the page and the panels lie over it; **H** hides them |
+| **Car lights** | Half of the Lighting Editor | A page of its own |
+| **Launchers in Game Setup** | Darner, VIctory, Vodka | Also **Tequila, Vodka Continued, Suspect, Coroq** and **VCRR**, each with the folder it looks in |
+| **Mod loader** | Version 5 | Version 7, also made for the Native engines of those launchers |
+| **A mod as one file, on Windows** | Not there | One `.dll` for Windows launchers or one `.so` for PengVIn on Linux, for people without VICS |
+| **Saving a new paint alone** | The Windows app lights up **Save mod** and saves nothing | Saved, and you are asked before it is lost |
+
+The new launchers and the one-file exports pass our tests outside the game. They have **not been tried in the running game yet**.
 
 ## Install
 

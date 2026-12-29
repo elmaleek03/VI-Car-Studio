@@ -53,8 +53,8 @@ public sealed partial class PartsPage
         PartState Part(string n) => _project!.Parts.LastOrDefault(p => p.OnCar && !p.Hidden && p.Label == n) ?? _project.Parts.Last(p => p.Bone == n || p.Label == n);
         switch (a[0])
         {
-            case "open":
-                await OpenAsync((await Vehicles.AllAsync()).First(v => v.Name == a[1]), null);
+            case "open":   // open | <vehicle> | <RRGGBB on the screen it is shown in>
+                await OpenAsync((await Vehicles.AllAsync()).First(v => v.Name == a[1]), a.Length > 2 ? VehiclePaint.Linear(a[2]) : null);
                 return $"{_project!.Parts.Length} parts, {_rows.Count} listed";
             case "select": Select(Part(a[1]).Id, a.Length > 2); break;
             case "mode": SetMode(Enum.Parse<GizmoMode>(a[1])); break;

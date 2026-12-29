@@ -130,7 +130,7 @@ public sealed partial class PartsPage : Page
         InputSurface.PointerPressed += (_, _) => Focus(FocusState.Programmatic);
         SetMode(GizmoMode.Move);
 
-        EditMod.Open[typeof(PartsPage)] = () => _project is { IsChanged: true } && SavedAs == null ? _vehicle?.Title ?? "Part Editor" : null;
+        EditMod.Open[typeof(PartsPage)] = () => _project is { HasWork: true } && SavedAs == null ? _vehicle?.Title ?? "Part Editor" : null;
         // As in the 3D viewer: the viewport lives only while the page is shown.
         Loaded += Page_Loaded;
         Unloaded += (_, _) => { if (!IsLoaded) ReleaseViewport(); };
@@ -224,7 +224,7 @@ public sealed partial class PartsPage : Page
         if (_pending != vehicle || _pendingCar != car) return;
         _pending = null;
         _pendingCar = null;
-        if (car == null && _vehicle?.Name == vehicle.Name && _project is { IsChanged: true }) return;   // its edits are still here
+        if (car == null && _vehicle?.Name == vehicle.Name && _project is { HasWork: true }) return;   // its edits are still here
         var addOn = _pendingAddOn;
         _pendingAddOn = null;
         if (car == null && !await MayLeaveAsync() || !await OpenAsync(vehicle, _pendingPaint, more: car != null) || car == null) return;
@@ -463,7 +463,7 @@ public sealed partial class PartsPage : Page
     // ---------- opening ----------
 
     private async Task<bool> MayLeaveAsync() =>
-        _project is not { IsChanged: true } || SavedAs != null ||
+        _project is not { HasWork: true } || SavedAs != null ||
         await App.ConfirmAsync("Discard the changes?", $"The changes to {_vehicle?.Title} are not saved.", "Discard");
 
     private async void OpenVehicle_Click(object sender, RoutedEventArgs e)
@@ -947,7 +947,7 @@ public sealed partial class PartsPage : Page
         RedoButton.IsEnabled = ready && _project!.CanRedo;
         ResetAllButton.IsEnabled = ready && (OnPlates ? !Look.IsStock : OnLights ? _project!.Parts.Any(p => p.Light && p.IsEdited)
             : OnUpgrades ? !_project!.IsConverted && _project.Parts.Any(p => p.Option != null && p.IsChanged) : _project!.IsChanged);
-        SaveButton.IsEnabled = InstallButton.IsEnabled = ExportButton.IsEnabled = ready && (_project!.IsChanged || AddOnName != null || _project.Colour != null || _project.Coat != null) && ModInstaller.IsValidName(NameBox.Text.Trim())
+        SaveButton.IsEnabled = InstallButton.IsEnabled = ExportButton.IsEnabled = ready && (_project!.HasWork || AddOnName != null) && ModInstaller.IsValidName(NameBox.Text.Trim())
             && (AddOnName is not { } addOn || Vehicles.AddOnProblem(addOn, _project.Vehicle) == null);
         ModeBar.Visibility = _project != null && !OnPlates && !OnAnims ? Visibility.Visible : Visibility.Collapsed;
         HintText.Text = _project == null ? "" : OnPlates ? "Drag: look around  ·  Shift+drag: pan" : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: pan  ·  Ctrl while dragging an arrow: snap";
@@ -1887,7 +1887,7 @@ public sealed partial class PartsPage : Page
     private async Task<string?> SaveAsync()
     {
         var addOn = AddOnName;
-        if (_project is not { } project || _working || (!project.IsChanged && addOn == null)) return null;
+        if (_project is not { } project || _working || (!project.HasWork && addOn == null)) return null;
         var name = NameBox.Text.Trim();
         if (addOn != null && Vehicles.AddOnProblem(addOn, project.Vehicle) is { } badName)
         {
@@ -1949,7 +1949,7 @@ public sealed partial class PartsPage : Page
             if (project.Parts.Any(p => !p.IsStock && p.OnCar && !p.Hidden && p.Finish == LiveryFinish))
                 plan["livery"] = await Liveries.ConvertedPlanAsync(folder, build);
             // what is only in the game's data, or a new car that is as the one it is made of, changes no model
-            if (addOn != null || project.Parts.Any(p => p.Tune != null || p.Plate != null || p.Hides != null)) plan["data"] = true;
+            if (addOn != null || !project.IsChanged || project.Parts.Any(p => p.Tune != null || p.Plate != null || p.Hides != null)) plan["data"] = true;
             var said = EditMod.Said;
             EditMod.Said = line => Progress($"Building… {line}");
             Vehicles.PartsBuilt built;

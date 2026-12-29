@@ -44,12 +44,9 @@ jobs:
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Build the tools and the loader
         run: pengvin/build.sh
-      - name: Test the backend
-        run: cargo test --release --locked --manifest-path backend/Cargo.toml
-      - name: Test vicerpf
-        run: cargo test --release --locked --manifest-path third_party/vicerpf/Cargo.toml
-      - name: Test the loader of PengVIn
-        run: cargo test --release --locked --manifest-path pengvin/loader/Cargo.toml
+      # with the flags and folders of the build, so that nothing is compiled twice
+      - name: Test them
+        run: pengvin/build.sh test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-tools

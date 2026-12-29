@@ -178,6 +178,8 @@ public sealed class PartProject
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
     public bool IsChanged => Parts.Any(p => p.IsChanged);
+    /// <summary>Has something to save: changed parts, or a paint of its own.</summary>
+    [JsonIgnore] public bool HasWork => IsChanged || Colour != null || Coat != null;
     public PartState? this[int id] => Parts.FirstOrDefault(p => p.Id == id);
 
     /// <summary>Puts new states in. Edits in a row with the same <paramref name="key"/> (a drag, a number typed) undo as one.</summary>
