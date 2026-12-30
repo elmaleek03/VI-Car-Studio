@@ -6,3 +6,5 @@ three shop sites and engine functions of VITrainer's later Z-ROX for the same ga
 The natives to add and remove a customisation item were the wrong way round here (adding took items off); they are
 swapped back, as in VITrainer's later Z-ROX.
 The message shown when the menu can't be drawn no longer names VITrainer.
+The menu: opened with any key it starts as the keyboard's, keys held to move repeat (KeyRepeat), a keyboard's keys are no pad buttons, and
+the script the ticks run in is left for one that runs more often (script_tick.rs, Rates).

@@ -1,3 +1,14 @@
+## VICS 0.3.1 - 2026-12-31
+
+- **Assetto Corsa cars on Windows**: the Car Converter takes a `.kn5`, or the mod as downloaded (`.zip`, `.rar`, `.7z`), and can print one of the car's skins on it. Before, only the Linux app did. See [Cars made for Assetto Corsa](docs/07-cars.md#cars-made-for-assetto-corsa)
+- Linux: the skins of an Assetto Corsa `.zip` were missed when its folder `skins` wasn't inside another
+- **A wheel setup of a new car spawns that car**. It was always one of the game car the new one is built on, so the car trainer made the stock car with your wheels. Open the new car in the Part Editor, save the setup on its **Wheels** tab and install it again
+- **Wheels saved in one mod no longer bring stock parts back on a car converted in another**: the car keeps its body and gets the wheels. Before, the later mod's whole list of parts won. Install either mod again for it
+- **The car trainer is faster**: opened with F2 it no longer works as for a controller, which cost some 860 calls to the game each time it looked at the keys. It also moves to a part of the game that runs more often, and reads the names of the vehicles once
+- Hold an arrow key or Page Up/Down to keep moving through the trainer's lists
+
+The trainer's changes were not tried in the running game yet.
+
 ## VICS 0.3.0 - 2026-12-31
 
 - **A car trainer in the game, on F2**. It takes the place of the spawner on F7; `menu-key.txt` still gives it another key. New in it:

@@ -50,8 +50,8 @@ public sealed partial class WheelMod
     }
 
     /// <summary>
-    /// Saves the wheels <paramref name="vehicle"/> has here as a setup; one of the same name is replaced. With them go the paint and options
-    /// the mod gives the vehicle's first version, as they are saved now.
+    /// Saves the wheels <paramref name="vehicle"/> has here as a setup; one of the same name is replaced. Where a mod changes what else is on the
+    /// vehicle, this one or another, the setup has that at install (vicerpf's pso/items.rs). In a mod that makes a new car it is a setup of that.
     /// </summary>
     public async Task<WheelSetup> SaveSetupAsync(string vehicle, string text)
     {
@@ -60,8 +60,6 @@ public sealed partial class WheelMod
         if (FirstOf(vehicle) is not { } recipe) throw new ToolException("The game has no recipe of this vehicle.");
         if (File.Exists(XmlIn(Folder))) await DropXmlAsync();
         var changes = VehicleChanges.Open(Folder);
-        if (changes.Of(recipe.Vehicle) != changes.Shared)
-            throw new ToolException("This mod makes a new car of this vehicle. Save its wheels with it: the spawner lists it under New cars.");
         var setups = ReadSetups(Folder);
         var setup = setups.FirstOrDefault(s => s.Vehicle == vehicle && s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } before
             ? before with { Name = name } : new WheelSetup(vehicle, Vehicles.Joaat($"vics_{vehicle}_{Guid.NewGuid():N}"), name);
@@ -70,8 +68,8 @@ public sealed partial class WheelMod
             Settle(LookOf(vehicle));
             var now = NowIn(Folder, changes, out _);
             var parts = Put(recipe.Parts, now.GetValueOrDefault(_of[recipe.Vehicle][0]), LookOf(vehicle));
-            changes.Shared.Copies.RemoveAll(c => c.In == Recipes && c.As == $"{setup.Recipe:X8}");
-            changes.Shared.Copies.Add(new(Recipes, $"{recipe.Name:X8}", $"{setup.Recipe:X8}", new(StringComparer.Ordinal),
+            Drop(changes, setup);
+            changes.Of(recipe.Vehicle).Copies.Add(new(Recipes, $"{recipe.Name:X8}", $"{setup.Recipe:X8}", new(StringComparer.Ordinal),
                 new(StringComparer.Ordinal) { [Parts] = DataChanges.Hashes(parts) }));
         });
         await changes.SaveAsync();
@@ -81,10 +79,45 @@ public sealed partial class WheelMod
         return setup;
     }
 
+    private static bool Is(DataChanges.Copy c, WheelSetup setup) => c.In == Recipes && c.As == $"{setup.Recipe:X8}";
+
+    private static void Drop(VehicleChanges changes, WheelSetup setup)
+    {
+        foreach (var c in new[] { changes.Shared, changes.Own }) c.Copies.RemoveAll(x => Is(x, setup));
+    }
+
+    /// <summary>Brings the setups the mod <paramref name="from"/> had into its new build, whose <paramref name="changes"/> are saved after that: to the new
+    /// car it makes, or the vehicle it changes, also when it was the other before.</summary>
+    public static void KeepSetups(string from, VehicleChanges changes)
+    {
+        var setups = ReadSetups(from);
+        if (setups.Count == 0) return;
+        var had = VehicleChanges.Open(from);
+        foreach (var s in setups)
+        {
+            if (had.Own.Copies.Concat(had.Shared.Copies).FirstOrDefault(c => Is(c, s)) is not { } copy) continue;
+            Drop(changes, s);
+            changes.Of(Vehicles.Joaat(s.Vehicle)).Copies.Add(copy);
+        }
+    }
+
+    /// <summary>The lines of <see cref="SetupsFile"/> as the game has them. Those of the vehicle a mod makes a new car of (<paramref name="cars"/>, the lines
+    /// of its cars.txt) are that car's, whose recipes vicerpf names after it (addon.rs): under the vehicle's name the spawner would make the stock one.</summary>
+    public static IEnumerable<string> InGame(IEnumerable<string> lines, IEnumerable<string> cars)
+    {
+        var made = cars.Select(l => l.Split('\t')).Where(p => p.Length == 2).DistinctBy(p => p[1].Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(p => p[1].Trim(), p => p[0].Trim(), StringComparer.OrdinalIgnoreCase);
+        foreach (var line in lines)
+        {
+            var p = line.Split('\t');
+            yield return p.Length == 3 && made.TryGetValue(p[0], out var car) && uint.TryParse(p[1], System.Globalization.NumberStyles.HexNumber, null, out var recipe)
+                ? $"{car}\t{Vehicles.Joaat($"{car.ToLowerInvariant()}_{recipe:x8}"):X8}\t{p[2]}" : line;
+        }
+    }
+
     public async Task DeleteSetupAsync(WheelSetup setup)
     {
         var changes = VehicleChanges.Open(Folder);
-        changes.Shared.Copies.RemoveAll(c => c.In == Recipes && c.As == $"{setup.Recipe:X8}");
+        Drop(changes, setup);
         await changes.SaveAsync();
         WriteSetups(Folder, ReadSetups(Folder).Where(s => s.Recipe != setup.Recipe).ToList());
     }
@@ -94,7 +127,7 @@ public sealed partial class WheelMod
         FirstOf(setup.Vehicle) is { } recipe && PartsOf(setup, VehicleChanges.Open(Folder)) is { } parts ? LookFrom(new() { (recipe.Parts, parts) }) : null;
 
     private static uint[]? PartsOf(WheelSetup setup, VehicleChanges changes) =>
-        changes.Shared.Copies.FirstOrDefault(c => c.In == Recipes && c.As == $"{setup.Recipe:X8}")?.Lists.GetValueOrDefault(Parts)?.Select(WheelCatalog.Hash).ToArray();
+        changes.Own.Copies.Concat(changes.Shared.Copies).FirstOrDefault(c => Is(c, setup))?.Lists.GetValueOrDefault(Parts)?.Select(WheelCatalog.Hash).ToArray();
 
     /// <summary>The models of rims and tyres the setups have: an import mustn't go in their place.</summary>
     private IEnumerable<string> ModelsOfSetups()

@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace GTA6TechStudio.Views;
 
-/// <summary>Which car of a FiveM pack to take, and which of its liveries.</summary>
+/// <summary>Which car of a FiveM or Assetto Corsa pack to take, and which of its liveries or skins.</summary>
 public sealed class FivemCarDialog : ContentDialog
 {
     private readonly ListView _cars = new() { MaxHeight = 320, SelectionMode = ListViewSelectionMode.Single };
@@ -47,7 +47,9 @@ public sealed class FivemCarDialog : ContentDialog
     {
         IsPrimaryButtonEnabled = Car != null;
         int count = Car?.Liveries ?? 0;
-        _livery.ItemsSource = new[] { "None, plain paint" }.Concat(Enumerable.Range(1, count).Select(i => $"Livery {i}")).ToList();
+        var word = Car is { } car && Fivem.IsCorsa(car.File) ? "Skin" : "Livery";
+        _livery.Header = word;
+        _livery.ItemsSource = new[] { "None, plain paint" }.Concat(Enumerable.Range(1, count).Select(i => $"{word} {i}")).ToList();
         _livery.SelectedIndex = 0;
         _livery.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

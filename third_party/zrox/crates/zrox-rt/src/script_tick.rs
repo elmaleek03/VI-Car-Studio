@@ -7,8 +7,8 @@
 //! script calls it, the runtime's tick runs first, inside that script, and the command then runs
 //! unchanged.
 //!
-//! One script is followed (the first seen calling, while it keeps calling), and the tick runs at
-//! most once every [`MIN_INTERVAL_MS`]. A re-entrant call (the tick itself calling the command)
+//! One script is followed (the first seen calling, while it keeps calling, or one that calls clearly
+//! more often: [`Rates`]), and the tick runs at most once every [`MIN_INTERVAL_MS`]. A re-entrant call (the tick itself calling the command)
 //! goes straight to the game's code. [`uninstall`] points the command back at the game's own code
 //! (the detour's trampoline); a later copy of the runtime finds it so and takes it over.
 
@@ -60,6 +60,46 @@ pub fn anchor() -> u32 {
     ANCHOR.load(Ordering::Acquire)
 }
 
+/// How often the scripts call: one that waits half a second between its turns would make a menu that ticks in it as slow.
+struct Rates {
+    since: u64,
+    /// The script, its turns since then, and when the last one was.
+    seen: [(u32, u32, u64); Rates::MANY],
+}
+
+impl Rates {
+    const MANY: usize = 32;
+    /// How long they are counted for before one is chosen (ms).
+    const WINDOW_MS: u64 = 500;
+
+    const fn new() -> Self {
+        Rates { since: 0, seen: [(0, 0, 0); Rates::MANY] }
+    }
+
+    /// Notes a call of `id`; at the end of a window, the script to follow in place of `anchor`, if one has at least half as many turns more.
+    fn note(&mut self, id: u32, anchor: u32, now: u64) -> Option<u32> {
+        let mut better = None;
+        if now.saturating_sub(self.since) >= Self::WINDOW_MS {
+            // a window that was left open over a pause says nothing
+            if now.saturating_sub(self.since) < 2 * Self::WINDOW_MS {
+                let turns = |id: u32| self.seen.iter().find(|s| s.0 == id && s.1 > 0).map_or(0, |s| s.1);
+                let mine = turns(anchor);
+                better = self.seen.iter().filter(|s| s.1 > 2 && 2 * s.1 > 3 * mine).max_by_key(|s| s.1).map(|s| s.0);
+            }
+            *self = Rates { since: now, ..Rates::new() };
+        }
+        if let Some(s) = self.seen.iter_mut().find(|s| s.1 == 0 || s.0 == id) {
+            // several calls in one turn are one
+            if s.1 == 0 || now.saturating_sub(s.2) >= MIN_INTERVAL_MS {
+                *s = (id, s.1 + 1, now);
+            }
+        }
+        better
+    }
+}
+
+static RATES: sys::Mutex<Rates> = sys::Mutex::new(Rates::new());
+
 fn maybe_tick() {
     let tick = TICK.load(Ordering::Acquire);
     if tick == 0 {
@@ -72,6 +112,11 @@ fn maybe_tick() {
     // SAFETY: inside a script command, in a verified game.
     let Some(id) = (unsafe { crate::script::current() }) else { return };
     let now = sys::now_ms();
+    let better = RATES.lock().note(id, ANCHOR.load(Ordering::Acquire), now);
+    if let Some(better) = better {
+        ANCHOR.store(better, Ordering::Release);
+        ANCHOR_SEEN.store(now, Ordering::Release);
+    }
     let anchor = ANCHOR.load(Ordering::Acquire);
     if anchor != id {
         if anchor != 0 && now.saturating_sub(ANCHOR_SEEN.load(Ordering::Acquire)) < ANCHOR_STALE_MS {
@@ -219,3 +264,33 @@ mod imp {
 }
 
 pub use imp::{install, uninstall};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Scripts (their id, the time between their turns) running for a while: the one that is followed then.
+    fn followed(scripts: &[(u32, u64)], first: u32) -> u32 {
+        let (mut rates, mut anchor) = (Rates::new(), first);
+        for now in 10_000..13_000u64 {
+            for &(id, every) in scripts {
+                if now % every == 0 {
+                    // twice in a turn
+                    for _ in 0..2 {
+                        anchor = rates.note(id, anchor, now).unwrap_or(anchor);
+                    }
+                }
+            }
+        }
+        anchor
+    }
+
+    #[test]
+    fn a_slow_script_is_left_for_one_that_runs_every_frame() {
+        assert_eq!(followed(&[(1, 500), (2, 16)], 1), 2);
+        assert_eq!(followed(&[(1, 100), (2, 250), (3, 16)], 1), 3);
+        // as good as the others: it stays
+        assert_eq!(followed(&[(1, 16), (2, 16), (3, 17)], 3), 3);
+        assert_eq!(followed(&[(1, 500)], 1), 1);
+    }
+}

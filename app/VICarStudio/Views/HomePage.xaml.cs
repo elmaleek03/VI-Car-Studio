@@ -80,7 +80,7 @@ public sealed partial class HomePage : Page
 
         var bays = cars.Select(c => new Bay(c.Name, c.Detail, "", new SolidColorBrush(PaintOf(c.Paint)), () => PartsPage.OpenSaved(c.Folder))).ToList();
         bays.Add(new Bay("Modify a game car", "Parts, wheels, livery, tuning", "\uE710", null, () => ShellPage.Current.Go("Vehicles")));
-        bays.Add(new Bay("Convert a car", "From Forza, Need for Speed, FiveM or a 3D model", "\uE8AB", null, () => ShellPage.Current.Go("Cars")));
+        bays.Add(new Bay("Convert a car", "From Forza, Need for Speed, Assetto Corsa, FiveM or a 3D model", "\uE8AB", null, () => ShellPage.Current.Go("Cars")));
         bays.Add(new Bay("Get one from the library", "Made and shared by others", "\uE719", null, () => ShellPage.Current.Go("Library")));
         Bays.ItemsSource = bays;
     }

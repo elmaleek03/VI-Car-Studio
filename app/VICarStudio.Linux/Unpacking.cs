@@ -10,7 +10,7 @@ internal static class Unpacking
         || Path.GetExtension(name).Equals(".meta", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(name).Contains("carvariations", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A picture of an Assetto Corsa car's skin: cars/NAME/skins/SKIN/NAME.dds.</summary>
-    private static bool IsSkin(string path) => Path.GetExtension(path).ToLowerInvariant() is ".dds" or ".png" or ".jpg" && path.Contains("/skins/", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSkin(string path) => Path.GetExtension(path).ToLowerInvariant() is ".dds" or ".png" or ".jpg" && $"/{path}".Contains("/skins/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The program and what it is told to unpack all of a pack into a folder.</summary>
     private static readonly (string Program, Func<string, string, string[]> Args)[] Programs =

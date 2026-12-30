@@ -398,6 +398,9 @@ public sealed partial class WheelMod
     private bool IsTyre(uint part) => Catalog.ModelParts.TryGetValue(part, out var m) ? m.Tyre : _data.Tyres.Contains(part);
     private bool IsWheelPart(uint part) => IsRim(part) || IsTyre(part) || Catalog.SizeParts.ContainsKey(part) || Catalog.IsPaint(part);
 
+    /// <summary>Every part a wheel can have, sorted: vicerpf tells by them what of a recipe is its wheels (pso/items.rs, wheel_parts.bin).</summary>
+    internal uint[] WheelParts() => Catalog.ModelParts.Keys.Concat(_data.Rims).Concat(_data.Tyres).Concat(Catalog.SizeParts.Keys).Concat(Catalog.PaintSlotParts).Concat(Catalog.PaintSets.Keys).Distinct().Order().ToArray();
+
     private static uint? First(IEnumerable<uint> parts, Func<uint, bool> of)
     {
         foreach (var p in parts) if (of(p)) return p;

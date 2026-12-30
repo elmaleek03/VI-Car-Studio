@@ -272,7 +272,7 @@ public sealed partial class CarConverterPage : Page
     private string ModelPath => ModelBox.Text.Trim().Trim('"');
 
     /// <summary>A pack isn't a model yet: its car takes its place once it is read.</summary>
-    private bool ModelChosen => File.Exists(ModelPath) && Path.GetExtension(ModelPath).ToLowerInvariant() is not (".rar" or ".7z" or ".yft" or ".fbx");
+    private bool ModelChosen => File.Exists(ModelPath) && Path.GetExtension(ModelPath).ToLowerInvariant() is not (".rar" or ".7z" or ".yft" or ".kn5" or ".fbx");
 
     private void UpdateButtons()
     {
@@ -466,7 +466,7 @@ public sealed partial class CarConverterPage : Page
     {
         var picker = new FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(picker, App.MainWindowHandle);
-        foreach (var t in new[] { ".glb", ".gltf", ".obj", ".zip", ".rar", ".7z", ".yft", ".fbx" }) picker.FileTypeFilter.Add(t);
+        foreach (var t in new[] { ".glb", ".gltf", ".obj", ".zip", ".rar", ".7z", ".yft", ".kn5", ".fbx" }) picker.FileTypeFilter.Add(t);
         if (await picker.PickSingleFileAsync() is { } file) ModelBox.Text = file.Path;
     }
 
@@ -478,7 +478,7 @@ public sealed partial class CarConverterPage : Page
     private FivemCarDialog? _packDialog;
     private NfsCarDialog? _nfsDialog;
 
-    /// <summary>A FiveM pack's car as a glTF. Asks which when there is a choice; null when the user cancels.</summary>
+    /// <summary>The car of a FiveM or Assetto Corsa pack as a glTF. Asks which when there is a choice; null when the user cancels.</summary>
     private async Task<string?> FivemCarAsync(string path)
     {
         using var pack = await Fivem.OpenAsync(path);

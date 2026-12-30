@@ -72,7 +72,8 @@ The rest of the menu:
 - Move with the arrows, choose with Enter, go back with Backspace. On a controller, RB with left on the D-pad opens it.
 - The menu is there once any mod is installed with VICS. After installing, start the game again.
 - Another key: write its name, such as `F7` or `Ctrl+F2`, or `none` for no key, into `menu-key.txt` in the folder `vcs` of your mods folder.
-- A setup keeps the paint and options the mod had when you saved it. Save it again under the same name to change it.
+- A setup is only the wheels. The rest of the car is as your installed mods have it, also when it was converted in another mod.
+- For a setup of a [new car](18-add-on-vehicles.md), open that car in the Part Editor and save the setup on its **Wheels** tab. One saved for the game car it is built on makes the game car.
 - If you take an imported rim out of the mod, setups with it get the game's own rim in its place.
 - It needs a Windows launcher. PengVIn on Linux can't show the menu, and a mod exported as one file doesn't bring it.
 - The menu and its cars have **not been tried in the running game yet**.

@@ -1,5 +1,10 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.1-linux.1 (2026-12-31)
+
+- The skins of an Assetto Corsa `.zip` were missed when its folder `skins` wasn't inside another.
+- Wheels saved in one mod no longer bring stock parts back on a car converted in another: the car keeps its body and gets the wheels. Install either mod again for it. Not tried in the running game yet.
+
 ## 0.3.0-linux.1 (2026-12-31)
 
 - The same version as on Windows, whose new car trainer (F2 in the game) is for the Windows launchers only: PengVIn can't show it.

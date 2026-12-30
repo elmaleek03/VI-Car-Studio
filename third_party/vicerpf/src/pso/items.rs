@@ -290,6 +290,46 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The list of recipes, and in one the list of what is fitted to the vehicle.
+const RECIPES: u32 = 0xB411_FA7E;
+const FITTED: u32 = 0xE89B_8540;
+
+/// The parts of recipes that make a vehicle's wheels (rims, tyres, their sizes and colours, how they stand), sorted, 4 bytes each.
+/// Written by the Wheels page's test command `parts-table` (WheelEditorPage.Rows.cs).
+static WHEEL_PARTS: &[u8] = include_bytes!("wheel_parts.bin");
+
+fn is_wheel(part: u32) -> bool {
+    let at = |i: usize| u32::from_le_bytes(WHEEL_PARTS[4 * i..4 * i + 4].try_into().unwrap());
+    let (mut lo, mut hi) = (0, WHEEL_PARTS.len() / 4);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if at(mid) < part { lo = mid + 1 } else { hi = mid }
+    }
+    lo < WHEEL_PARTS.len() / 4 && at(lo) == part
+}
+
+/// Whether `path` is what is fitted to a vehicle by one of its recipes.
+fn is_fitted(path: &str) -> bool {
+    matches!(steps(path).as_deref(), Ok([(RECIPES, Some(_)), (FITTED, None)]))
+}
+
+/// What two mods fit to a vehicle, put together: a car one of them converted keeps its body with the wheels of the other. `was` is the
+/// game's; of the wheels, and of the rest, a mod that leaves them as they were has no say. Where both change the same thing it is the later one's.
+fn fitted(was: &[u32], first: &[u32], later: &[u32], wheel: fn(u32) -> bool) -> Vec<u32> {
+    let part = |l: &[u32], wheels: bool| -> Vec<u32> { l.iter().copied().filter(|p| wheel(*p) == wheels).collect() };
+    let less = |a: &[u32], b: &[u32]| -> Vec<u32> { a.iter().copied().filter(|p| !b.contains(p)).collect() };
+    let same = |a: &[u32], b: &[u32]| less(a, b).is_empty() && less(b, a).is_empty();
+    let (w0, w1, w2) = (part(was, true), part(first, true), part(later, true));
+    let (r0, r1, r2) = (part(was, false), part(first, false), part(later, false));
+    let wheels = if same(&w0, &w2) { w1 } else { w2 };
+    let (gone1, gone2, new1, new2) = (less(&r0, &r1), less(&r0, &r2), less(&r1, &r0), less(&r2, &r0));
+    // both put something else in one place, as a paint: two of a kind can't be on
+    let clash = gone1.iter().any(|p| gone2.contains(p)) && !new1.is_empty() && !new2.is_empty() && !same(&new1, &new2);
+    let mut rest = if clash { r2 } else { [less(&r1, &gone2), less(&new2, &r1)].concat() };
+    rest.extend(wheels);
+    rest
+}
+
 /// What the files change, in load order.
 #[derive(Default)]
 struct Changes {
@@ -613,7 +653,9 @@ impl Made {
 
 type Added = BTreeMap<usize, (Items, Vec<u8>)>;
 
-fn copy(rd: &mut Reader, out: &mut Regions, added: &mut Added, (root, root_at): (u32, usize), c: &CopyOf) -> Result<()> {
+/// `lists`: what the mods change of the lists that are there. A copy of a recipe (a wheel setup) is of the vehicle as they leave it, with the wheels
+/// the copy names: it was written down when the setup was saved, and the car may have been converted since, or by another mod.
+fn copy(rd: &mut Reader, out: &mut Regions, added: &mut Added, (root, root_at): (u32, usize), c: &CopyOf, lists: &BTreeMap<usize, (Items, Vec<u32>)>) -> Result<()> {
     let (t, m, at) = rd.go(root, root_at, &c.r#in)?;
     let items = rd.items(t, &m, at)?;
     ensure!(matches!(items.ty, 82 | 92), "{} can't have more items", c.r#in);
@@ -648,7 +690,11 @@ fn copy(rd: &mut Reader, out: &mut Regions, added: &mut Added, (root, root_at): 
             ensure!(a.hashes() && !now.is_empty(), "not a list of hashes");
             let (hr, ho) = made.place(at, 16)?;
             let (r, _) = out.of(a.base)?;
-            let o = out.append(r, &now.iter().flat_map(|v| named(v).to_le_bytes()).collect::<Vec<u8>>());
+            let mut now: Vec<u32> = now.iter().map(|v| named(v)).collect();
+            if let Some((_, car)) = lists.get(&a.header).filter(|_| hash(&c.r#in) == RECIPES && hash(path) == FITTED) {
+                now = car.iter().copied().filter(|p| !is_wheel(*p)).chain(now.into_iter().filter(|p| is_wheel(*p))).collect();
+            }
+            let o = out.append(r, &now.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
             let h = a.header(now.len(), o)?;
             out.get(hr)[ho..ho + h.len()].copy_from_slice(&h);
             Ok(())
@@ -838,6 +884,11 @@ pub fn apply(d: &[u8], virt: u64, files: &[(String, bool, String)]) -> Result<Op
                 ensure!(a.hashes(), "not a list of hashes");
                 ensure!(rd.list(&a)? == l.was.iter().map(|s| named(s)).collect::<Vec<_>>(), "{OTHER}");
                 let mut now: Vec<u32> = l.now.iter().map(|s| named(s)).collect();
+                if let Some((_, first)) = changes.lists.get(&a.header).filter(|_| is_fitted(&l.at)) {
+                    now = fitted(&rd.list(&a)?, first, &now, is_wheel);
+                    changes.lists.insert(a.header, (a, now));
+                    return Ok(());
+                }
                 // two mods that each only add to a list (stickers to a shop's): it gets what both add
                 if let Some((_, other)) = changes.lists.get(&a.header).filter(|o| o.1.len() > l.was.len() && now.len() > l.was.len()) {
                     let was: Vec<u32> = l.was.iter().map(|s| named(s)).collect();
@@ -866,7 +917,7 @@ pub fn apply(d: &[u8], virt: u64, files: &[(String, bool, String)]) -> Result<Op
     let mut out = Regions { doc: &doc, new: BTreeMap::new() };
     let mut added = Added::new();
     for (name, c) in copies.values() {
-        copy(&mut rd, &mut out, &mut added, (root, root_at), c).with_context(|| format!("{name}: {} as {}", c.of, c.r#as))?;
+        copy(&mut rd, &mut out, &mut added, (root, root_at), c, &changes.lists).with_context(|| format!("{name}: {} as {}", c.of, c.r#as))?;
     }
     for (name, virt, bytes) in &more {
         let mut one = || -> Result<()> { records(&rd, &mut out, &mut added, (root, root_at), &Doc::parse(bytes, *virt)?.context("not a PSO resource")?, false) };
@@ -975,6 +1026,27 @@ mod tests {
                 _ => write!(out, "{:x?}", &doc.d[p..at + next as usize]).unwrap(),
             }
         }
+    }
+
+    #[test]
+    fn a_converted_car_keeps_its_body_with_another_mods_wheels() {
+        // from 100 on they are wheels
+        let wheel = |p: u32| p >= 100;
+        let set = |mut l: Vec<u32>| { l.sort_unstable(); l };
+        let was = [1, 2, 3, 100, 101];
+        // the car: its hood (2) is off and its own rim on. The other mod: another rim, wider
+        let (car, wheels) = ([1, 3, 4, 110, 101], [1, 2, 3, 120, 101, 130]);
+        assert_eq!(set(fitted(&was, &car, &wheels, wheel)), [1, 3, 4, 101, 120, 130]);
+        assert_eq!(set(fitted(&was, &wheels, &car, wheel)), [1, 3, 4, 101, 110], "the later one's wheels");
+        // one that leaves the wheels alone has no say in them
+        assert_eq!(set(fitted(&was, &wheels, &[1, 3, 100, 101], wheel)), [1, 3, 101, 120, 130]);
+        // two paints in one place: the later one
+        assert_eq!(set(fitted(&was, &[1, 2, 7, 100, 101], &[1, 2, 8, 100, 101], wheel)), [1, 2, 8, 100, 101]);
+        // both take the same off
+        assert_eq!(set(fitted(&was, &[1, 3, 100, 101], &[1, 3, 100, 101], wheel)), [1, 3, 100, 101]);
+        assert!(is_fitted("B411FA7E[0426762A]/E89B8540") && !is_fitted("B411FA7E[0426762A]/2B490AB7") && !is_fitted("E89B8540"));
+        let parts: Vec<u32> = WHEEL_PARTS.chunks(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+        assert!(parts.len() > 500 && parts.windows(2).all(|p| p[0] < p[1]) && is_wheel(parts[0]) && is_wheel(parts[parts.len() - 1]) && !is_wheel(1));
     }
 
     /// Every vehicle's records put into the game's list once more (VICERPF_GAME_DIR): they are at its end, and hold what they

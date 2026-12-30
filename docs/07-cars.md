@@ -4,7 +4,7 @@ Puts a car model of your own, or one from the internet, onto a car of the game.
 
 It goes in four steps, shown at the top of the page. **Next** and **Back** move between them, or click a step.
 
-1. **Import**: choose the model (`.glb`, `.gltf`, `.obj`, a `.zip` with one, or a pack of FiveM or Need for Speed cars). A `.glb` with the car broken down into parts works best: see **Preparing the model** below.
+1. **Import**: choose the model (`.glb`, `.gltf`, `.obj`, a `.zip` with one, or a pack of FiveM, Assetto Corsa or Need for Speed cars). A `.glb` with the car broken down into parts works best: see **Preparing the model** below.
 2. **Configure**: choose the game car it replaces, the donor. The best matches by wheels, body, number of doors and lamps on the trunk lid are listed first; **Other vehicle** takes any. Under **How it fits** choose how it is scaled, and tick **Swap ends** when its front comes out at the back.
 3. **Materials**: every material of the model is listed with its colour, how many triangles use it, and the finish of the game car it gets: paint, glass, headlight, tail light, lamp glass (clear, amber or red), metal, rubber, plastic or livery. The converter's own choice is already set; change it where it guessed wrong. **None (left out)** leaves those parts out of the car, an interior you don't want for example. **Part classes** in the preview shows the finishes in colour.
 4. **Build**: check the summary and press **Convert and open in the Part Editor**. In the [Part Editor](06-parts.md) you can still move or remove parts. Save and install it like any other mod.
@@ -84,6 +84,15 @@ Choose the pack as you downloaded it (`.zip`, `.rar` or `.7z`) in the Import ste
 - **The engine's sound**: keep a sound pack's `.awc` beside the car, or give the card **Engine sound** a folder with them. This has only been tried with recordings made for the test.
 - The cars belong to their makers: ask before you share a converted one.
 - Tested in the game with one car: its body, rims, tyres, cabin colours, an extra and a kit's bumper.
+
+## Cars made for Assetto Corsa
+
+Choose the mod as you downloaded it (`.zip`, `.rar` or `.7z`) in the Import step, or the car's `.kn5` file if it is unpacked already. Leave its folder `skins` beside it: with skins, you are asked which one to print on the car. Then go on with **Configure**.
+
+- Doors, hood, trunk, steering wheel, wheels, lamps and glass are found by the names Assetto Corsa wants. A car whose maker named them otherwise has them as part of its body.
+- Suspension, brake discs and the engine's sound are those of the game car you choose.
+- **It can't be read?** Some makers lock their cars, and those can't be converted.
+- The cars belong to their makers: ask before you share a converted one.
 
 ## Cars from Need for Speed Unbound
 

@@ -112,7 +112,12 @@ public static class ModActions
             return;
         }
         Directory.CreateDirectory(to);
-        foreach (var f in new[] { List, Cars, WheelMod.SetupsFile }.Where(f => File.Exists(Path.Combine(In(modFolder), f)))) File.Copy(Path.Combine(In(modFolder), f), Path.Combine(to, f));
+        foreach (var f in new[] { List, Cars }.Where(f => File.Exists(Path.Combine(In(modFolder), f)))) File.Copy(Path.Combine(In(modFolder), f), Path.Combine(to, f));
+        if (Path.Combine(In(modFolder), WheelMod.SetupsFile) is var setups && File.Exists(setups))
+        {
+            var cars = Path.Combine(In(modFolder), Cars);
+            File.WriteAllLines(Path.Combine(to, WheelMod.SetupsFile), WheelMod.InGame(File.ReadAllLines(setups), File.Exists(cars) ? File.ReadAllLines(cars) : Array.Empty<string>()), new UTF8Encoding(false));
+        }
         foreach (var script in Directory.Exists(ScriptsIn(modFolder)) ? Directory.EnumerateFiles(ScriptsIn(modFolder), "*.lua", SearchOption.AllDirectories) : Array.Empty<string>())
         {
             var file = Path.Combine(to, "scripts", Path.GetRelativePath(ScriptsIn(modFolder), script));

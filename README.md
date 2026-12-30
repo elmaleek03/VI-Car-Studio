@@ -55,7 +55,7 @@ Your own pictures on paint and windows, the whole car painted as one picture, wi
 
 ### Car Converter
 
-Puts a car of your own onto a car of the game: a 3D model, a FiveM car, a Need for Speed Unbound car or one from your copy of Forza Horizon 6. It lists the game cars that fit it best and sorts its materials, lamps and rims.
+Puts a car of your own onto a car of the game: a 3D model, a FiveM car, an Assetto Corsa car, a Need for Speed Unbound car or one from your copy of Forza Horizon 6. It lists the game cars that fit it best and sorts its materials, lamps and rims.
 
 ![The Car Converter with the game cars that match a model best](docs/images/car-converter.png)
 

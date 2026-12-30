@@ -2037,6 +2037,7 @@ public sealed partial class PartsPage : Page
             var wheels = await CarWheels.ModOfAsync(project.Vehicle, again ? SavedPartsMods.Read(folder) : _folder is { } opened ? SavedPartsMods.Read(opened) : null);
             var changes = new VehicleChanges(build, project.Vehicle, addOn);
             if (wheels != null) await wheels.CopyToAsync(build, changes, project.Vehicle);
+            if (again) await Task.Run(() => WheelMod.KeepSetups(folder, changes));
             await VehicleLamps.WriteAsync(build, changes, project.Vehicle, addOn ?? project.Vehicle, project.Tunes());
             await CarOptions.WriteAsync(changes, project.Vehicle, _options, project.HidesOf,
                 project.Parts.Where(p => project.IsConverted && !p.IsStock && p.OnCar && !p.Hidden).Select(p => p.Bone).ToHashSet());

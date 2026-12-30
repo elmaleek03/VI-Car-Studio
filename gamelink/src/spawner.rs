@@ -144,7 +144,7 @@ struct Shared {
 struct Spawner {
     setups: Vec<Setup>,
     cars: Vec<NewCar>,
-    /// Every vehicle with its label, read when the page opens, and which of them the page shows.
+    /// Every vehicle with its label, read when it is first needed, and which of them the page shows.
     all: Vec<(String, Model)>,
     shown: Vec<usize>,
     choosing: Option<Choosing>,
@@ -226,12 +226,20 @@ impl Spawner {
         }
     }
 
+    /// The game's vehicles don't change while it runs, and to read their names takes a moment.
+    fn know_all(&mut self, g: &Game<'_>) {
+        if self.all.is_empty() {
+            self.all = g.vehicle_models().iter().map(|m| (m.label(), m.model)).collect();
+        }
+    }
+
     fn this_car(&mut self, g: &Game<'_>, menu: &mut Menu) -> zrox::Result<()> {
         let Some(car) = driven(g)? else { return Ok(()) };
         let (model, handle) = (car.model()?, car.entity().handle()?);
+        self.know_all(g);
         let label = match self.cars.iter().find(|c| name64(&c.name) == model.hash()) {
             Some(c) => c.name.clone(),
-            None => g.vehicle_models().iter().find(|m| m.model.hash() == model.hash()).map_or_else(|| "This car".into(), |m| m.label()),
+            None => self.all.iter().find(|m| m.1.hash() == model.hash()).map_or_else(|| "This car".into(), |m| m.0.clone()),
         };
         self.choose(g, menu, label, model, Some(handle))
     }
@@ -369,7 +377,7 @@ impl MenuHandler for Spawner {
                 row::SETUPS => { menu.push(Page::new(SETUPS, "My wheel setups", self.setup_rows())); Ok(()) }
                 row::CARS => { menu.push(Page::new(CARS, "New cars", self.car_rows())); Ok(()) }
                 row::ALL => {
-                    self.all = g.vehicle_models().iter().map(|m| (m.label(), m.model)).collect();
+                    self.know_all(g);
                     let rows = self.find("");
                     menu.push(Page::new(ALL, "All vehicles", rows).with_search());
                     Ok(())

@@ -605,11 +605,19 @@ impl Runtime {
                 crate::log!("pad: menu buttons held {held:#04x} (menu {})", if open { "open" } else { "closed" });
             }
             let (toggle, pad_keys) = mr.pad.poll(held, now, open);
+            // Read from the game, a keyboard's keys count as a pad's buttons (W as up) wherever the game binds them so: while one
+            // is down, and just after, nothing of that is a controller.
+            if table_typed(&table) {
+                mr.pad.typed_at = Some(now);
+            }
+            let typing = mr.pad.typed_at.is_some_and(|at| now.saturating_sub(at) < TYPED_MS);
+            let held = if page.is_none() && host.is_none() && typing { 0 } else { held };
             // Which the menu is being driven with: the controller (any of its menu buttons) or the
             // keyboard (the menu keys, or F4).
             if held != 0 {
                 mr.pad.keyboard = false;
-            } else if MENU_KEYS.iter().any(|&k| table.is_down(k)) {
+            } else if fired.contains(&mr.index) || MENU_KEYS.iter().any(|&k| table.is_down(k)) {
+                // (opened with its key, whichever that is: else it starts as a controller's, with 858 calls a tick)
                 mr.pad.keyboard = true;
             }
             if open && mr.pad.keyboard {
@@ -677,6 +685,7 @@ impl Runtime {
                 // menu's own key through as a hotkey.
                 let shift = table.is_down(Key::Shift);
                 mr.queued.extend(mr.presses.poll(&table, now).into_iter().map(|k| (k, shift)));
+                mr.queued.extend(mr.repeat.poll(&REPEATING, &table, now).map(|k| (k, shift)));
                 fired.retain(|&i| i == mr.index);
             }
         }
@@ -866,6 +875,7 @@ impl Runtime {
             Ok(page) => {
                 mr.menu.open(page);
                 mr.presses.sync(&keys::read_keyboard());
+                mr.repeat.clear();
                 mr.queued.clear();
             }
             Err(e) => crate::log!("menu: can't open: {e}"),
@@ -1023,6 +1033,8 @@ struct MenuRuntime {
     handler: Box<dyn MenuHandler>,
     menu: Menu,
     presses: KeyPresses,
+    /// A key held to move through the rows.
+    repeat: keys::KeyRepeat,
     /// Presses seen while open, `(key, shift held)`, applied on the home thread.
     queued: Vec<(Key, bool)>,
     movie: Option<ui::Movie>,
@@ -1134,6 +1146,17 @@ const RADIO_ACTIONS: [Control; 4] = [
 /// The keys that drive the menu (and F4, which opens it): pressing one means the menu is being
 /// used from the keyboard.
 const MENU_KEYS: [Key; 10] = [Key::Up, Key::Down, Key::Left, Key::Right, Key::Enter, Key::Backspace, Key::Escape, Key::PageUp, Key::PageDown, Key::F4];
+
+/// Those of them that repeat while they are held.
+const REPEATING: [Key; 6] = [Key::Up, Key::Down, Key::PageUp, Key::PageDown, Key::Numpad8, Key::Numpad2];
+
+/// How long after a key was down the game may still have it as a button (ms).
+const TYPED_MS: u64 = 150;
+
+/// Whether any key is down.
+fn table_typed(table: &impl KeyState) -> bool {
+    Key::ALL.iter().any(|&k| table.is_down(k))
+}
 
 /// Kept from the game while the menu is used from the keyboard: the game's actions on the menu's
 /// keys (the arrows, Enter, Backspace and Esc: its own menus, pause, the phone).
@@ -1380,6 +1403,8 @@ struct PadMenu {
     blocking: bool,
     /// Whether the menu is being driven from the keyboard (else the controller).
     keyboard: bool,
+    /// When a key of the keyboard was last down.
+    typed_at: Option<u64>,
 }
 
 impl PadMenu {
@@ -1436,6 +1461,7 @@ impl MenuRuntime {
             handler,
             menu: Menu::new(),
             presses: KeyPresses::new(),
+            repeat: keys::KeyRepeat::default(),
             queued: Vec::new(),
             movie: None,
             prompt: None,

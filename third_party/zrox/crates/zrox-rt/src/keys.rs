@@ -390,6 +390,39 @@ impl KeyPresses {
     }
 }
 
+/// How long a key is held before it repeats, and how often it does then (ms).
+pub const REPEAT_AFTER_MS: u64 = 350;
+pub const REPEAT_EVERY_MS: u64 = 60;
+
+/// Repeats of a key that is held, for moving through a list.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KeyRepeat {
+    held: Option<(Key, u64)>,
+}
+
+impl KeyRepeat {
+    /// The one of `keys` that repeats now. Its first press is [`KeyPresses`]'.
+    pub fn poll(&mut self, keys: &[Key], ks: &dyn KeyState, now_ms: u64) -> Option<Key> {
+        match self.held {
+            Some((k, at)) if ks.is_down(k) => {
+                if now_ms < at {
+                    return None;
+                }
+                self.held = Some((k, now_ms + REPEAT_EVERY_MS));
+                Some(k)
+            }
+            _ => {
+                self.held = keys.iter().copied().find(|&k| ks.is_down(k)).map(|k| (k, now_ms + REPEAT_AFTER_MS));
+                None
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.held = None;
+    }
+}
+
 /// Press detection for a list of bindings: [`Hotkeys::poll`] returns the indices of bindings whose
 /// chord went from not held to held since the previous poll. Holding a key fires once.
 #[derive(Clone, Debug, Default)]
@@ -619,5 +652,20 @@ mod tests {
         p.poll(&ks, 200);
         ks.set(&[Key::Down, Key::A]);
         assert_eq!(p.poll(&ks, 200 + RELEASE_DEBOUNCE_MS), vec![Key::Down, Key::A], "in Key::ALL order");
+    }
+
+    #[test]
+    fn a_held_key_repeats() {
+        let (mut r, ks, keys) = (KeyRepeat::default(), Fake::default(), [Key::Up, Key::Down]);
+        ks.set(&[Key::Down]);
+        assert_eq!(r.poll(&keys, &ks, 0), None, "the press itself is KeyPresses'");
+        assert_eq!(r.poll(&keys, &ks, REPEAT_AFTER_MS - 1), None);
+        assert_eq!(r.poll(&keys, &ks, REPEAT_AFTER_MS), Some(Key::Down));
+        assert_eq!(r.poll(&keys, &ks, REPEAT_AFTER_MS + 1), None);
+        assert_eq!(r.poll(&keys, &ks, REPEAT_AFTER_MS + REPEAT_EVERY_MS), Some(Key::Down));
+        ks.set(&[Key::Up]);
+        assert_eq!(r.poll(&keys, &ks, 1000), None, "another key waits again");
+        ks.set(&[Key::A]);
+        assert_eq!(r.poll(&keys, &ks, 5000), None, "only those asked for");
     }
 }

@@ -59,7 +59,7 @@
                                 <Button x:Name="ViewButton" Grid.Column="3" Content="View" Click="View_Click" IsEnabled="False"/>
                             </Grid>
                             <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap"
-                                       Text="Best: a .glb with doors, hood and trunk as separate objects. FiveM cars: the pack as downloaded (.zip, .rar, .7z) or the car's .yft. Need for Speed Unbound: the .zip with the cars' .fbx parts"/>
+                                       Text="Best: a .glb with doors, hood and trunk as separate objects. FiveM cars: the pack as downloaded (.zip, .rar, .7z) or the car's .yft. Assetto Corsa cars: the same way, or by their .kn5. Need for Speed Unbound: the .zip with the cars' .fbx parts"/>
                             <InfoBar x:Name="ModelWarning" Severity="Warning" IsOpen="False" IsClosable="False"/>
                         </StackPanel>
                     </Grid>

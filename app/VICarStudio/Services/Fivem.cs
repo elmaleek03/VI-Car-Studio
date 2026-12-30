@@ -28,16 +28,13 @@ public static class Fivem
 
     private static string Root => Path.Combine(App.Settings.WorkFolder, "parts", "files", "fivem");
 
-    /// <summary>Whether a file is a pack or a car of one. A .zip is when it has a .yft in it, or an .rpf to say no to.</summary>
+    /// <summary>Whether a file is a pack or a car of one. A .zip is when it has a .yft or .kn5 in it, or an .rpf to say no to.</summary>
     public static bool IsPack(string path)
     {
         if (!File.Exists(path)) return false;
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
-            case ".rar" or ".7z" or ".yft": return true;
-#if LINUX
-            case ".kn5": return true;
-#endif
+            case ".rar" or ".7z" or ".yft" or ".kn5": return true;
             case ".zip": return ModelFile.Once(path, "fivem", () => IsZipPack(path));
             default: return false;
         }
@@ -48,16 +45,12 @@ public static class Fivem
         try
         {
             using var zip = ZipFile.OpenRead(path);
-            return zip.Entries.Any(x => Path.GetExtension(x.FullName).ToLowerInvariant() is ".yft" or ".rpf"
-#if LINUX
-                or ".kn5"
-#endif
-                );
+            return zip.Entries.Any(x => Path.GetExtension(x.FullName).ToLowerInvariant() is ".yft" or ".rpf" or ".kn5");
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return false; }
     }
 
-    /// <summary>Opens a pack and lists its cars; a .yft is read where it is.</summary>
+    /// <summary>Opens a pack and lists its cars; a .yft or .kn5 is read where it is.</summary>
     public static async Task<FivemPack> OpenAsync(string path)
     {
         if (Path.GetExtension(path).ToLowerInvariant() is ".yft" or ".kn5") return new(path, Path.GetDirectoryName(path)!, false, await CarsAsync(path));
@@ -71,14 +64,15 @@ public static class Fivem
 #else
             // Windows' own tar reads .zip, .7z and .rar; it doesn't write outside the folder
             var tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
-            var found = await ToolRunner.RunAsync(tar, new[] { "-xf", path, "-C", folder, "--include", "*.[yY][fF][tT]", "--include", "*.[yY][tT][dD]", "--include", "*.[aA][wW][cC]", "--include", "*[cC]ar[vV]ariations*.[mM][eE][tT][aA]", "--include", "*[cC]ar[cC]ols*.[mM][eE][tT][aA]" });
-            if (!Directory.EnumerateFiles(folder, "*.yft", SearchOption.AllDirectories).Any())
+            var found = await ToolRunner.RunAsync(tar, new[] { "-xf", path, "-C", folder, "--include", "*.[yY][fF][tT]", "--include", "*.[yY][tT][dD]", "--include", "*.[aA][wW][cC]", "--include", "*[cC]ar[vV]ariations*.[mM][eE][tT][aA]", "--include", "*[cC]ar[cC]ols*.[mM][eE][tT][aA]",
+                "--include", "*.[kK][nN]5" }.Concat(SkinPictures.SelectMany(p => new[] { "--include", p })).ToArray());
+            if (!Files(folder, "*.yft").Concat(Files(folder, "*.kn5")).Any())
             {
                 App.Log($"fivem: {path}: {found.Combined}");
                 var list = await ToolRunner.RunAsync(tar, new[] { "-tf", path });   // tar also fails when nothing in it is asked for
-                throw new InvalidDataException(!list.Ok ? "Windows could not unpack it. Unpack it yourself and choose the car's .yft file."
+                throw new InvalidDataException(!list.Ok ? "Windows could not unpack it. Unpack it yourself and choose the car's .yft or .kn5 file."
                     : list.StdOut.Contains(".rpf", StringComparison.OrdinalIgnoreCase) ? "Its car is inside an .rpf, for GTA V's story mode. Use the FiveM version of the car, which has .yft and .ytd files."
-                    : "There is no car (.yft) in it.");
+                    : "There is no car (.yft or .kn5) in it.");
             }
 #endif
             return pack with { Cars = await CarsAsync(folder) };
@@ -89,6 +83,12 @@ public static class Fivem
             throw;
         }
     }
+
+#if !LINUX
+    /// <summary>The pictures of an Assetto Corsa car's skins, cars/NAME/skins/SKIN/NAME.dds, as tar is asked for them.</summary>
+    private static readonly string[] SkinPictures =
+        (from at in new[] { "", "*/" } from kind in new[] { "[dD][dD][sS]", "[pP][nN][gG]", "[jJ][pP][gG]" } select $"{at}[sS][kK][iI][nN][sS]/*.{kind}").ToArray();
+#endif
 
     private static async Task<List<FivemCar>> CarsAsync(string path)
     {

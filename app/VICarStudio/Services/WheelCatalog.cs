@@ -111,6 +111,7 @@ public sealed class WheelCatalog
     /// <summary>The options that give <see cref="ColourPieces"/> their colours.</summary>
     public uint[] ColourPlaces { get; private set; } = Array.Empty<uint>();
 
+    internal IEnumerable<uint> PaintSlotParts => _paintSlots.Keys;
     public bool IsPaint(uint part) => _paintSlots.ContainsKey(part) || PaintSets.ContainsKey(part);
 
     /// <summary>Gives a recipe without sets <see cref="ColourPlaces"/> in place of its own.</summary>

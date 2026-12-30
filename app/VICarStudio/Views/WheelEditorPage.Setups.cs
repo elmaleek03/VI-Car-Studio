@@ -51,7 +51,11 @@ public sealed partial class WheelEditorPage
             SetupBox.Text = "";
             FillSetups();
             EditMod.Raise();
-            Mod.Show(InfoBarSeverity.Success, $"{made!.Name} is a setup", "Install in game, then press F2 there and choose My wheel setups.");
+            // a new car made of this vehicle is in a mod of its own: this setup is the game car's
+            var (own, addOn) = PartProject.CarOf(EditMod.Folder);
+            var other = addOn != null && own == at.Info.Name ? null : await Task.Run(() => SavedPartsMods.All().FirstOrDefault(m => m.AddOn != null && m.Vehicle == at.Info.Name && !CarWheels.SameFolder(m.Folder, EditMod.Folder)));
+            if (other != null) Mod.Show(InfoBarSeverity.Warning, $"{made!.Name} is a setup of the game's {at.Info.Title}", $"Your new car {other.AddOn} is in the mod \"{other.Name}\". For a setup of that car, open it in the Part Editor and save the setup on its Wheels tab.");
+            else Mod.Show(InfoBarSeverity.Success, $"{made!.Name} is a setup", "Install in game, then press F2 there and choose My wheel setups.");
             return null;
         }
         catch (Exception ex)

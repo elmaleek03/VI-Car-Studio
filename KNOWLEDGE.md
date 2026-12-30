@@ -1353,6 +1353,12 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   the car's body away (u1), so the rigs fit only the performance ones (Transmission 03bc4fb4, Engine 1324c9da, Turbo da2aa669,
   Exhaust 80116e55, Intakes ba5dedee). zrox's `particle_effects()` lists only effects of lists scripts asked for, so veh_core's
   were "not loaded"; `fx.fire` plays them anyway (`play_any_particle_effect_on`).
+- **Wheel setups and whose car they are** (2026-12-31): a setup is a copy of a recipe. In a mod that makes a new car it lies in `new-car-data.json`, vicerpf renames it with the
+  car's other recipes (`joaat("<car>_<recipe>")`), and `ModActions.Install` writes `setups.txt` with those names. Before, it named the donor and the trainer made the stock car.
+  A setup, and wheels saved in another mod than the car's, get the rest of the car at install (`fitted` and `copy` in vicerpf's `pso/items.rs`), which tells wheel parts by
+  `wheel_parts.bin`: after a game update write it again with the Debug app's test command `wheel|parts-table|<file>`. Seen in the built data, not in the game.
+- **A slow Z-ROX menu** (2026-12-31, from the code, not measured in the game): the ticks run in one of the game's scripts, the first seen, so a script that waits makes the menu wait
+  (`Rates` in `script_tick.rs` picks a busier one); and a menu not opened with a key of `MENU_KEYS` started as a controller's, which disables all 858 controls every tick.
 - **The car trainer** (`gamelink/src/spawner.rs`, F2; 2026-12-31): Z-ROX has one menu for each mod, so the spawner's became it. A vehicle's recipes differ in
   wheels, so the menu asks which one; taking one by chance gave other wheels each time. Wheels are never fitted to a car that is there: it is made again
   from the recipe. Immune sets the damage-proof bits and the tyres' flag four times a second on the car the player is in. **[offline]**: not run in the game.
