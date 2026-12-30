@@ -676,6 +676,29 @@ pub unsafe extern "C" fn vcs_fits(image: *const u8, size: usize) -> i32 {
     (size == SUPPORTED.size_of_image as usize && Build { preferred_base: base, ..SUPPORTED }.verify(&image).is_ok()).into()
 }
 
+/// For a host that isn't Windows (pengvin/trainer), before anything else: it gives the functions of Windows by name, and calls
+/// [`vcs_script_tick`] where the game's scripts run.
+///
+/// # Safety
+/// As `win32::set_resolver` wants it.
+#[no_mangle]
+#[cfg(target_os = "windows")]
+pub unsafe extern "C" fn vcs_host(resolver: usize) {
+    zrox::__private::rt::win32::set_resolver(resolver);
+}
+
+/// Where that host has to hook the command every script calls (its RVA).
+#[no_mangle]
+pub extern "C" fn vcs_script_command() -> u32 {
+    zrox::__private::rt::layout::game::SCRIPT_TICK_NATIVE.rva
+}
+
+/// A script calls that command.
+#[no_mangle]
+pub extern "C" fn vcs_script_tick() {
+    zrox::__private::rt::script_tick::maybe_tick();
+}
+
 /// The name of the game's import number `i` that the link block wants (NUL-terminated); null after the last.
 #[no_mangle]
 pub extern "C" fn vcs_import(i: usize) -> *const u8 {

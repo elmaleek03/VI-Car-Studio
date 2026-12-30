@@ -1,3 +1,16 @@
+## VICS 0.3.3 - 2026-12-31
+
+- **F2 no longer crashes the game**. In 0.3.2 the car trainer read a little beside its own picture, which halts an NVIDIA card. It depended on the screen: 2560 x 1440 was one that crashed
+- **The car trainer has a new look**, after Suspect's F10 menu: a small sheet at the right side of the screen, with its categories as tabs at the top
+- **Left and right change the tab**, on the keyboard and on the D-pad. LB and RB (L1 and R1), or Page Up and Page Down, turn the page of a long list
+- It opens on all vehicles, which are in the order of the alphabet now
+- A tab stays as you left it, with its search and row, also after the menu was closed
+- **The car trainer on Linux**: PengVIn shows the same menu, as a mod of its own. **Install the mod loader** again in Game Setup brings it
+- Backspace no longer closes the menu on a tab. Esc and F2 do
+- **Mod loader 12** is needed. **Install the mod loader** again in Game Setup
+
+The crash was made again on an NVIDIA card outside the game and is gone there, at 11 screen sizes, and F2 was tried in the game on Windows. The small sheet, and the car trainer in PengVIn, were not tried in the running game yet.
+
 ## VICS 0.3.2 - 2026-12-31
 
 - **The car trainer is drawn over the game's picture**, as Suspect draws its own menu, and no longer by the game. It takes a key within some 10 ms and costs the game next to nothing. Only what you choose (spawn, repair, reset) waits for the game

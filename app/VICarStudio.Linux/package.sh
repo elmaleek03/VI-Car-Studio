@@ -9,7 +9,7 @@ work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
 to=$work/vi-car-studio
 dotnet publish "$here" -c Release -r linux-x64 --self-contained -p:DebugType=none -o "$to" --nologo -v q
 find "$to" -type f -exec chmod 644 {} +
-chmod 755 "$to/vi-car-studio" "$to/tools/vicerpf" "$to/tools/gta6ts-core" "$to/tools/libvice_city_studio.so"
+chmod 755 "$to/vi-car-studio" "$to/tools/vicerpf" "$to/tools/gta6ts-core" "$to/tools/libvice_city_studio.so" "$to/tools/libvice_city_studio_trainer.so"
 cp -- "$here/README.md" "$here/CHANGELOG.md" "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$to/"
 cp -- "$root/third_party/pengvin-mod/LICENSE" "$to/LICENSE.pengvin-mod"
 cp -- "$root/third_party/vicerpf/LICENSE" "$to/LICENSE.vicerpf"

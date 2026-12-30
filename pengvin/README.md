@@ -42,7 +42,11 @@ the glibc of the system they were built on, or a later one (2.39 when built on U
   bytes from the game's file. When that has changed since the install (a game update), no mod is loaded until they
   are installed again.
 
+- `trainer/` is the car trainer (F2), a PengVIn mod of its own: it carries `vcs_gamelink.dll`, the same code as on Windows,
+  links it to the game, and gives it PengVIn's hooks, keys and drawing in place of those of Windows. `gamelink` has to be built first.
+  `trainer/look.py` paints what its test drew. It lists the setups of mods installed with the app; `vcs-pengvin install` doesn't bring them.
+
 ## Not there yet
 
-- Lua scripts, the menu editor's buttons, and what scripts can do in the game (`modloader/scripts.cpp`, `gamelink/`).
+- Lua scripts and the menu editor's buttons (`modloader/scripts.cpp`).
 - Changes to `shaders.rpf` may not show: PengVIn prepares its shaders from the game's own file.

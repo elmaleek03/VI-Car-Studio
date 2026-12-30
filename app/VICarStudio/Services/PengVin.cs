@@ -10,6 +10,7 @@ public static class PengVin
 {
     public const string Id = "vice-city-studio";
     internal const string Loader = "libvice_city_studio.so";
+    internal const string Trainer = "libvice_city_studio_trainer.so";
     internal const string Manifest = "mod.toml";
 
     private static string Home(string variable, string otherwise)
@@ -69,26 +70,36 @@ public static class PengVin
 
     public static bool LoaderInstalled => File.Exists(Path.Combine(Package, Loader)) && File.Exists(Path.Combine(Package, Manifest));
 
+    /// <summary>The car trainer (pengvin/trainer): a mod of its own beside the loader, with its own switch on PengVIn's Mods page.</summary>
+    public static string TrainerPackage => Path.Combine(ModsRoot, Id + "-trainer");
+
+    /// <summary>What goes where: the app's files, and theirs in PengVIn's mods folder.</summary>
+    private static (string From, string To)[] Files =>
+    [
+        (Loader, Path.Combine(Package, Loader)), (Manifest, Path.Combine(Package, Manifest)),
+        (Trainer, Path.Combine(TrainerPackage, Trainer)), (Path.Combine("trainer", Manifest), Path.Combine(TrainerPackage, Manifest)),
+    ];
+
     public static string InstallLoader()
     {
-        foreach (var name in new[] { Loader, Manifest })
+        foreach (var (name, _) in Files)
             if (!File.Exists(ToolRunner.ToolPath(name))) throw new ToolException($"{name} is missing from {ToolRunner.ToolsFolder}.");
-        Directory.CreateDirectory(Package);
-        foreach (var name in new[] { Loader, Manifest })
+        foreach (var (name, to) in Files)
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             // a new file under the old name: a running game goes on with the library it has open
-            var part = Path.Combine(Package, "." + name + ".new");
+            var part = Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".new");
             File.Copy(ToolRunner.ToolPath(name), part, true);
-            File.Move(part, Path.Combine(Package, name), true);
+            File.Move(part, to, true);
         }
         return Package;
     }
 
-    /// <summary>Brings the loader up to date with the app's, where it is installed.</summary>
+    /// <summary>Brings the loader and the car trainer up to date with the app's, where the loader is installed.</summary>
     public static void RefreshLoader()
     {
-        if (!LoaderInstalled || !File.Exists(ToolRunner.ToolPath(Loader))) return;
-        if (new[] { Loader, Manifest }.All(n => File.ReadAllBytes(ToolRunner.ToolPath(n)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Package, n))))) return;
+        if (!LoaderInstalled || Files.Any(f => !File.Exists(ToolRunner.ToolPath(f.From)))) return;
+        if (Files.All(f => File.Exists(f.To) && File.ReadAllBytes(ToolRunner.ToolPath(f.From)).AsSpan().SequenceEqual(File.ReadAllBytes(f.To)))) return;
         App.Log($"mod loader updated: {InstallLoader()}");
     }
 

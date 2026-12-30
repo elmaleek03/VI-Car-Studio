@@ -431,6 +431,10 @@ async Task Scenario()
     Check("the loader is not there yet", !Vicerpf.LoaderInstalled);
     Vicerpf.InstallLoader();
     Check("the loader is installed", Vicerpf.LoaderInstalled && File.Exists(Path.Combine(s.ModsFolder, "mod.toml")));
+    Check("the car trainer is installed beside it", new[] { "libvice_city_studio_trainer.so", "mod.toml" }.All(f => File.Exists(Path.Combine(PengVin.ModsRoot, "vice-city-studio-trainer", f))));
+    File.WriteAllText(Path.Combine(PengVin.TrainerPackage, "libvice_city_studio_trainer.so"), "older");
+    PengVin.RefreshLoader();
+    Check("an older car trainer is brought up to date", new FileInfo(Path.Combine(PengVin.TrainerPackage, "libvice_city_studio_trainer.so")).Length > 100_000);
     await w.Navigate("Game Setup").ShownAsync(); await Shot("setup");
     Directory.CreateDirectory(Path.Combine(PengVin.ModsRoot, ".pengvin"));
     var state = Path.Combine(PengVin.ModsRoot, ".pengvin", "state.toml");

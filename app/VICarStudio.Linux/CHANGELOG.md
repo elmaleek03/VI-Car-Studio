@@ -1,5 +1,11 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.3-linux.1 (2026-12-31)
+
+- **The car trainer works in PengVIn**: F2, or R1 with left on the D-pad, opens the menu of the Windows version. It spawns your wheel setups, new cars and every vehicle, repairs, resets and makes the car immune.
+- It is a mod of its own, **VICS - Car trainer**, on PengVIn's Mods page, where it can be switched off. Its key can be changed under PengVIn's Hotkeys. Press **Install mod loader** in Game Setup to get it.
+- Not tried in the running game yet. If it doesn't start, a message in the game says why; more is in PengVIn's log of the mod.
+
 ## 0.3.2-linux.1 (2026-12-31)
 
 - The same version as on Windows, whose car trainer is now drawn over the game's picture and works with PlayStation controllers. PengVIn can't show it.

@@ -1363,7 +1363,14 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   panel with Direct2D on its own thread only when it changes, and blends it from an upload buffer with one draw on the swap chain's queue. Moving, typing and going back
   run on that thread; only chosen rows wait for the game's tick. Cause of the lag in 0.3.0 and 0.3.1: Suspect reads a DualSense over HID itself, XInput doesn't list it, and
   Z-ROX's menu then read and blocked every control through the game (~860 calls a tick). `vcs_ui_on` has to come before the DLL registers (first input read), else the old menu
-  is used; `VCS_OVERLAY=0` forces that. Before the first tick the DLL has no locks or memory: its `vcs_ui_*` do nothing until then. Test: `modloader/build/Release/overlay.exe`.
+  is used; `VCS_OVERLAY=0` forces that. **0.3.2 hung the card** (owner: F2 crashes the game; DXGI_ERROR_DEVICE_HUNG made again on an NVIDIA card in a test window): the shader
+  reads a root SRV buffer, which has no bounds, and helper pixels beside the panel read outside it. Since loader 12 the place is clamped and the picture is copied to a buffer on
+  the card. An even left and top hid it, so the test goes through many sizes, on the fast card. Before the first tick the DLL has no locks or memory: its `vcs_ui_*` do nothing until then. Test: `modloader/build/Release/overlay.exe`.
+- **The trainer in PengVIn** (`pengvin/trainer`; 2026-12-31): native PengVIn loads `.so` mods only, so the DLL and its D3D overlay could not be there. VISE's menu is seen on Linux only where
+  PengVIn's Windows build runs through Proton (its own guide; its native bundle has no menu). `vcs_gamelink.dll` has no imports and no entry point: the `.so` carries it, maps and relocates it by hand and links it
+  as `linkGame` does. What Z-ROX looked for through the PEB (`gs:[60h]`) comes from the host (`vcs_host`), and PengVIn hooks the input function and PLAYER_PED_ID (`vcs_script_tick`; only for calls from the
+  game's code). All `vcs_ui_*` calls are made in PengVIn's tick, keys are queued for it. Test with the game's file: `VCS_GAME=<folder> cargo test --release` **[offline]**; the first game function it calls is
+  the current script's (0x04F61F00). Not run in PengVIn yet.
 - **The car trainer** (`gamelink/src/spawner.rs`, F2; 2026-12-31): Z-ROX has one menu for each mod, so the spawner's became it. A vehicle's recipes differ in
   wheels, so the menu asks which one; taking one by chance gave other wheels each time. Wheels are never fitted to a car that is there: it is made again
   from the recipe. Immune sets the damage-proof bits and the tyres' flag four times a second on the car the player is in. **[offline]**: not run in the game.

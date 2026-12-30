@@ -12,7 +12,7 @@ usage() {
     cat <<'TEXT'
 vcs-pengvin [--game DIR] [--mods DIR] [--whole] COMMAND
 
-  setup             put the loader into PengVIn's mods folder (again after an update)
+  setup             put the loader and the car trainer into PengVIn's mods folder (again after an update)
   install FOLDER    install a mod, or a newer version of it
   uninstall NAME    remove a mod
   list              the installed mods, in load order
@@ -105,6 +105,13 @@ case $command in
         cp -- "$lib" "$package/.new.so"; mv -f -- "$package/.new.so" "$package/libvice_city_studio.so"
         cp -- "$manifest" "$package/mod.toml"
         echo "The loader is in $package."
+        # the car trainer: a mod of its own beside it
+        lib=$(tool libvice_city_studio_trainer.so)
+        manifest=$here/trainer/mod.toml; [ -f "$manifest" ] || manifest=$here/bin/trainer/mod.toml
+        mkdir -p "$package-trainer"
+        cp -- "$lib" "$package-trainer/.new.so"; mv -f -- "$package-trainer/.new.so" "$package-trainer/libvice_city_studio_trainer.so"
+        cp -- "$manifest" "$package-trainer/mod.toml"
+        echo "The car trainer is in $package-trainer: F2 in the game."
         echo "Check that VICS is on in PengVIn's Mods page." ;;
     install)   arg "install needs a mod's folder" "$@"; need_game; need_setup; not_running; current; vicerpf $small mod install "$game" "$1" --mods "$package" ;;
     uninstall) arg "uninstall needs a mod's name" "$@"; need_game; need_setup; not_running; current; vicerpf $small mod uninstall "$game" "$1" --mods "$package" ;;

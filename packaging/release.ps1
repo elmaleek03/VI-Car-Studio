@@ -28,7 +28,11 @@ if ((gh release list -R $Repository --json tagName -q '.[].tagName') -contains $
 $setup = "$root\dist\VICS - VI Car Studio Setup.exe"
 $package = "$root\dist\vi-car-studio-$linux-x64.tar.gz"
 if (-not $Built) {
-    # the Linux tools first: the Windows app carries the loader of PengVIn, for a mod as one .so
+    # the game's side of the car trainer before both: PengVIn's trainer carries it
+    Push-Location "$root\gamelink"
+    cargo build --release --locked --config "target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix=$env:USERPROFILE=C:\src']"; Test-Exit 'Building gamelink'
+    Pop-Location
+    # the Linux tools then: the Windows app carries the loader of PengVIn, for a mod as one .so
     wsl -e bash -lc 'command -v cargo' | Out-Null
     if ($LASTEXITCODE -eq 0) { wsl -e bash -lc 'pengvin/build.sh && pengvin/build.sh test'; Test-Exit 'Building the Linux tools' }
     else { Write-Host "No Rust in WSL: the Linux tools of $((Get-Item "$root\pengvin\bin\vicerpf").LastWriteTime) are used" }

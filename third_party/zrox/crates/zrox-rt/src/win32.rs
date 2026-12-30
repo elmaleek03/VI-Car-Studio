@@ -144,6 +144,10 @@ mod imp {
     /// # Safety
     /// Must only be called in a Windows x64 process.
     pub unsafe fn find_module(name: &str) -> Option<*const u8> {
+        if hosted() {
+            // only handed on to find_export, which asks the host
+            return Some(core::ptr::without_provenance(1));
+        }
         let peb = peb_ptr();
         if peb.is_null() {
             return None;
@@ -177,6 +181,23 @@ mod imp {
         None
     }
 
+    /// A host that isn't Windows (PengVIn, pengvin/trainer) has no list of modules to look in: it gives the functions by name.
+    static RESOLVER: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    type Resolver = unsafe extern "system" fn(*const u8, usize) -> *const c_void;
+
+    /// From now on every host function comes from `resolver` (a name and its length; null: it has none).
+    ///
+    /// # Safety
+    /// A [`Resolver`] that stays valid, whose functions are as Windows has them. Before anything else here is used.
+    pub unsafe fn set_resolver(resolver: usize) {
+        RESOLVER.store(resolver, Ordering::Release);
+    }
+
+    /// Whether the host gives the functions, and the ticks inside the game's scripts too.
+    pub fn hosted() -> bool {
+        RESOLVER.load(Ordering::Acquire) != 0
+    }
+
     unsafe fn cstr_eq(ptr: *const u8, target: &[u8]) -> bool {
         for (i, &b) in target.iter().enumerate() {
             if *ptr.add(i) != b {
@@ -191,6 +212,12 @@ mod imp {
         name: &str,
         depth: u8,
     ) -> Option<*const c_void> {
+        let resolver = RESOLVER.load(Ordering::Acquire);
+        if resolver != 0 {
+            let resolver: Resolver = core::mem::transmute(resolver);
+            let found = resolver(name.as_ptr(), name.len());
+            return (!found.is_null()).then_some(found);
+        }
         if module_base.is_null() || depth > 4 {
             return None;
         }
@@ -690,7 +717,7 @@ mod imp {
 }
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-pub use imp::api;
+pub use imp::{api, hosted, set_resolver};
 pub use imp::{
     async_key_down, call_window_proc, current_process_id, env_var, find_export, find_module,
     focused_window, get_window_long_ptr, open_append, resolve_proc, set_window_long_ptr,

@@ -49,6 +49,7 @@ struct Picture {
     void* data = nullptr;
     size_t room = 0;
     UINT width = 0, height = 0, left = 0, top = 0;
+    UINT64 number = 0;  // of the painting in it
 };
 
 std::mutex g_pictureLock;
@@ -68,7 +69,9 @@ ByteAddressBuffer pixels : register(t0);
 cbuffer C : register(b0) { uint2 at; uint2 size; uint mode; };
 float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1); }
 float4 ps(float4 pos : SV_Position) : SV_Target {
-    uint2 p = uint2(pos.xy) - at;
+    // The card also runs this for pixels beside the panel, to fill its groups of four. Nothing checks where a buffer is read, and one
+    // read outside of it halts an NVIDIA card for good (0.3.2 at 2560 x 1440, where the panel begins on an odd line).
+    uint2 p = min(uint2(pos.xy) - at, size - 1);
     uint v = pixels.Load((p.y * size.x + p.x) * 4);
     float4 c = float4((v >> 16) & 255, (v >> 8) & 255, v & 255, v >> 24) / 255;
     if (mode == 0 || c.a == 0) return c;
@@ -96,6 +99,10 @@ struct Chain {
     HANDLE event = nullptr;
     UINT64 last = 0;
     std::vector<std::pair<UINT64, std::shared_ptr<Picture>>> held;
+    // the picture in the card's own memory, copied there when it changes, and which one it is
+    ComPtr<ID3D12Resource> local;
+    size_t room = 0;
+    UINT64 number = 0;
 
     bool wait(UINT64 value, DWORD ms) {
         if (fence->GetCompletedValue() >= value) return true;
@@ -281,6 +288,16 @@ void onPresent(IDXGISwapChain* shown, UINT flags) {
         return;
     }
     if (!c->pipeline) return;
+    if (c->room != picture->room) {
+        if (!c->wait(c->last, 1000)) return;  // the old one may still be read
+        D3D12_HEAP_PROPERTIES heap{D3D12_HEAP_TYPE_DEFAULT};
+        D3D12_RESOURCE_DESC d = picture->buffer->GetDesc();
+        c->local.Reset();
+        c->room = 0;
+        c->number = 0;
+        if (FAILED(c->device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&c->local)))) return;
+        c->room = picture->room;
+    }
     UINT index = chain->GetCurrentBackBufferIndex();
     size_t turn = index % c->allocators.size();
     ComPtr<ID3D12Resource> back;
@@ -293,6 +310,13 @@ void onPresent(IDXGISwapChain* shown, UINT flags) {
     D3D12_CPU_DESCRIPTOR_HANDLE view = c->views->GetCPUDescriptorHandleForHeapStart();
     c->device->CreateRenderTargetView(back.Get(), nullptr, view);
     D3D12_RESOURCE_BARRIER b{};
+    if (c->number != picture->number) {
+        // (a buffer is COMMON again after each list, and becomes what it is used as)
+        list->CopyBufferRegion(c->local.Get(), 0, picture->buffer.Get(), 0, picture->room);
+        b.Transition = {c->local.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
+        list->ResourceBarrier(1, &b);
+        c->number = picture->number;
+    }
     b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     b.Transition = {back.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET};
     list->ResourceBarrier(1, &b);
@@ -302,7 +326,7 @@ void onPresent(IDXGISwapChain* shown, UINT flags) {
     UINT constants[5] = {picture->left, picture->top, picture->width, picture->height, colours(chain.Get(), desc.Format)};
     list->SetGraphicsRootSignature(c->root.Get());
     list->SetGraphicsRoot32BitConstants(0, 5, constants, 0);
-    list->SetGraphicsRootShaderResourceView(1, picture->buffer->GetGPUVirtualAddress());
+    list->SetGraphicsRootShaderResourceView(1, c->local->GetGPUVirtualAddress());
     list->RSSetViewports(1, &port);
     list->RSSetScissorRects(1, &box);
     list->OMSetRenderTargets(1, &view, FALSE, nullptr);
@@ -617,8 +641,10 @@ struct Line {
     std::wstring label, detail;
 };
 struct View {
-    std::wstring title, search, description, notice;
-    bool searches = false;
+    std::wstring title, search, description, notice, car;
+    std::vector<std::wstring> tabs;
+    size_t tab = 0;
+    bool searches = false, inside = false;  // inside: a page below its category
     int position = 0, count = 0, lit = 0;  // lit: 1 and up, 0 none
     std::vector<Line> rows;
 };
@@ -646,7 +672,7 @@ bool readView(View* v) {
     if (!n) return false;
     auto lines = split(std::string(room.data(), n), '\n');
     auto head = split(lines[0], '\t');
-    if (head.size() < 8) return false;
+    if (head.size() < 12) return false;
     *v = View();
     v->title = wide(head[0]);
     v->searches = head[1] == "1";
@@ -656,6 +682,10 @@ bool readView(View* v) {
     v->lit = atoi(head[5].c_str());
     v->description = wide(head[6]);
     v->notice = wide(head[7]);
+    v->tab = static_cast<size_t>(atoi(head[8].c_str()));
+    for (auto& t : split(head[9], '|')) v->tabs.push_back(wide(t));
+    v->car = wide(head[10]);
+    v->inside = head[11] == "1";
     for (size_t i = 1; i < lines.size(); i++) {
         auto p = split(lines[i], '\t');
         if (p.size() == 3 && p[0].size() == 1) v->rows.push_back({p[0][0], wide(p[1]), wide(p[2])});
@@ -663,8 +693,12 @@ bool readView(View* v) {
     return true;
 }
 
-constexpr float kWidth = 460, kHead = 84, kRow = 40, kSearch = 46, kAbout = 46, kFoot = 34, kNotice = 48;
+// The sheet at a height of 1080, after Suspect's F10 one: a head, the categories as tabs, their rows, what the row is about, and the keys.
+// It is as high as what is in it; kHeight is the most.
+constexpr float kWidth = 440, kPad = 24, kHead = 68, kTabs = 34, kTop = kHead + kTabs + 12, kRow = 34, kSearch = 42, kAbout = 62, kFoot = 40;
 constexpr size_t kRows = 10;
+constexpr float kHeight = kTop + kSearch + kRow * kRows + 10 + kAbout + 10 + kFoot;
+constexpr float kMargin = 24;
 
 class Painter {
     ComPtr<ID2D1Factory> d2d_;
@@ -673,9 +707,10 @@ class Painter {
     ComPtr<IWICBitmap> bitmap_;
     ComPtr<ID2D1RenderTarget> target_;
     ComPtr<ID2D1SolidColorBrush> brush_;
-    ComPtr<IDWriteTextFormat> big_, name_, text_, small_;
+    ComPtr<IDWriteTextFormat> title_, name_, text_, small_, tabs_, over_, about_, signs_;
     std::vector<std::shared_ptr<Picture>> pool_;
     UINT width_ = 0, height_ = 0;
+    UINT64 paintings_ = 0;
 
     ID2D1Brush* colour(UINT rgb, float a = 1) {
         brush_->SetColor(D2D1::ColorF(rgb, a));
@@ -684,8 +719,8 @@ class Painter {
     void box(float x, float y, float w, float h, float r, ID2D1Brush* with) {
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), r, r), with);
     }
-    void put(const std::wstring& s, IDWriteTextFormat* f, float x, float y, float w, float h, ID2D1Brush* with, bool right = false) {
-        f->SetTextAlignment(right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
+    void put(const std::wstring& s, IDWriteTextFormat* f, float x, float y, float w, float h, ID2D1Brush* with, bool right = false, bool centred = false) {
+        f->SetTextAlignment(centred ? DWRITE_TEXT_ALIGNMENT_CENTER : right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
         target_->DrawText(s.c_str(), static_cast<UINT32>(s.size()), f, D2D1::RectF(x, y, x + w, y + h), with, D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
     bool size(UINT w, UINT h, float scale) {
@@ -708,8 +743,8 @@ public:
             FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d_.GetAddressOf())) ||
             FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(write_.GetAddressOf()))))
             return false;
-        auto font = [&](float size, DWRITE_FONT_WEIGHT weight, ComPtr<IDWriteTextFormat>& f) {
-            if (FAILED(write_->CreateTextFormat(L"Segoe UI", nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f))) return false;
+        auto font = [&](float size, DWRITE_FONT_WEIGHT weight, ComPtr<IDWriteTextFormat>& f, const wchar_t* face = L"Segoe UI") {
+            if (FAILED(write_->CreateTextFormat(face, nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &f))) return false;
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
             f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
@@ -718,9 +753,30 @@ public:
             f->SetTrimming(&trim, dots.Get());
             return true;
         };
-        return font(26, DWRITE_FONT_WEIGHT_BLACK, big_) && font(16, DWRITE_FONT_WEIGHT_SEMI_BOLD, name_) && font(17, DWRITE_FONT_WEIGHT_NORMAL, text_) &&
-               font(13.5f, DWRITE_FONT_WEIGHT_NORMAL, small_);
+        const auto thin = DWRITE_FONT_WEIGHT_NORMAL, half = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+        if (!font(20, half, title_) || !font(14, half, name_) || !font(14, thin, text_) || !font(12.5f, thin, small_) || !font(12.5f, half, tabs_) ||
+            !font(11, half, over_) || !font(12.5f, thin, about_) || !font(13, thin, signs_, L"Segoe MDL2 Assets"))
+            return false;
+        about_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        about_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        return true;
     }
+
+    // Words on more than one line.
+    void write(const std::wstring& s, float x, float y, float w, float h, ID2D1Brush* with) {
+        target_->DrawText(s.c_str(), static_cast<UINT32>(s.size()), about_.Get(), D2D1::RectF(x, y, x + w, y + h), with, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+    float wide(const std::wstring& s, IDWriteTextFormat* f, float most) {
+        ComPtr<IDWriteTextLayout> layout;
+        DWRITE_TEXT_METRICS m{};
+        if (FAILED(write_->CreateTextLayout(s.c_str(), static_cast<UINT32>(s.size()), f, most, 40, &layout)) || FAILED(layout->GetMetrics(&m))) return 0;
+        return std::min(most, std::ceil(m.widthIncludingTrailingWhitespace) + 2);
+    }
+    void ring(float x, float y, float w, float h, float r, float thick, ID2D1Brush* with) {
+        float in = thick / 2;
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + in, y + in, x + w - in, y + h - in), r - in, r - in), with, thick);
+    }
+    void flat(float x, float y, float w, float h, ID2D1Brush* with) { target_->FillRectangle(D2D1::RectF(x, y, x + w, y + h), with); }
 
     // `lit`: where the highlight is, in rows; it glides to the next one.
     bool paint(const View& v, float lit, bool pad, UINT outHeight) {
@@ -730,66 +786,95 @@ public:
             device = g_device;
         }
         if (!device) return false;
-        float scale = std::max(0.6f, outHeight / 1080.0f);
-        // always as tall as a full page: only what is drawn on it changes
-        float tall = kNotice + kHead + kSearch + kRow * kRows + kAbout + kFoot;
-        if (!size(static_cast<UINT>(std::ceil(kWidth * scale)), static_cast<UINT>(std::ceil(tall * scale)), scale)) return false;
-        const UINT orange = 0xFF8A2A, dark = 0x0B0C0E, white = 0xF4F4F5, grey = 0x9A9DA3;
+        // as large as it is at 1080, but never wider than the picture (4:3, a tall one)
+        float scale = std::max(0.5f, outHeight / 1080.0f);
+        if (UINT outWidth = g_outWidth) scale = std::min(scale, outWidth / (kWidth + 2 * kMargin));
+        if (!size(static_cast<UINT>(std::ceil(kWidth * scale)), static_cast<UINT>(std::ceil(kHeight * scale)), scale)) return false;
+        const UINT accent = 0xFF8A2A, white = 0xF8FAFF, soft = 0xC3D1E4, grey = 0x93A3BB, line = 0x2A3C55, base = 0x050C16, lifted = 0x132F52;
+        const float x = kPad, right = kWidth - kPad, inner = right - x;
+        const size_t rows = std::max<size_t>(v.rows.size(), 1);
+        const float list = kTop + (v.searches ? kSearch : 0), about = list + kRow * static_cast<float>(rows) + 10, foot = about + kAbout + 10, high = foot + kFoot;
         target_->BeginDraw();
-        target_->Clear(D2D1::ColorF(0, 0));
-        float y = kNotice, right = kWidth - 18;
-        if (!v.notice.empty()) {
-            box(0, 0, kWidth, kNotice - 8, 10, colour(dark, 0.94f));
-            box(0, 0, 4, kNotice - 8, 2, colour(orange));
-            put(v.notice, text_.Get(), 18, 0, kWidth - 36, kNotice - 8, colour(white));
+        target_->Clear(D2D1::ColorF(0, 0.0f));
+        box(0, 0, kWidth, high, 20, colour(0x020307, 0.90f));
+        ring(0, 0, kWidth, high, 20, 1, colour(line));
+        // the head: whose menu, and what is shown
+        put(v.car.empty() ? L"VI CAR STUDIO" : L"VI CAR STUDIO  \x00B7  " + v.car, over_.Get(), x, 14, inner - 70, 16, colour(accent));
+        static const wchar_t* const kTitles[] = {L"All vehicles", L"My wheel setups", L"New cars", L"This car", L"Options"};
+        put(v.inside ? L"Wheels: " + v.title : v.tab < std::size(kTitles) ? kTitles[v.tab] : v.title, title_.Get(), x, 30, inner - 70, 30, colour(white));
+        if (v.count) put(std::to_wstring(v.position) + L" / " + std::to_wstring(v.count), small_.Get(), right - 70, 33, 70, 26, colour(grey), true);
+        // the categories, each as wide as its name needs
+        box(x - 8, kHead, inner + 16, kTabs, kTabs / 2, colour(base, 0.85f));
+        float sum = 0, at = x - 8;
+        std::vector<float> widths;
+        for (auto& t : v.tabs) widths.push_back(wide(t, tabs_.Get(), 200) + 14), sum += widths.back();
+        for (size_t i = 0; i < v.tabs.size(); i++) {
+            float w = sum > inner + 16 ? widths[i] * (inner + 16) / sum : widths[i] + (inner + 16 - sum) / static_cast<float>(v.tabs.size());
+            bool on = i == v.tab;
+            if (on) box(at + 3, kHead + 3, w - 6, kTabs - 6, (kTabs - 6) / 2, colour(lifted)), box(at + w / 2 - 12, kHead + kTabs - 6, 24, 2.5f, 1.2f, colour(accent));
+            put(v.tabs[i], tabs_.Get(), at, kHead - 1, w, kTabs, colour(on ? white : soft), false, true);
+            at += w;
         }
-        float body = kHead + (v.searches ? kSearch : 0) + kRow * std::max<size_t>(v.rows.size(), 1) + kAbout + kFoot;
-        box(0, y, kWidth, body, 14, colour(dark, 0.93f));
-        put(L"VICS", big_.Get(), 18, y + 10, 200, 36, colour(orange));
-        put(L"VI Car Studio", small_.Get(), 200, y + 12, right - 200, 34, colour(grey), true);
-        put(v.title, name_.Get(), 18, y + 48, right - 100, 28, colour(white));
-        if (v.count) put(std::to_wstring(v.position) + L" / " + std::to_wstring(v.count), small_.Get(), right - 90, y + 48, 90, 28, colour(grey), true);
-        y += kHead;
-        target_->FillRectangle(D2D1::RectF(0, y - 1.5f, kWidth, y), colour(orange, 0.85f));
         if (v.searches) {
-            box(14, y + 8, kWidth - 28, kSearch - 12, 8, colour(0x1D2026));
-            if (v.search.empty()) put(pad ? L"Search with the keyboard" : L"Type to search", text_.Get(), 28, y + 8, right - 28, kSearch - 12, colour(grey));
-            else put(v.search + L"|", text_.Get(), 28, y + 8, right - 28, kSearch - 12, colour(white));
-            y += kSearch;
+            box(x - 8, kTop, inner + 16, 32, 10, colour(base, 0.85f));
+            ring(x - 8, kTop, inner + 16, 32, 10, 1, colour(v.search.empty() ? line : accent));
+            put(L"\xE721", signs_.Get(), x + 4, kTop, 20, 32, colour(v.search.empty() ? grey : accent));
+            if (v.search.empty()) put(pad ? L"Search with the keyboard" : L"Type to search", text_.Get(), x + 28, kTop - 1, inner - 40, 32, colour(grey));
+            else put(v.search + L"|", text_.Get(), x + 28, kTop - 1, inner - 40, 32, colour(white));
         }
-        if (v.rows.empty()) put(L"Nothing found", text_.Get(), 22, y, right, kRow, colour(grey));
-        if (v.lit) box(6, y + lit * kRow + 2, kWidth - 12, kRow - 4, 8, colour(orange));
+        // the rows
+        if (v.rows.empty()) put(L"Nothing found", text_.Get(), x, list, inner, kRow, colour(grey));
+        if (v.lit && !v.rows.empty()) {
+            float y = list + lit * kRow;
+            box(x - 10, y + 1, inner + 20, kRow - 2, 10, colour(accent, 0.13f));
+            ring(x - 10, y + 1, inner + 20, kRow - 2, 10, 1.5f, colour(accent));
+        }
         for (size_t i = 0; i < v.rows.size(); i++) {
             auto& r = v.rows[i];
-            float at = y + kRow * i;
-            bool on = std::fabs(lit - static_cast<float>(i)) < 0.5f && v.lit;
-            float room = right - 22;
+            float y = list + kRow * static_cast<float>(i), room = inner;
+            bool on = v.lit && std::fabs(lit - static_cast<float>(i)) < 0.5f;
             if (r.kind == 's') {
-                put(L"\x203A", name_.Get(), right - 12, at - 1, 12, kRow, colour(on ? dark : grey), true);
+                put(L"\x203A", title_.Get(), right - 12, y - 3, 12, kRow, colour(on ? accent : grey), true);
                 room -= 22;
             } else if (r.kind == '0' || r.kind == '1') {
                 bool set = r.kind == '1';
-                box(right - 38, at + 10, 38, 20, 10, colour(on ? dark : set ? orange : 0x3A3D44));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(set ? right - 10 : right - 28, at + 20), 7, 7), colour(on ? (set ? orange : grey) : white));
-                room -= 50;
+                float ky = y + (kRow - 18) / 2;
+                box(right - 34, ky, 34, 18, 9, colour(set ? accent : lifted));
+                if (!set) ring(right - 34, ky, 34, 18, 9, 1, colour(0x6F8BA8));
+                box(right - (set ? 16 : 31), ky + 3, 12, 12, 6, colour(set ? white : soft));
+                room -= 46;
             }
-            float detail = 0;
-            if (!r.detail.empty()) {
-                ComPtr<IDWriteTextLayout> layout;
-                DWRITE_TEXT_METRICS m{};
-                if (SUCCEEDED(write_->CreateTextLayout(r.detail.c_str(), static_cast<UINT32>(r.detail.size()), small_.Get(), 190, kRow, &layout)) && SUCCEEDED(layout->GetMetrics(&m)))
-                    detail = std::min(190.0f, m.widthIncludingTrailingWhitespace + 4);
-                put(r.detail, small_.Get(), 22 + room - detail, at, detail, kRow, colour(on ? dark : grey), true);
-                detail += 10;
-            }
-            put(r.label, text_.Get(), 22, at - 1, room - detail, kRow, colour(on ? dark : white));
+            float detail = r.detail.empty() ? 0 : wide(r.detail, small_.Get(), 150);
+            if (detail) put(r.detail, small_.Get(), x + room - detail, y, detail, kRow, colour(on ? white : grey), true);
+            put(r.label, name_.Get(), x, y - 1, room - detail - 10, kRow, colour(on ? white : soft));
         }
-        y += kRow * std::max<size_t>(v.rows.size(), 1);
-        target_->FillRectangle(D2D1::RectF(18, y + 4, right, y + 5), colour(0x2A2D33));
-        put(v.description, small_.Get(), 18, y + 8, right - 18, kAbout - 10, colour(0xC9CBD0));
-        y += kAbout;
-        put(pad ? L"D-pad  move     \x2715 / A  choose     \x25CB / B  back     L1  R1  page" : L"\x2191 \x2193  move     Enter  choose     Backspace  back     PgUp  PgDn  page", small_.Get(), 18, y - 4,
-            right - 18, kFoot, colour(grey));
+        // what the row is about, or what just happened
+        box(x - 10, about, inner + 20, kAbout, 14, colour(base, 0.85f));
+        ring(x - 10, about, inner + 20, kAbout, 14, 1, colour(v.notice.empty() ? line : accent));
+        if (!v.notice.empty()) write(v.notice, x + 4, about + 13, inner - 8, kAbout - 16, colour(white));
+        else write(v.description, x + 4, about + 13, inner - 8, kAbout - 16, colour(soft));
+        // the keys
+        float kx = x - 8;
+        auto key = [&](const wchar_t* cap, const wchar_t* does) {
+            float w = std::max(22.0f, wide(cap, over_.Get(), 200) + 12), d = wide(does, small_.Get(), 200);
+            ring(kx, foot + 8, w, 20, 6, 1, colour(0x6F8BA8));
+            put(cap, over_.Get(), kx, foot + 7, w, 20, colour(white), false, true);
+            put(does, small_.Get(), kx + w + 5, foot + 7, d + 4, 21, colour(grey));
+            kx += w + d + 13;
+        };
+        if (pad) {
+            key(L"\x2190 \x2192", L"tab");
+            key(L"\x2191 \x2193", L"move");
+            key(L"\x2715/A", L"choose");
+            key(L"\x25CB/B", v.inside ? L"back" : L"close");
+            key(L"L1 R1", L"page");
+        } else {
+            key(L"\x2190 \x2192", L"tab");
+            key(L"\x2191 \x2193", L"move");
+            key(L"Enter", L"choose");
+            key(L"Esc", v.inside ? L"back" : L"close");
+            key(L"PgDn", L"page");
+        }
         if (FAILED(target_->EndDraw())) {
             target_.Reset();
             return false;
@@ -822,14 +907,19 @@ public:
         if (FAILED(bitmap_->CopyPixels(&all, width_ * 4, static_cast<UINT>(bytes), static_cast<BYTE*>(picture->data)))) return false;
         picture->width = width_;
         picture->height = height_;
-        picture->left = static_cast<UINT>(36 * scale);
-        picture->top = static_cast<UINT>(28 * scale);
+        picture->number = ++paintings_;
+        // at the right, as Suspect's: the car, the map and the messages stay in view
+        UINT margin = static_cast<UINT>(kMargin * scale), outWidth = g_outWidth;
+        picture->left = outWidth > width_ + margin ? outWidth - width_ - margin : 0;
+        picture->top = outHeight > height_ + margin ? margin : 0;
         std::lock_guard<std::mutex> lock(g_pictureLock);
         g_picture = picture;
         g_shown.store(true, std::memory_order_release);
         return true;
     }
 
+    UINT width() const { return width_; }
+    UINT height() const { return height_; }
     void hide() {
         g_shown = false;
         std::lock_guard<std::mutex> lock(g_pictureLock);
@@ -843,11 +933,12 @@ constexpr uint16_t kPadMenu = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN 
                               XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
 constexpr uint16_t kPadOpens = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;
 const std::pair<int, int> kPadKeys[] = {{XINPUT_GAMEPAD_DPAD_UP, VK_UP},  {XINPUT_GAMEPAD_DPAD_DOWN, VK_DOWN},          {XINPUT_GAMEPAD_A, VK_RETURN},
-                                             {XINPUT_GAMEPAD_B, VK_ESCAPE},    {XINPUT_GAMEPAD_LEFT_SHOULDER, VK_PRIOR}, {XINPUT_GAMEPAD_RIGHT_SHOULDER, VK_NEXT}};
+                                             {XINPUT_GAMEPAD_B, VK_ESCAPE},    {XINPUT_GAMEPAD_LEFT_SHOULDER, VK_PRIOR},  {XINPUT_GAMEPAD_RIGHT_SHOULDER, VK_NEXT},
+                                             {XINPUT_GAMEPAD_DPAD_LEFT, VK_LEFT}, {XINPUT_GAMEPAD_DPAD_RIGHT, VK_RIGHT}};
 
 bool menuKey(int vk) {
     switch (vk) {
-        case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT: case VK_RETURN: case VK_ESCAPE: case VK_BACK: case VK_PRIOR: case VK_NEXT:
+        case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT: case VK_RETURN: case VK_ESCAPE: case VK_BACK: case VK_PRIOR: case VK_NEXT: case VK_TAB:
         case VK_NUMPAD0: case VK_NUMPAD2: case VK_NUMPAD5: case VK_NUMPAD8: return true;
         default: return false;
     }
@@ -920,6 +1011,8 @@ DWORD WINAPI overlayThread(void*) {
                 pad = padChord && !padChordWas;
                 bool was = open;
                 open = g_ui.toggle() != 0;
+                static int told = 0;
+                if (told++ < 6) vcsLog(L"overlay: the menu is %s with the %s", open ? L"opened" : was ? L"closed" : L"asked for, but the player isn't in the game,", pad ? L"controller" : L"keyboard");
                 if (open && !was) {
                     g_ui.pad(pad);
                     // what is held now was not pressed for the menu
@@ -933,7 +1026,7 @@ DWORD WINAPI overlayThread(void*) {
             };
             for (int vk = 8; vk < 256; vk++) {
                 bool ours = menuKey(vk) || (view.searches && typedKey(vk));
-                if (ours && keys[vk].press(keyDown(vk), repeats(vk), now)) driven(false), g_ui.key(vk, shift);
+                if (ours && keys[vk].press(keyDown(vk), repeats(vk), now) && !alt) driven(false), g_ui.key(vk, shift);
             }
             for (size_t i = 0; i < std::size(kPadKeys); i++) {
                 int vk = kPadKeys[i].second;
@@ -947,7 +1040,7 @@ DWORD WINAPI overlayThread(void*) {
             open = readView(&view);
             painted = 0;
             // another page: the highlight is there at once
-            if (open && view.title != page) page = view.title, lit = static_cast<float>(view.lit - 1);
+            if (open && view.title + std::to_wstring(view.tab) != page) page = view.title + std::to_wstring(view.tab), lit = static_cast<float>(view.lit - 1);
         }
         seen = version;
         if (!open) {

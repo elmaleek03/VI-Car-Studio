@@ -6,7 +6,7 @@
     <RootNamespace>GTA6TechStudio</RootNamespace>
     <AssemblyName>vi-car-studio</AssemblyName>
     <!-- the Windows version it is made from, and a number that goes up with each package of this app (CHANGELOG.md, git tag v<version>) -->
-    <Version>0.3.2-linux.1</Version>
+    <Version>0.3.3-linux.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -25,9 +25,10 @@
     <Compile Include="../VICarStudio/Views/FileViews.cs" LinkBase="Shared/Views" />
     <AvaloniaResource Include="../VICarStudio/Assets/logo.png" Link="Assets/logo.png" />
     <Content Include="../VICarStudio/Assets/logo.png" Link="Assets/logo.png" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(Tools)vicerpf;$(Tools)gta6ts-core;$(Tools)libvice_city_studio.so" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(Tools)vicerpf;$(Tools)gta6ts-core;$(Tools)libvice_city_studio.so;$(Tools)libvice_city_studio_trainer.so" LinkBase="tools" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(Tools)windows/vicerpf_mods.dll;$(Tools)windows/vicerpf.exe" LinkBase="tools/windows" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../pengvin/loader/mod.toml" Link="tools/mod.toml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../pengvin/trainer/mod.toml" Link="tools/trainer/mod.toml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../data/vehicles/*" LinkBase="data/vehicles" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../data/names.txt;../../data/license-plates.txt" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

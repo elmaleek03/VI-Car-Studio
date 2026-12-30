@@ -100,7 +100,8 @@ impl Rates {
 
 static RATES: sys::Mutex<Rates> = sys::Mutex::new(Rates::new());
 
-fn maybe_tick() {
+/// What a host that hooks the command itself runs before the game's own code, when a script calls it.
+pub fn maybe_tick() {
     let tick = TICK.load(Ordering::Acquire);
     if tick == 0 {
         return;
@@ -203,6 +204,10 @@ mod imp {
         let base = crate::hooks::game_base();
         if base == 0 {
             return Err(String::from("not linked"));
+        }
+        if win32::hosted() {
+            TICK.store(tick as usize, Ordering::Release);
+            return Ok("the host hooks the command");
         }
         let entry = base + g::SCRIPT_TICK_NATIVE.rva as usize;
         let head = core::slice::from_raw_parts(entry as *const u8, g::SCRIPT_TICK_PROLOGUE);

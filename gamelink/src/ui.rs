@@ -10,8 +10,10 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use zrox::host::Mutex;
-use zrox::menu::{Event, Input, Menu, MenuHandler, Page, RowKind};
+use zrox::menu::{Event, Input, Menu, Page, RowKind};
 use zrox::{Game, Key};
+
+use crate::spawner::Spawner;
 
 /// The overlay draws: the loader said so before the mod registered.
 static OUTSIDE: AtomicBool = AtomicBool::new(false);
@@ -25,8 +27,13 @@ static UI: Mutex<Ui> = Mutex::new(Ui::new());
 
 struct Ui {
     menu: Menu,
-    /// The first page, as it would open now. None until the player is in the game.
-    home: Option<Page>,
+    /// The categories, each as the player left it. None until they are in the game.
+    tabs: Vec<Page>,
+    tab: usize,
+    /// The car the player is in.
+    car: String,
+    /// When that is looked at again (ms).
+    look: u64,
     /// What was chosen and waits for the tick.
     chosen: Vec<Event>,
     /// What was pressed after that and depends on what comes of it.
@@ -36,17 +43,38 @@ struct Ui {
 
 impl Ui {
     const fn new() -> Self {
-        Self { menu: Menu::new(), home: None, chosen: Vec::new(), later: Vec::new(), notice: String::new() }
+        Self { menu: Menu::new(), tabs: Vec::new(), tab: 0, car: String::new(), look: 0, chosen: Vec::new(), later: Vec::new(), notice: String::new() }
     }
 
     fn toggle(&mut self) -> bool {
         self.later.clear();
         if self.menu.is_open() {
+            self.leave();
             self.menu.close();
-        } else if let Some(home) = &self.home {
-            self.menu.open(home.clone());
+        } else if let Some(page) = self.tabs.get(self.tab) {
+            self.menu.open(page.clone());
         }
         self.menu.is_open()
+    }
+
+    /// Keeps the category as it is now: its switches, its search and the row.
+    fn leave(&mut self) {
+        if let (Some(kept), Some(page)) = (self.tabs.get_mut(self.tab), self.menu.page()) {
+            if kept.id == page.id {
+                *kept = page.clone();
+            }
+        }
+    }
+
+    /// The next category, or the one before. Not while something chosen in this one is on its way.
+    fn turn(&mut self, back: bool) {
+        let n = self.tabs.len();
+        if n == 0 || !self.menu.is_open() || !self.chosen.is_empty() {
+            return;
+        }
+        self.leave();
+        self.tab = (self.tab + if back { n - 1 } else { 1 }) % n;
+        self.menu.open(self.tabs[self.tab].clone());
     }
 
     fn press(&mut self, input: Input) {
@@ -56,6 +84,13 @@ impl Ui {
             Input::Erase => self.menu.page().and_then(|p| p.search.as_ref()).is_some_and(|s| !s.is_empty()),
             _ => false,
         };
+        // Backspace closes no menu
+        if input == Input::Erase && !typing && self.menu.page().map(|p| p.id) == self.tabs.get(self.tab).map(|p| p.id) {
+            return;
+        }
+        if input == Input::Back {
+            self.leave();
+        }
         let searching = self.chosen.iter().all(|e| matches!(e, Event::Search { .. }));
         if !moves && !self.chosen.is_empty() && !(typing && searching && self.later.is_empty()) {
             self.later.push(input);
@@ -80,9 +115,17 @@ impl Ui {
             any = true;
             let event = self.chosen.remove(0);
             let open = self.menu.is_open();
-            run(&mut self.menu, event);
             if !open {
-                // closed since: a page that comes now doesn't open it again
+                // closed since: a search still has to reach the rows of its page
+                if let Some(page) = self.tabs.get(self.tab) {
+                    self.menu.open(page.clone());
+                }
+            }
+            // the rows of a page and what the trainer takes them for change together, so the category is kept before and after
+            self.leave();
+            run(&mut self.menu, event);
+            self.leave();
+            if !open {
                 self.menu.close();
             }
             while self.chosen.is_empty() && !self.later.is_empty() {
@@ -108,7 +151,9 @@ impl Ui {
         };
         let number = |n: usize| alloc::format!("{n}");
         line(&mut out, &[&v.title, if v.search.is_some() { "1" } else { "0" }, v.search.as_deref().unwrap_or(""), &number(v.position), &number(v.count),
-            &number(v.highlighted.map_or(0, |h| h + 1)), &v.description, &self.notice]);
+            &number(v.highlighted.map_or(0, |h| h + 1)), &v.description, &self.notice, &number(self.tab),
+            &self.tabs.iter().map(|t| t.title.as_str()).collect::<Vec<_>>().join("|"), &self.car,
+            if self.menu.page().map(|p| p.id) == self.tabs.get(self.tab).map(|p| p.id) { "0" } else { "1" }]);
         for r in &v.rows {
             let kind = match r.kind {
                 RowKind::Action => "a",
@@ -131,7 +176,7 @@ pub fn drawn_outside() -> bool {
 }
 
 /// Inside the game's tick.
-pub fn step(g: &Game<'_>, handler: &mut impl MenuHandler) {
+pub fn step(g: &Game<'_>, trainer: &mut Spawner) {
     READY.store(true, Ordering::Release);
     let mut ui = UI.lock();
     let open = ui.menu.is_open();
@@ -140,18 +185,21 @@ pub fn step(g: &Game<'_>, handler: &mut impl MenuHandler) {
     if open {
         zrox::keep_menu_buttons(PAD.load(Ordering::Relaxed));
     }
-    let any = ui.work(|menu, event| {
-        // it tells the player itself what went wrong
-        let _ = handler.event(g, menu, event);
-    });
-    let first = ui.home.is_none();
-    if any || first {
-        // its switches as they are now
-        ui.home = handler.open(g).ok();
+    let first = ui.tabs.is_empty();
+    if first {
+        ui.tabs = trainer.tabs(g);
     }
+    let any = ui.work(|menu, event| trainer.chose(g, menu, event));
     let now = g.now_ms();
+    let mut told = false;
+    if open && now >= ui.look {
+        ui.look = now + 500;
+        let car = trainer.car_name(g);
+        told = car != ui.car;
+        ui.car = car;
+    }
     let notice = if open { zrox::menu::notice(now).unwrap_or_default() } else { String::new() };
-    let told = notice != ui.notice;
+    told |= notice != ui.notice;
     ui.notice = notice;
     drop(ui);
     if !open {
@@ -185,6 +233,12 @@ pub extern "C" fn vcs_ui_toggle() -> u32 {
 #[no_mangle]
 pub extern "C" fn vcs_ui_key(vk: u32, shift: u32) {
     if !READY.load(Ordering::Acquire) {
+        return;
+    }
+    // Tab and the arrows to the sides: another category
+    if matches!(vk, 0x09 | 0x25 | 0x27) {
+        UI.lock().turn(vk == 0x25 || (vk == 0x09 && shift != 0));
+        changed();
         return;
     }
     let Some(input) = Key::ALL.iter().find(|k| u32::from(k.vk()) == vk).and_then(|&k| Input::from_key(k, shift != 0)) else { return };
@@ -226,7 +280,7 @@ mod tests {
 
     fn ui() -> Ui {
         let mut ui = Ui::new();
-        ui.home = Some(Page::new(0, "Main", alloc::vec![Row::submenu("List").detail("2"), Row::toggle("Get\tin", true)]));
+        ui.tabs = alloc::vec![Page::new(0, "Main", alloc::vec![Row::submenu("List").detail("2"), Row::toggle("Get\tin", true)]), Page::new(7, "Other", alloc::vec![Row::action("x")])];
         ui
     }
     fn sub(menu: &mut Menu) {
@@ -239,7 +293,7 @@ mod tests {
         assert!(!none.toggle() && none.text().is_empty());
         let mut ui = ui();
         assert!(ui.toggle());
-        assert_eq!(ui.text(), "Main\t0\t\t1\t2\t1\t\t\ns\tList\t2\n1\tGet in\t\n");
+        assert_eq!(ui.text(), "Main\t0\t\t1\t2\t1\t\t\t0\tMain|Other\t\t0\ns\tList\t2\n1\tGet in\t\n");
         assert!(!ui.toggle() && ui.text().is_empty());
     }
 
@@ -258,6 +312,57 @@ mod tests {
         assert!(ui.work(|menu, e| { if seen.is_empty() { sub(menu) } seen.push(e) }));
         assert_eq!(seen, [Event::Selected { page: 0, row: 0 }, Event::Selected { page: 1, row: 0 }]);
         assert!(!ui.work(|_, _| panic!("nothing is left")));
+    }
+
+    #[test]
+    fn a_category_is_as_it_was_left() {
+        let mut ui = ui();
+        ui.toggle();
+        ui.press(Input::Down);
+        ui.press(Input::Select);
+        ui.work(|_, _| {});
+        ui.turn(false);
+        assert_eq!(ui.menu.page().unwrap().id, 7);
+        ui.press(Input::Erase);
+        assert!(ui.menu.is_open(), "Backspace doesn't close it");
+        ui.turn(true);
+        let page = ui.menu.page().unwrap();
+        assert_eq!((page.id, page.selected(), page.rows[1].kind), (0, 1, RowKind::Toggle(false)));
+        // and after it was closed
+        ui.toggle();
+        ui.toggle();
+        assert_eq!(ui.menu.page().unwrap().selected(), 1);
+        ui.press(Input::Select);
+        ui.turn(false);
+        assert_eq!(ui.menu.page().unwrap().id, 0, "what was chosen comes first");
+    }
+
+    #[test]
+    fn a_search_is_kept_with_its_rows() {
+        let found = |menu: &mut Menu, event: Event| match event {
+            Event::Search { .. } => menu.page_mut().unwrap().set_rows(alloc::vec![Row::action("found")]),
+            Event::Selected { .. } => menu.push(Page::new(9, "Wheels", alloc::vec![Row::action("w")])),
+            _ => {}
+        };
+        // closed on the page after it, then closed before the game took the search
+        for early in [false, true] {
+            let mut ui = Ui::new();
+            ui.tabs = alloc::vec![Page::new(3, "All", alloc::vec![Row::action("a"), Row::action("b")]).with_search()];
+            ui.toggle();
+            ui.press(Input::Char('f'));
+            if !early {
+                ui.work(found);
+                ui.press(Input::Select);
+                ui.work(found);
+                assert_eq!(ui.menu.page().unwrap().id, 9);
+            }
+            ui.toggle();
+            ui.work(found);
+            assert!(!ui.menu.is_open());
+            ui.toggle();
+            let page = ui.menu.page().unwrap();
+            assert_eq!((page.id, page.rows.len(), page.rows[0].label.as_str()), (3, 1, "found"));
+        }
     }
 
     #[test]

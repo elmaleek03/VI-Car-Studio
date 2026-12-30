@@ -59,25 +59,24 @@ A **setup** is the wheels as you see them, under a name: rim, tyre, colours, siz
 1. Make the wheels, then choose **Setups**, type a name and **Save setup**.
 2. Make the next one, or press **Reset** if the car should otherwise keep the game's wheels: what is on it when you install goes on all its versions.
 3. **Install in game** and start the game.
-4. Press **F2** and choose **My wheel setups**. The car is made with those wheels: nothing of the game's tuning shops is used.
+4. Press **F2** and go to the tab **Setups**. The car is made with those wheels: nothing of the game's tuning shops is used.
 
-The rest of the menu:
+The other tabs, at the top of the menu:
 
-- **New cars** and **All vehicles**: your [new cars](18-add-on-vehicles.md) and every vehicle of the game, with a search. When there is a choice you are asked which wheels: your setups of that car first, then the game's versions by number, which differ in wheels, paint and trim. **Any game version** leaves it to chance.
-- **Wheels of this car**: makes the car you are in again with the wheels you choose, and takes the old one away.
-- **Immune car**: no damage and no burst tyres, on every car you get into, until you switch it off.
-- **Repair**, and **Reset**, which also stops the car and puts it on its wheels.
-- **Get in** seats you in a new car, **Replace the last one** takes the car before away, and **Remove the last one** does so at once.
+- **Vehicles** and **New cars**: every vehicle of the game, and your [new cars](18-add-on-vehicles.md). Type to search the vehicles. When there is a choice you are asked which wheels: your setups of that car first, then the game's versions by number, which differ in wheels, paint and trim. **Any game version** leaves it to chance.
+- **This car**: **Wheels of this car** makes the car you are in again with the wheels you choose, and takes the old one away. **Immune car**: no damage and no burst tyres, on every car you get into, until you switch it off. **Repair**, and **Reset**, which also stops the car and puts it on its wheels.
+- **Options**: **Get in** seats you in a new car, **Replace the last one** takes the car before away, and **Remove the last one** does so at once.
 
-- Move with the arrows, choose with Enter, go back with Backspace or Esc, turn the page with Page Up and Page Down. Hold a key to keep moving.
-- On a controller, RB (R1) with left on the D-pad opens and closes it. The D-pad moves, A (✕) chooses, B (○) goes back, LB and RB (L1 and R1) turn the page. PlayStation controllers are read directly.
+- Up and down move, left and right (or Tab) change the tab, Enter chooses, Esc goes back, Page Up and Page Down turn the page. Hold a key to keep moving.
+- On a controller, RB (R1) with left on the D-pad opens and closes it. Up and down on the D-pad move, left and right change the tab, LB and RB (L1 and R1) turn the page, A (✕) chooses, B (○) goes back. PlayStation controllers are read directly.
 - It is drawn over the game's picture. If it looks like the game's own menus and is slow, the overlay didn't start: `vicerpf_mods.log` in your mods folder says why, in the lines with `overlay`.
 - The menu is there once any mod is installed with VICS. After installing, start the game again.
 - Another key: write its name, such as `F7` or `Ctrl+F2`, or `none` for no key, into `menu-key.txt` in the folder `vcs` of your mods folder.
 - A setup is only the wheels. The rest of the car is as your installed mods have it, also when it was converted in another mod.
 - For a setup of a [new car](18-add-on-vehicles.md), open that car in the Part Editor and save the setup on its **Wheels** tab. One saved for the game car it is built on makes the game car.
 - If you take an imported rim out of the mod, setups with it get the game's own rim in its place.
-- It needs a Windows launcher. PengVIn on Linux can't show the menu, and a mod exported as one file doesn't bring it.
+- In PengVIn on Linux the menu is a mod of its own, **VICS - Car trainer** on the Mods page. *Install mod loader* in Game Setup brings it. Its key is changed under PengVIn's Hotkeys, not with `menu-key.txt`. It lists the setups of mods installed with the VICS app.
+- A mod exported as one file doesn't bring the menu.
 - The menu and its cars have **not been tried in the running game yet**.
 
 ## What to know

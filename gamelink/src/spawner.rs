@@ -40,6 +40,11 @@ const SETUPS: u32 = 1;
 const CARS: u32 = 2;
 const ALL: u32 = 3;
 const WHEELS: u32 = 4;
+/// Categories of the overlay (ui.rs) with rows of the first page: which.
+const CAR: u32 = 5;
+const SPAWNING: u32 = 6;
+const CAR_ROWS: [usize; 4] = [row::THIS_CAR, row::IMMUNE, row::REPAIR, row::RESET];
+const SPAWNING_ROWS: [usize; 3] = [row::GET_IN, row::REPLACE, row::REMOVE];
 
 /// The rows of the first page.
 mod row {
@@ -141,7 +146,7 @@ struct Shared {
     guarded: RefCell<Vec<Guarded>>,
 }
 
-struct Spawner {
+pub struct Spawner {
     setups: Vec<Setup>,
     cars: Vec<NewCar>,
     /// Every vehicle with its label, read when it is first needed, and which of them the page shows.
@@ -197,6 +202,48 @@ pub fn register(m: &mut Mod) {
 pub const STYLE: &str = "name=VICS\ntag=VI Car Studio\naccent=FF8A2A\naccent_dark=B85A10\nbanner_top=17191D\nbanner_bottom=0B0C0E\npanel=0B0C0E\nhighlight=FF8A2A\ntext_highlight=0B0C0E";
 
 impl Spawner {
+    /// The overlay's categories.
+    pub fn tabs(&mut self, g: &Game<'_>) -> Vec<Page> {
+        self.know_all(g);
+        let main = self.main();
+        let some = |rows: &[usize]| rows.iter().map(|&i| main.rows[i].clone()).collect();
+        let all = self.find("");
+        alloc::vec![
+            Page::new(ALL, "Vehicles", all).with_search(),
+            Page::new(SETUPS, "Setups", self.setup_rows()),
+            Page::new(CARS, "New cars", self.car_rows()),
+            Page::new(CAR, "This car", some(&CAR_ROWS)),
+            Page::new(SPAWNING, "Options", some(&SPAWNING_ROWS)),
+        ]
+    }
+
+    /// What was chosen in the overlay. It tells the player itself what went wrong.
+    pub fn chose(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) {
+        let on_main = |page: u32, row: usize| match page {
+            CAR => (MAIN, CAR_ROWS.get(row).copied().unwrap_or(usize::MAX)),
+            SPAWNING => (MAIN, SPAWNING_ROWS.get(row).copied().unwrap_or(usize::MAX)),
+            _ => (page, row),
+        };
+        let event = match event {
+            Event::Selected { page, row } => { let (page, row) = on_main(page, row); Event::Selected { page, row } }
+            Event::Toggled { page, row, on } => { let (page, row) = on_main(page, row); Event::Toggled { page, row, on } }
+            other => other,
+        };
+        let _ = self.event(g, menu, event);
+    }
+
+    /// The car the player is in, or nothing.
+    pub fn car_name(&self, g: &Game<'_>) -> String {
+        current(g).ok().flatten().and_then(|c| c.model().ok()).map_or_else(String::new, |m| self.name_of(m))
+    }
+
+    fn name_of(&self, model: Model) -> String {
+        match self.cars.iter().find(|c| name64(&c.name) == model.hash()) {
+            Some(c) => c.name.clone(),
+            None => self.all.iter().find(|m| m.1.hash() == model.hash()).map_or_else(|| "This car".into(), |m| m.0.clone()),
+        }
+    }
+
     fn main(&self) -> Page {
         // in the order of `row`
         Page::new(MAIN, "Car trainer", alloc::vec![
@@ -217,20 +264,20 @@ impl Spawner {
         if self.setups.is_empty() {
             return alloc::vec![Row::action("None yet").description("Save one in VICS: Wheels, then Setups")];
         }
-        self.setups.iter().map(|s| Row::action(s.name.clone()).detail(s.vehicle.clone())).collect()
+        self.setups.iter().map(|s| Row::action(s.name.clone()).detail(s.vehicle.clone()).description("Makes this car with the wheels and stance you saved in VICS")).collect()
     }
 
     fn car_rows(&self) -> Vec<Row> {
         if self.cars.is_empty() {
             return alloc::vec![Row::action("None yet").description("Tick \"Add it as a new car\" in VICS")];
         }
-        self.cars.iter().map(|c| Row::action(c.name.clone()).detail(c.donor.clone())).collect()
+        self.cars.iter().map(|c| Row::action(c.name.clone()).detail(c.donor.clone()).description("A car you added to the game. Choose it, then its wheels")).collect()
     }
 
     /// Those whose label holds every word of `text`.
     fn find(&mut self, text: &str) -> Vec<Row> {
         self.shown = matching(self.all.iter().map(|a| a.0.as_str()), text);
-        self.shown.iter().map(|&i| Row::action(self.all[i].0.clone())).collect()
+        self.shown.iter().map(|&i| Row::action(self.all[i].0.clone()).description("Choose it, then its wheels: your setups first, then the game's versions")).collect()
     }
 
     /// The game's versions of a vehicle. A new car has its donor's, under names of its own.
@@ -245,6 +292,8 @@ impl Spawner {
     fn know_all(&mut self, g: &Game<'_>) {
         if self.all.is_empty() {
             self.all = g.vehicle_models().iter().map(|m| (m.label(), m.model)).collect();
+            // to be found by eye: the game has them in no order
+            self.all.sort_by_key(|m| m.0.to_lowercase());
         }
     }
 
@@ -252,10 +301,7 @@ impl Spawner {
         let Some(car) = driven(g)? else { return Ok(()) };
         let (model, handle) = (car.model()?, car.entity().handle()?);
         self.know_all(g);
-        let label = match self.cars.iter().find(|c| name64(&c.name) == model.hash()) {
-            Some(c) => c.name.clone(),
-            None => self.all.iter().find(|m| m.1.hash() == model.hash()).map_or_else(|| "This car".into(), |m| m.0.clone()),
-        };
+        let label = self.name_of(model);
         self.choose(g, menu, label, model, Some(handle))
     }
 

@@ -36,10 +36,11 @@ void check(bool ok, const char* what) {
 }
 
 std::atomic<bool> g_on{false};
-std::atomic<int> g_row{0};
+std::atomic<int> g_row{0}, g_tab{0};
+std::atomic<bool> g_inside{false};
 size_t menuText(char* out, size_t room) {
     int row = g_row;
-    std::string s = "All vehicles\t1\tgt\t" + std::to_string(row + 1) + "\t339\t" + std::to_string(row + 1) + "\tThe wheels and stance you saved in VICS\tStreet, low: it is there\n";
+    std::string s = "All vehicles\t1\tgt\t" + std::to_string(row + 1) + "\t339\t" + std::to_string(row + 1) + "\tThe wheels and stance you saved in VICS\tStreet, low: it is there\t" + std::to_string(g_tab) + "\tVehicles|Setups|New cars|This car|Options\tKarin Growler\t" + (g_inside ? "1" : "0") + "\n";
     s += "s\tMy wheel setups\t12\ns\tNew cars\t3\n1\tImmune car\t\n0\tReplace the last one\t\na\tRepair\t\na\tKarin gt86vi with a name that is far too long to fit into the row it is in\tgrowler\na\t\xC3\x89l\xC3\xA8ve\tmine\n";
     if (s.size() > room) return 0;
     memcpy(out, s.data(), s.size());
@@ -238,7 +239,7 @@ void wholeThread(Screen& s) {
     pass(60);
     g_pad = vcs::kPadOpens;
     pass(60);
-    check(g_open && !g_presses[VK_NEXT], "RB and left on the D-pad open it, and press nothing in it");
+    check(g_open && !g_presses[VK_NEXT] && !g_presses[VK_RIGHT] && !g_presses[VK_PRIOR], "RB and left on the D-pad open it, and press nothing in it");
     g_pad = 0;
     pass(60);
     g_pad = XINPUT_GAMEPAD_A;
@@ -246,6 +247,14 @@ void wholeThread(Screen& s) {
     XINPUT_STATE x{};
     vcs::hkXInput(0, &x);
     check(g_presses[VK_RETURN] == 1 && !x.Gamepad.wButtons, "A chooses, and the game doesn't get it");
+    g_pad = 0;
+    pass(60);
+    g_pad = XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    pass(60);
+    check(g_presses[VK_NEXT] == 1, "RB turns the page");
+    g_pad = XINPUT_GAMEPAD_DPAD_RIGHT;
+    pass(60);
+    check(g_presses[VK_RIGHT] == 1, "right on the D-pad shows the next category");
     g_pad = 0;
     pass(60);
     vcs::g_playStation[2] = XINPUT_GAMEPAD_B;
@@ -303,7 +312,14 @@ int wmain(int argc, wchar_t** argv) {
         s.format = way.format;
         ComPtr<IDXGIFactory4> factory;
         CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
-        if (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device)))) {
+        // the fast card, as games take it: what hangs an NVIDIA one may pass on another
+        ComPtr<IDXGIFactory6> six;
+        ComPtr<IDXGIAdapter1> fast;
+        if (SUCCEEDED(factory.As(&six))) six->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&fast));
+        DXGI_ADAPTER_DESC1 about{};
+        if (fast) fast->GetDesc1(&about);
+        printf("       on %ls\n", about.Description);
+        if (FAILED(D3D12CreateDevice(fast.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device)))) {
             ComPtr<IDXGIAdapter> warp;
             factory->EnumWarpAdapter(IID_PPV_ARGS(&warp));
             D3D12CreateDevice(warp.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device));
@@ -340,12 +356,13 @@ int wmain(int argc, wchar_t** argv) {
         vcs::g_ui.view = menuText;
         vcs::View v;
         g_row = 0;
-        check(vcs::readView(&v) && v.rows.size() == 7 && v.searches && v.search == L"gt" && v.rows[2].kind == '1', "the menu's text reads");
+        check(vcs::readView(&v) && v.rows.size() == 7 && v.tabs.size() == 5 && v.tab == 0 && v.car == L"Karin Growler" && !v.inside && v.searches && v.search == L"gt" && v.rows[2].kind == '1', "the menu's text reads");
         check(painter.paint(v, 0, false, s.height), "the menu is painted");
         auto shown = s.read();
         size_t pixel = shown.size() / (s.width * s.height), changed = 0;
         for (size_t i = 0; i < shown.size(); i += pixel) changed += memcmp(&shown[i], &plain[i], pixel) != 0;
-        check(changed > 150000 && changed < 400000, "the menu is on the picture, and only there");
+        size_t whole = static_cast<size_t>(painter.width()) * painter.height();
+        check(changed > whole * 7 / 10 && changed <= whole, "the menu is on the picture, and only there");
         if (!folder.empty() && pixel == 4 && way.format == DXGI_FORMAT_R8G8B8A8_UNORM) save(folder + (way.early ? L"\\keys.png" : L"\\first.png"), s, shown);
         // moving through it, a new painting each picture
         LARGE_INTEGER a, b, f;
@@ -363,7 +380,13 @@ int wmain(int argc, wchar_t** argv) {
             s.show();
         }
         printf("       slowest: painting %.2f ms (on its own thread), laying it over a picture %.2f ms\n", paint, s.worst);
-        if (way.early && !folder.empty()) save(folder + L"\\pad.png", s, s.read());
+        if (way.early && !folder.empty()) {
+            g_inside = true, g_tab = 0, g_row = 5;
+            vcs::readView(&v);
+            painter.paint(v, 5, true, s.height);
+            save(folder + L"\\pad.png", s, s.read());
+            g_inside = false, g_tab = 0;
+        }
         painter.hide();
         check(s.read() == plain, "closed, nothing of it is left");
         s.worst = 0;
@@ -376,6 +399,31 @@ int wmain(int argc, wchar_t** argv) {
         s.show();
         check(vcs::g_outHeight == 720 && painter.paint(v, 0, true, 720), "it is painted for the new size");
         s.show();
+        if (!way.early) {
+            const UINT sizes[][2] = {{2560, 1440}, {1920, 1080}, {3840, 2160}, {3440, 1440}, {1366, 768}, {1280, 1024}, {1600, 900}, {2560, 1080}, {1281, 721}, {1080, 1920}, {800, 600}};
+            bool all = true;
+            for (auto& z : sizes) {
+                painter.hide();
+                s.show();
+                s.width = z[0], s.height = z[1];
+                s.run();
+                all = all && SUCCEEDED(s.chain->ResizeBuffers(3, z[0], z[1], way.format, 0));
+                s.show();
+                all = all && painter.paint(v, 1, false, z[1]);
+                for (int i = 0; i < 12; i++) s.show();
+                s.run();
+                HRESULT gone = s.device->GetDeviceRemovedReason();
+                if (gone != S_OK) printf("       %u x %u: %08lX\n", z[0], z[1], gone), all = false;
+                if (!folder.empty() && hooked && pixel == 4 && way.format == DXGI_FORMAT_R8G8B8A8_UNORM && (z[0] == 2560 || z[0] == 1280 || z[0] == 3440))
+                    save(folder + L"\\" + std::to_wstring(z[0]) + L"x" + std::to_wstring(z[1]) + L".png", s, s.read());
+            }
+            check(all, "the card lives through every size of picture");
+            painter.hide();
+            s.show();
+            s.width = 1280, s.height = 720;
+            s.run();
+            s.chain->ResizeBuffers(3, 1280, 720, way.format, 0);
+        }
         painter.hide();
         s.show();
         s.run();

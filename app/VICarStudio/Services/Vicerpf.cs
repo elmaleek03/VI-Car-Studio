@@ -498,7 +498,7 @@ public static class Vicerpf
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { App.Log($"mod loader not updated: {ex.Message}"); }
     }
 
-    /// <summary>Not for PengVIn, which can't run it.</summary>
+    /// <summary>Not for PengVIn, where the car trainer is a mod of its own that carries it (pengvin/trainer).</summary>
     public static void BringGameLink()
     {
         if (S.Host == RuntimeHost.PengVIn) return;
