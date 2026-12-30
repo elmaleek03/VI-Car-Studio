@@ -168,6 +168,7 @@ impl NativeMod for Trainer {
     const HAS_OVERLAY: bool = true;
     const HAS_KEY_LISTENER: bool = true;
     const HAS_GAMEPAD_LISTENER: bool = true;
+    const HAS_MOUSE_LISTENER: bool = true;
 
     fn init(host: Host) -> Result<Self, String> {
         *lock(&dll::LOG) = File::create(Path::new(host.data_dir()).join("gamelink.log")).ok();
@@ -264,6 +265,11 @@ impl NativeMod for Trainer {
             self.by_pad.store(false, Ordering::Relaxed);
         }
         lock(&self.keys).key(vk, down, modifiers, self.answers(), self.searches.load(Ordering::Acquire), now())
+    }
+
+    /// The game gets no mouse either while the menu is open.
+    fn on_mouse(&self, _: u8, _: i32, _: i32, _: i32) -> bool {
+        self.answers()
     }
 
     fn on_gamepad(&self, slot: u32, connected: bool, pad: &mut Pad) -> u32 {

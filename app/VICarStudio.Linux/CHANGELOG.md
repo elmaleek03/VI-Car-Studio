@@ -1,5 +1,11 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.4-linux.1 (2026-12-31)
+
+- **The game gets no input while the car trainer is open**: no walking, driving, camera or phone, from the keyboard, the mouse or a controller. Press **Install mod loader** in Game Setup to get it.
+- **No more scattered dots in the lamps of converted cars**: only bulbs, projectors, rings and rows of LEDs have a point of light now. Convert the car again and install it for that.
+- Not tried in the running game yet.
+
 ## 0.3.3-linux.1 (2026-12-31)
 
 - **The car trainer works in PengVIn**: F2, or R1 with left on the D-pad, opens the menu of the Windows version. It spawns your wheel setups, new cars and every vehicle, repairs, resets and makes the car immune.

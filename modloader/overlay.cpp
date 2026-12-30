@@ -470,6 +470,7 @@ bool hookScreen() {
 
 std::atomic<uint64_t> g_kept[4];
 std::atomic<uint16_t> g_padKept{0};
+constexpr int kEverything = 0;  // no key has this number: the mouse, the sticks and the triggers, while the menu is open
 
 bool kept(int vk) {
     vk &= 0xFF;
@@ -513,16 +514,28 @@ UINT WINAPI hkRawMany(PRAWINPUT data, PUINT size, UINT header) {
 }
 DWORD WINAPI hkXInput(DWORD user, XINPUT_STATE* s) {
     DWORD r = g_xinput(user, s);
-    if (r == ERROR_SUCCESS && s) s->Gamepad.wButtons &= ~g_padKept.load(std::memory_order_relaxed);
+    if (r == ERROR_SUCCESS && s) {
+        WORD buttons = s->Gamepad.wButtons & ~g_padKept.load(std::memory_order_relaxed);
+        if (kept(kEverything)) s->Gamepad = {};
+        s->Gamepad.wButtons = buttons;
+    }
     return r;
 }
 
-// A key's message becomes nothing before the game's window sees it. That it was let go is always told.
+bool mouseActs(UINT message) {
+    switch (message) {
+        case WM_MOUSEMOVE: case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL: case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+        case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK: case WM_XBUTTONDBLCLK: return true;
+        default: return false;
+    }
+}
+
+// The message of a key or the mouse becomes nothing before the game's window sees it. That something was let go is always told.
 LRESULT CALLBACK onMessage(int code, WPARAM w, LPARAM l) {
     auto m = reinterpret_cast<MSG*>(l);
     if (code == HC_ACTION && m) {
         bool down = m->message == WM_KEYDOWN || m->message == WM_SYSKEYDOWN;
-        if (down && kept(static_cast<int>(m->wParam))) m->message = WM_NULL;
+        if ((down && kept(static_cast<int>(m->wParam))) || (kept(kEverything) && mouseActs(m->message))) m->message = WM_NULL;
     }
     return CallNextHookEx(nullptr, code, w, l);
 }
@@ -929,8 +942,6 @@ public:
 
 // ---- the thread ----
 
-constexpr uint16_t kPadMenu = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B |
-                              XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
 constexpr uint16_t kPadOpens = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;
 const std::pair<int, int> kPadKeys[] = {{XINPUT_GAMEPAD_DPAD_UP, VK_UP},  {XINPUT_GAMEPAD_DPAD_DOWN, VK_DOWN},          {XINPUT_GAMEPAD_A, VK_RETURN},
                                              {XINPUT_GAMEPAD_B, VK_ESCAPE},    {XINPUT_GAMEPAD_LEFT_SHOULDER, VK_PRIOR},  {XINPUT_GAMEPAD_RIGHT_SHOULDER, VK_NEXT},
@@ -945,6 +956,11 @@ bool menuKey(int vk) {
 }
 bool typedKey(int vk) {
     return (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z') || vk == VK_SPACE || vk == VK_OEM_MINUS || vk == VK_OEM_PERIOD || vk == VK_OEM_COMMA || vk == VK_SUBTRACT || vk == VK_DECIMAL;
+}
+// What stays Windows' and other programs' while the menu is open: Alt+Tab, the Windows keys, the F keys, pictures of the screen, the sound's keys.
+bool passes(int vk) {
+    return vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN || (vk >= VK_F1 && vk <= VK_F24) || vk == VK_SNAPSHOT || vk == VK_CAPITAL ||
+           vk == VK_NUMLOCK || vk == VK_SCROLL || (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2);
 }
 bool repeats(int vk) { return vk == VK_UP || vk == VK_DOWN || vk == VK_PRIOR || vk == VK_NEXT || vk == VK_NUMPAD8 || vk == VK_NUMPAD2 || vk == VK_BACK; }
 
@@ -1060,19 +1076,18 @@ DWORD WINAPI overlayThread(void*) {
             if (height && (glides || painted != height) && painter.paint(view, lit, pad, height)) painted = height;
         }
         before = now;
-        // what the game doesn't get: the menu's keys while it is open, and after that until they are let go
+        // what the game doesn't get: everything while the menu is open, and after that what is held until it is let go
         bool any = false;
         for (int part = 0; part < 4; part++) {
             uint64_t bits = 0, old = g_kept[part].load(std::memory_order_relaxed);
             for (int bit = 0; bit < 64 && (open || old); bit++) {
                 int vk = part * 64 + bit;
-                bool ours = open && (menuKey(vk) || (view.searches && typedKey(vk)));
-                if (ours || ((old >> bit & 1) && keyDown(vk))) bits |= 1ull << bit;
+                if ((open && !passes(vk)) || ((old >> bit & 1) && keyDown(vk))) bits |= 1ull << bit;
             }
             any = any || bits;
             g_kept[part].store(bits, std::memory_order_relaxed);
         }
-        padWas = open ? kPadMenu : static_cast<uint16_t>(padWas & held);
+        padWas = open ? 0xFFFF : static_cast<uint16_t>(padWas & held);
         g_padKept.store(padWas, std::memory_order_relaxed);
         if (any && !messages && g_window.load()) {
             DWORD thread = GetWindowThreadProcessId(g_window, nullptr);
@@ -1143,6 +1158,15 @@ bool playStationButtons(uint16_t product, const uint8_t* r, size_t size, uint16_
 
 void quietRaw(void* report, size_t size, bool (*isKept)(int vk)) {
     auto r = static_cast<RAWINPUT*>(report);
+    if (size >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE) && r->header.dwType == RIM_TYPEMOUSE && isKept(kEverything)) {
+        auto& m = r->data.mouse;
+        // it doesn't move; a button that was let go still is
+        m.usFlags = MOUSE_MOVE_RELATIVE;
+        m.lLastX = m.lLastY = 0;
+        m.usButtonFlags &= RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP;
+        m.usButtonData = 0;
+        return;
+    }
     if (size < sizeof(RAWINPUTHEADER) + sizeof(RAWKEYBOARD) || r->header.dwType != RIM_TYPEKEYBOARD) return;
     auto& k = r->data.keyboard;
     if ((k.Flags & RI_KEY_BREAK) || !isKept(k.VKey)) return;

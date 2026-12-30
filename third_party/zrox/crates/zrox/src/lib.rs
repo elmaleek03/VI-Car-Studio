@@ -100,7 +100,7 @@ pub use items::{Item, ItemInfo};
 pub use menu::{Menu, MenuHandler, Page, Row};
 pub use ped_state::{DamageType, DeathState};
 pub use registry::{Mod, ModInfo};
-pub use runtime::keep_menu_buttons;
+pub use runtime::keep_all_controls;
 pub use scaleform::{GameMovie, Movie, MovieArg, MovieValue};
 pub use schedule::{Flow, Sequence, TaskId};
 pub use scripts::Script;

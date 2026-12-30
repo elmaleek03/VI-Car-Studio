@@ -1,3 +1,11 @@
+## VICS 0.3.4 - 2026-12-31
+
+- **The game gets no input while the car trainer is open**: no walking, driving, camera, phone or pause menu, from the keyboard, the mouse or any controller. Before, only the menu's own keys were kept from it, and a DualSense still reached the game. Alt+Tab, the Windows key and the F keys still work. The car you drive rolls on without gas while the menu is open
+- **No more scattered dots in the lamps of converted cars**: every loose piece behind a lamp's glass (housing, chrome, reflectors) had a point of light of its own. Now only bulbs, projectors, rings and rows of LEDs have one. **Convert the car again and install it** for that
+- **Mod loader 13** is needed. **Install the mod loader** again in Game Setup
+
+Tested outside the game, not in the running game yet.
+
 ## VICS 0.3.3 - 2026-12-31
 
 - **F2 no longer crashes the game**. In 0.3.2 the car trainer read a little beside its own picture, which halts an NVIDIA card. It depended on the screen: 2560 x 1440 was one that crashed

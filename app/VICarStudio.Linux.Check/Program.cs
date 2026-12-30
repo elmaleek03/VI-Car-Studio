@@ -287,7 +287,7 @@ async Task ConvertScenario()
         CheckExport(so, folder);
         var dll = Path.Combine(output, "shared.dll");
         await page.ExportAsync(".dll", dll);
-        Check("the car is exported for VODKA", page.Result.Title == "Exported" && page.Result.Message.Contains("VODKA"), page.Result.Message);
+        Check("the car is exported for VODKA", page.Result.Title == "Exported" && page.Result.Message.Contains("Vodka Continued"), page.Result.Message);
         CheckExport(dll, folder);
         return;
     }

@@ -176,6 +176,14 @@ void parsers() {
     check(!(r.data.keyboard.Flags & RI_KEY_BREAK), "another key's report stays");
     vcs::quietRaw(&r, sizeof r, [](int vk) { return vk == VK_UP; });
     check((r.data.keyboard.Flags & RI_KEY_BREAK) && r.data.keyboard.Message == WM_KEYUP, "a kept key's report says it is up");
+    RAWINPUT mouse{};
+    mouse.header.dwType = RIM_TYPEMOUSE;
+    mouse.data.mouse.lLastX = 9;
+    mouse.data.mouse.usButtonFlags = RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_UP;
+    vcs::quietRaw(&mouse, sizeof mouse, [](int) { return false; });
+    check(mouse.data.mouse.lLastX == 9, "the mouse moves while the menu is closed");
+    vcs::quietRaw(&mouse, sizeof mouse, [](int) { return true; });
+    check(!mouse.data.mouse.lLastX && mouse.data.mouse.usButtonFlags == RI_MOUSE_RIGHT_BUTTON_UP, "a kept mouse neither moves nor presses, but lets go");
     vcs::Held h;
     int fired = 0;
     for (ULONGLONG t = 0; t < 800; t += 10) fired += h.press(true, true, t);
@@ -193,6 +201,8 @@ SHORT WINAPI testKey(int vk) { return g_down[vk & 255] ? static_cast<SHORT>(0x80
 DWORD WINAPI testPad(DWORD user, XINPUT_STATE* s) {
     if (user) return ERROR_DEVICE_NOT_CONNECTED;
     s->Gamepad.wButtons = g_pad;
+    s->Gamepad.bRightTrigger = 255;
+    s->Gamepad.sThumbLX = 20000;
     return ERROR_SUCCESS;
 }
 unsigned toggleIt() { g_version++; return g_open = !g_open; }
@@ -216,7 +226,9 @@ void wholeThread(Screen& s) {
     check(!g_open && !g_presses[VK_DOWN] && !vcs::g_shown && !vcs::kept(VK_DOWN), "closed, it takes no key");
     tap(VK_F2);
     check(g_open && vcs::g_shown, "F2 opens it");
-    check(vcs::kept(VK_UP) && vcs::kept('G') && !vcs::kept(VK_F5) && !vcs::kept(VK_LBUTTON), "the menu's keys are kept from the game, no others");
+    check(vcs::kept(VK_UP) && vcs::kept('W') && vcs::kept(VK_SPACE) && vcs::kept(VK_SHIFT) && vcs::kept(VK_LBUTTON), "the game gets no key and no mouse button");
+    check(!vcs::kept(VK_F10) && !vcs::kept(VK_MENU) && !vcs::kept(VK_LWIN), "Alt+Tab, the Windows key and the F keys still work");
+    check(!vcs::hkAsyncKey('W'), "W doesn't walk");
     LARGE_INTEGER a, b, f;
     QueryPerformanceFrequency(&f);
     QueryPerformanceCounter(&a);
@@ -247,6 +259,7 @@ void wholeThread(Screen& s) {
     XINPUT_STATE x{};
     vcs::hkXInput(0, &x);
     check(g_presses[VK_RETURN] == 1 && !x.Gamepad.wButtons, "A chooses, and the game doesn't get it");
+    check(!x.Gamepad.bRightTrigger && !x.Gamepad.sThumbLX, "nor the sticks and triggers");
     g_pad = 0;
     pass(60);
     g_pad = XINPUT_GAMEPAD_RIGHT_SHOULDER;
@@ -266,7 +279,8 @@ void wholeThread(Screen& s) {
     check(!g_open, "and the same two buttons close it");
     g_pad = 0;
     pass(60);
-    check(!vcs::g_padKept, "the controller is the game's again");
+    vcs::hkXInput(0, &x);
+    check(!vcs::g_padKept && x.Gamepad.bRightTrigger == 255 && x.Gamepad.sThumbLX == 20000, "the controller is the game's again");
 }
 
 // The trainer's own DLL before the game has linked and ticked it, when the overlay may already call it.

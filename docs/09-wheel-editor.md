@@ -69,6 +69,7 @@ The other tabs, at the top of the menu:
 
 - Up and down move, left and right (or Tab) change the tab, Enter chooses, Esc goes back, Page Up and Page Down turn the page. Hold a key to keep moving.
 - On a controller, RB (R1) with left on the D-pad opens and closes it. Up and down on the D-pad move, left and right change the tab, LB and RB (L1 and R1) turn the page, A (✕) chooses, B (○) goes back. PlayStation controllers are read directly.
+- While it is open the game gets no input: you don't walk, drive, look around or open the phone. A car you are driving rolls on without gas.
 - It is drawn over the game's picture. If it looks like the game's own menus and is slow, the overlay didn't start: `vicerpf_mods.log` in your mods folder says why, in the lines with `overlay`.
 - The menu is there once any mod is installed with VICS. After installing, start the game again.
 - Another key: write its name, such as `F7` or `Ctrl+F2`, or `none` for no key, into `menu-key.txt` in the folder `vcs` of your mods folder.

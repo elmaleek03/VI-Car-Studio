@@ -39,7 +39,7 @@
 #include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"12"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it, 10 has the car trainer whenever vcs_gamelink.dll is there, 11 draws its menu over the picture (overlay.cpp), 12 draws it without halting the graphics card, with categories
+#define VCS_LOADER_VERSION L"13"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it, 10 has the car trainer whenever vcs_gamelink.dll is there, 11 draws its menu over the picture (overlay.cpp), 12 draws it without halting the graphics card, with categories, 13 keeps all input from the game while it is open
 
 namespace {
 

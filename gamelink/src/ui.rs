@@ -19,8 +19,8 @@ use crate::spawner::Spawner;
 static OUTSIDE: AtomicBool = AtomicBool::new(false);
 /// The game has ticked: before that the DLL has none of the game's functions, so no lock and no memory either.
 static READY: AtomicBool = AtomicBool::new(false);
-/// The player steers with a controller.
-static PAD: AtomicBool = AtomicBool::new(false);
+/// After the menu closes the game stays without its controls for that long (ms): the button that closed it is still down.
+const AFTER_MS: u64 = 250;
 /// Goes up with everything that changes what is shown.
 static VERSION: AtomicU32 = AtomicU32::new(1);
 static UI: Mutex<Ui> = Mutex::new(Ui::new());
@@ -36,6 +36,8 @@ struct Ui {
     look: u64,
     /// What was chosen and waits for the tick.
     chosen: Vec<Event>,
+    /// Until when the game gets no controls (ms).
+    keeps: u64,
     /// What was pressed after that and depends on what comes of it.
     later: Vec<Input>,
     notice: String,
@@ -43,7 +45,7 @@ struct Ui {
 
 impl Ui {
     const fn new() -> Self {
-        Self { menu: Menu::new(), tabs: Vec::new(), tab: 0, car: String::new(), look: 0, chosen: Vec::new(), later: Vec::new(), notice: String::new() }
+        Self { menu: Menu::new(), tabs: Vec::new(), tab: 0, car: String::new(), look: 0, chosen: Vec::new(), keeps: 0, later: Vec::new(), notice: String::new() }
     }
 
     fn toggle(&mut self) -> bool {
@@ -106,6 +108,14 @@ impl Ui {
                 self.chosen.push(event);
             }
         }
+    }
+
+    /// Whether the game is to have no controls now: while the menu is open, and a moment longer.
+    fn keeps(&mut self, now: u64) -> bool {
+        if self.menu.is_open() {
+            self.keeps = now + AFTER_MS;
+        }
+        now < self.keeps
     }
 
     /// Runs what was chosen, and what was pressed after it. Whether there was anything.
@@ -182,15 +192,15 @@ pub fn step(g: &Game<'_>, trainer: &mut Spawner) {
     let open = ui.menu.is_open();
     // messages go above the menu while it is open
     zrox::menu::OPEN.store(open, Ordering::Relaxed);
-    if open {
-        zrox::keep_menu_buttons(PAD.load(Ordering::Relaxed));
+    let now = g.now_ms();
+    if ui.keeps(now) {
+        zrox::keep_all_controls();
     }
     let first = ui.tabs.is_empty();
     if first {
         ui.tabs = trainer.tabs(g);
     }
     let any = ui.work(|menu, event| trainer.chose(g, menu, event));
-    let now = g.now_ms();
     let mut told = false;
     if open && now >= ui.look {
         ui.look = now + 500;
@@ -247,9 +257,7 @@ pub extern "C" fn vcs_ui_key(vk: u32, shift: u32) {
 }
 
 #[no_mangle]
-pub extern "C" fn vcs_ui_pad(on: u32) {
-    PAD.store(on != 0, Ordering::Relaxed);
-}
+pub extern "C" fn vcs_ui_pad(_on: u32) {}
 
 #[no_mangle]
 pub extern "C" fn vcs_ui_version() -> u32 {
@@ -295,6 +303,16 @@ mod tests {
         assert!(ui.toggle());
         assert_eq!(ui.text(), "Main\t0\t\t1\t2\t1\t\t\t0\tMain|Other\t\t0\ns\tList\t2\n1\tGet in\t\n");
         assert!(!ui.toggle() && ui.text().is_empty());
+    }
+
+    #[test]
+    fn the_game_has_no_controls_while_it_is_open() {
+        let mut ui = ui();
+        assert!(!ui.keeps(1000));
+        ui.toggle();
+        assert!(ui.keeps(1016) && ui.keeps(9000));
+        ui.toggle();
+        assert!(ui.keeps(9016) && !ui.keeps(9000 + AFTER_MS));
     }
 
     #[test]

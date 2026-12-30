@@ -8,5 +8,5 @@ swapped back, as in VITrainer's later Z-ROX.
 The message shown when the menu can't be drawn no longer names VITrainer.
 The menu: opened with any key it starts as the keyboard's, keys held to move repeat (KeyRepeat), a keyboard's keys are no pad buttons, and
 the script the ticks run in is left for one that runs more often (script_tick.rs, Rates).
-For a menu drawn outside the game (gamelink/src/ui.rs): keep_menu_buttons, and menu::notice, take_notice and a const Menu::new are public.
+For a menu drawn outside the game (gamelink/src/ui.rs): keep_all_controls, and menu::notice, take_notice and a const Menu::new are public.
 For a host that isn't Windows (pengvin/trainer): win32.rs takes the functions of Windows from it (set_resolver), and script_tick.rs leaves the hook to it.

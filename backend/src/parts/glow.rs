@@ -240,11 +240,18 @@ const MOST_POINTS: usize = 24;
 const LEAST_LED: f32 = 2e-6;
 /// Lights nearer than that are one (m).
 const NEAR: f32 = 0.015;
+/// A bulb, a projector or a ring of LEDs is at most that wide (m); an LED in a row of them is smaller, and has two like it at least.
+const WIDEST_LIGHT: f32 = 0.16;
+const WIDEST_LED: f32 = 0.05;
+const LEAST_ROW: usize = 3;
+/// A headlight's round piece that near to its bulb is the bulb's own bowl (m).
+const BULBS_OWN: f32 = 0.05;
 
-/// One point of light for each of `islands` (the middles of the LEDs, rings and bulbs behind a lamp's glass), as many as
-/// fit: those beside each other become one.
+/// One point of light for each of `islands` that is a light: the LEDs of a row, and the large round ones (rings, projectors, bulbs);
+/// as many as fit, those beside each other become one. Housings, trim, reflectors and screws have none: each with a dot of its own
+/// was a lamp full of scattered dots (a GT86 of Assetto Corsa).
 fn points_of(islands: &[&[Tri]], s: &Sheet) -> Vec<[f32; 3]> {
-    let middles: Vec<([f32; 3], f32)> = islands
+    let middles: Vec<([f32; 3], f32, [f32; 2])> = islands
         .iter()
         .filter_map(|tris| {
             let (mut sum, mut area) = ([0.0f32; 3], 0.0f32);
@@ -258,22 +265,39 @@ fn points_of(islands: &[&[Tri]], s: &Sheet) -> Vec<[f32; 3]> {
                 }
                 area += a;
             }
-            (area >= LEAST_LED).then(|| (sum.map(|c| c / area), area))
+            // how wide and high it is on the lamp's face
+            let wide = [s.across, s.up].map(|way| {
+                let (lo, hi) = tris.iter().flat_map(|t| &t.0).map(|&p| ms::dot(p, way)).fold((f32::MAX, f32::MIN), |(a, b), c| (a.min(c), b.max(c)));
+                hi - lo
+            });
+            (area >= LEAST_LED && (round(wide) || wide[0].max(wide[1]) <= WIDEST_LED)).then(|| (sum.map(|c| c / area), area, wide))
         })
         .collect();
     // the parts of one light (a ring's inner and outer edge, a bulb in its holder) are one
-    let mut kept: Vec<([f32; 3], f32)> = Vec::new();
-    for (m, a) in middles {
-        match kept.iter_mut().find(|k| dist(k.0, m) < NEAR) {
+    let near = |a: [f32; 3], b: [f32; 3]| {
+        let d = sub(a, b);
+        // a bulb deep in its bowl is in front of the bowl, not beside it
+        ms::dot(d, s.across).hypot(ms::dot(d, s.up)) < NEAR && ms::dot(d, s.out).abs() < BULBS_OWN
+    };
+    let mut kept: Vec<([f32; 3], f32, [f32; 2])> = Vec::new();
+    for (m, a, wide) in middles {
+        match kept.iter_mut().find(|k| near(k.0, m)) {
             Some(k) => {
                 let all = k.1 + a;
                 k.0 = std::array::from_fn(|c| (k.0[c] * k.1 + m[c] * a) / all);
                 k.1 = all;
+                if wide[0].max(wide[1]) > k.2[0].max(k.2[1]) {
+                    k.2 = wide;
+                }
             }
-            None => kept.push((m, a)),
+            None => kept.push((m, a, wide)),
         }
     }
-    let mut middles = kept;
+    let like = |a: [f32; 2], b: [f32; 2]| (0..2).all(|k| (a[k] - b[k]).abs() <= 0.25 * a[k].max(b[k]) + 0.001);
+    let row = |w: [f32; 2]| w[0].max(w[1]) <= WIDEST_LED && kept.iter().filter(|o| like(o.2, w)).count() >= LEAST_ROW;
+    let largest = kept.iter().filter(|k| round(k.2)).map(|k| k.2[0].max(k.2[1])).fold(0.0, f32::max);
+    let is_light = |w: [f32; 2]| row(w) || (round(w) && w[0].max(w[1]) >= 0.75 * largest);
+    let mut middles: Vec<([f32; 3], f32)> = kept.iter().filter(|k| is_light(k.2)).map(|k| (k.0, k.1)).collect();
     // too many: those in one square of the lamp's face become one, the squares larger until they fit
     let mut cell = 0.005;
     while middles.len() > MOST_POINTS && cell < 1.0 {
@@ -290,6 +314,12 @@ fn points_of(islands: &[&[Tri]], s: &Sheet) -> Vec<[f32; 3]> {
         cell *= 1.5;
     }
     order(middles.into_iter().map(|m| m.0).collect())
+}
+
+/// As high as it is wide, about, and no larger than a light is.
+fn round(wide: [f32; 2]) -> bool {
+    let (a, b) = (wide[0].min(wide[1]), wide[0].max(wide[1]));
+    b < 1.35 * a && b <= WIDEST_LIGHT
 }
 
 /// Points of light spread over what shines of a lamp with nothing behind its glass: one every 6 cm across it, at most
@@ -727,7 +757,9 @@ pub(super) fn plan(m: &ModelPlan, sources: &Sources, x: &Model) -> Result<Option
         }
         if l.name.starts_with("headlight") || l.name.starts_with("foglight") {
             if let Some((p, front)) = bulb_for(&stock, &l.name).and_then(|b| s.fit(&b, at, LEAST_BULB, 0.036)) {
-                points.entry(l.name.clone()).or_default().insert(0, front);
+                let all = points.entry(l.name.clone()).or_default();
+                all.retain(|p| dist(*p, front) > BULBS_OWN);
+                all.insert(0, front);
                 bulbs.push((l.name.clone(), p));
             } else if let Some(p) = s.bulb(at, 0.032) {
                 points.entry(l.name.clone()).or_insert_with(|| vec![p.pos[0]]);
@@ -1120,6 +1152,21 @@ mod tests {
         let many: Vec<&[Tri]> = many.iter().map(|l| l.as_slice()).collect();
         let p = points_of(&many, &s);
         assert!((2..=MOST_POINTS).contains(&p.len()), "{}", p.len());
+    }
+
+    #[test]
+    fn trim_behind_the_glass_is_no_light() {
+        let glass = plate(-0.6, 0.5, 0.4, 0.2, -2.2);
+        // a housing, a strip of chrome, a ring, a small round screw head and two odd bits
+        let (housing, chrome, ring) = (plate(-0.6, 0.5, 0.36, 0.18, -2.1), plate(-0.55, 0.57, 0.2, 0.01, -2.18), plate(-0.67, 0.5, 0.12, 0.12, -2.15));
+        let (screw, bit, other) = (plate(-0.45, 0.45, 0.008, 0.008, -2.18), plate(-0.5, 0.52, 0.03, 0.01, -2.18), plate(-0.47, 0.55, 0.01, 0.04, -2.18));
+        let all: Vec<&[Tri]> = vec![&glass, &housing, &chrome, &ring, &screw, &bit, &other];
+        let s = Sheet::of(&all).unwrap();
+        let p = points_of(&all[1..], &s);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!((p[0][0] + 0.67).abs() < 1e-4, "{p:?}");
+        // without the ring and the screw nothing is a light: the lamp gets its points along what shines
+        assert!(points_of(&[&housing, &chrome, &bit, &other], &s).is_empty());
     }
 
     #[test]

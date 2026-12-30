@@ -558,6 +558,9 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
     `addon::light` appends them after `unlit`. The owner's GT-R (R35 on zion2): 36 points on 10 lamps in place of zion2's 179 on 22.
     **[game]** (own runner copy, a mods folder of that mod alone): no crash; at night a dot on each headlight, the DRL LEDs and in
     each of the four tail light rings, none off the car. Its bonnet is on the `zion2_bonnet_01` upgrade, so a stock spawn has none.
+  - **Not every island is a light (2026-12-31).** An Assetto Corsa GT86 on the growler had some 10 scattered dots a lamp: housing, chrome and reflectors are islands too (16 to 28 behind a glass).
+    `points_of` takes rows of 3 or more like LEDs (up to 5 cm) and round pieces (up to 16 cm, at least 0.75 of the largest); a headlight's round piece within 5 cm of its bulb is the bulb's. The GT86: one a
+    lamp, its projector and its tail ring. Not seen in game yet, nor the GT-R's rings again.
   - **A lamp missing from the table lights another's point (2026-12-21, [game], own runner copy).** The owner's BMW on the willard showed a
     white dot at the foot of the rear window at all times, engine off too, day (best seen by day; at night not picked out). It was point 4,
     our third brake light (`brakelight_m`, 1 point), the first slot of table group 0. willard's own table has 29 lamps; point 4 there is
@@ -1366,6 +1369,8 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   is used; `VCS_OVERLAY=0` forces that. **0.3.2 hung the card** (owner: F2 crashes the game; DXGI_ERROR_DEVICE_HUNG made again on an NVIDIA card in a test window): the shader
   reads a root SRV buffer, which has no bounds, and helper pixels beside the panel read outside it. Since loader 12 the place is clamped and the picture is copied to a buffer on
   the card. An even left and top hid it, so the test goes through many sizes, on the fast card. Before the first tick the DLL has no locks or memory: its `vcs_ui_*` do nothing until then. Test: `modloader/build/Release/overlay.exe`.
+  Input (loader 13, 2026-12-31): hooks can't keep a DualSense from the game (the launcher reads it), so `zrox::keep_all_controls` disables all 858 controls each tick, a frame's, while the menu is open and
+  250 ms more. `PLAYER::SET_PLAYER_CONTROL` (0x04507D60) is not used: its second number picks one of 9 lists that a script's id is put into, so another script's tick may not undo it. **[offline]**
 - **The trainer in PengVIn** (`pengvin/trainer`; 2026-12-31): native PengVIn loads `.so` mods only, so the DLL and its D3D overlay could not be there. VISE's menu is seen on Linux only where
   PengVIn's Windows build runs through Proton (its own guide; its native bundle has no menu). `vcs_gamelink.dll` has no imports and no entry point: the `.so` carries it, maps and relocates it by hand and links it
   as `linkGame` does. What Z-ROX looked for through the PEB (`gs:[60h]`) comes from the host (`vcs_host`), and PengVIn hooks the input function and PLAYER_PED_ID (`vcs_script_tick`; only for calls from the

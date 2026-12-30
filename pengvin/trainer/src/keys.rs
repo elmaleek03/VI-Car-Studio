@@ -17,8 +17,8 @@ const PAD_KEYS: [(u32, u8); 8] = [
     (PAD_LEFT_SHOULDER, VK_PRIOR),
     (PAD_RIGHT_SHOULDER, VK_NEXT),
 ];
-/// Kept from the game while the menu is open.
-const PAD_OURS: u32 = PAD_NAV_MASK | PAD_X | PAD_Y | PAD_LEFT_SHOULDER | PAD_RIGHT_SHOULDER;
+/// The whole controller, its sticks and triggers too: what the game doesn't get while the menu is open.
+const PAD_ALL: u32 = u32::MAX;
 const PADS: usize = 8;
 
 fn menu_key(vk: u8) -> bool {
@@ -27,6 +27,10 @@ fn menu_key(vk: u8) -> bool {
 fn typed_key(vk: u8) -> bool {
     // and - . , of the main keys and the number block
     matches!(vk, VK_0..=VK_9 | VK_A..=VK_Z | VK_SPACE | 0xBC..=0xBE | VK_SUBTRACT | VK_DECIMAL)
+}
+/// What stays the game's and other programs' while the menu is open: Alt, the Windows keys and the F keys.
+fn passes(vk: u8) -> bool {
+    matches!(vk, VK_MENU | VK_LMENU | VK_RMENU | 0x5B | 0x5C | 0x70..=0x87)
 }
 fn repeats(vk: u8) -> bool {
     matches!(vk, VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT | VK_NUMPAD8 | VK_NUMPAD2 | VK_BACK)
@@ -82,11 +86,13 @@ impl Keys {
         if was {
             return true; // the keyboard's own repeats
         }
-        if !open || modifiers & MOD_ALT != 0 || !(menu_key(vk) || (searches && typed_key(vk))) {
+        if !open || modifiers & MOD_ALT != 0 || passes(vk) {
             return false;
         }
         self.kept[part] |= bit;
-        self.press(Press { vk, shift: modifiers & MOD_SHIFT != 0, pad: false }, now);
+        if menu_key(vk) || (searches && typed_key(vk)) {
+            self.press(Press { vk, shift: modifiers & MOD_SHIFT != 0, pad: false }, now);
+        }
         true
     }
 
@@ -102,9 +108,9 @@ impl Keys {
             }
         }
         // one that closed the menu stays kept until it is let go
-        let kept = buttons & (kept | if open { PAD_OURS } else { 0 });
+        let kept = if open { buttons } else { buttons & kept };
         self.pads[slot as usize] = (buttons, kept);
-        kept
+        if open { PAD_ALL } else { kept }
     }
 
     /// What was pressed since the last time.
@@ -140,7 +146,9 @@ mod tests {
         assert!(!k.key(VK_UP, true, 0, false, true, 0), "closed");
         // held from before the menu was there: its release is the game's
         assert!(!k.key(VK_UP, false, 0, true, true, 0));
-        assert!(!k.key(VK_W, true, 0, true, false, 0), "no search: W drives");
+        assert!(k.key(VK_W, true, 0, true, false, 0), "W doesn't walk");
+        assert!(k.take(true, 0).is_empty(), "nor does it do anything in the menu without a search");
+        assert!(!k.key(0x79, true, 0, true, false, 0), "F10");
         assert!(k.key(VK_G, true, MOD_SHIFT, true, true, 0));
         assert!(!k.key(VK_TAB, true, MOD_ALT, true, true, 0), "Alt+Tab");
         assert_eq!(k.take(true, 0), [Press { vk: VK_G, shift: true, pad: false }]);
@@ -174,9 +182,10 @@ mod tests {
         // the buttons that opened it press nothing, and stay kept until they are let go
         let chord = PAD_RIGHT_SHOULDER | PAD_DPAD_LEFT;
         assert_eq!(k.pad(0, true, chord, false, 0), 0);
-        assert_eq!(k.pad(0, true, chord, true, 1), chord);
+        assert_eq!(k.pad(0, true, chord, true, 1), PAD_ALL);
+        assert_eq!(k.pad(0, true, chord, false, 1), chord, "until they are let go");
         assert!(vks(&mut k, 1).is_empty());
-        assert_eq!(k.pad(0, true, PAD_MENU, true, 2), 0, "the pause menu's button is the game's");
+        assert_eq!(k.pad(0, true, 0, true, 2), PAD_ALL, "nor does the game get the sticks");
         k.pad(0, true, PAD_DPAD_RIGHT, true, 3);
         k.pad(0, true, 0, true, 4);
         k.pad(0, true, PAD_LEFT_SHOULDER, true, 5);
