@@ -492,15 +492,19 @@ public static class Vicerpf
                 File.Copy(source, target, overwrite: true);
                 App.Log($"mod loader updated: {target}");
             }
-            if (Directory.Exists(Path.Combine(S.ModsFolder, ModActions.Folder))) BringGameLink();
+            // with any mod in the game, for the car trainer
+            if (new[] { ModActions.Folder, "rpf" }.Any(f => Directory.Exists(Path.Combine(S.ModsFolder, f)))) BringGameLink();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { App.Log($"mod loader not updated: {ex.Message}"); }
     }
 
+    /// <summary>Not for PengVIn, which can't run it.</summary>
     public static void BringGameLink()
     {
+        if (S.Host == RuntimeHost.PengVIn) return;
         string source = ToolRunner.ToolPath(GameLinkDll), target = Path.Combine(S.ModsFolder, ModActions.Folder, GameLinkDll);
         if (!File.Exists(source) || File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(source))) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.Copy(source, target, overwrite: true);
     }
 

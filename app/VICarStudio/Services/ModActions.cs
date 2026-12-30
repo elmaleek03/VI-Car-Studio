@@ -103,15 +103,15 @@ public static class ModActions
         var to = Installed(name);
         if (Directory.Exists(Path.Combine(to, "scripts"))) Directory.Delete(Path.Combine(to, "scripts"), true);
         foreach (var old in new[] { List, Cars, WheelMod.SetupsFile }.Select(f => Path.Combine(to, f)).Where(File.Exists)) File.Delete(old);
+        // with any mod, for the car trainer; the running game holds it, and then has it already
+        try { Vicerpf.BringGameLink(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { App.Log($"{Vicerpf.GameLinkDll}: {ex.Message}"); }
         if (!Any(modFolder))
         {
             if (Directory.Exists(to) && !Directory.EnumerateFileSystemEntries(to).Any()) Directory.Delete(to);
             return;
         }
         Directory.CreateDirectory(to);
-        // the running game holds it, and then has it already
-        try { Vicerpf.BringGameLink(); }
-        catch (IOException ex) { App.Log($"{Vicerpf.GameLinkDll}: {ex.Message}"); }
         foreach (var f in new[] { List, Cars, WheelMod.SetupsFile }.Where(f => File.Exists(Path.Combine(In(modFolder), f)))) File.Copy(Path.Combine(In(modFolder), f), Path.Combine(to, f));
         foreach (var script in Directory.Exists(ScriptsIn(modFolder)) ? Directory.EnumerateFiles(ScriptsIn(modFolder), "*.lua", SearchOption.AllDirectories) : Array.Empty<string>())
         {

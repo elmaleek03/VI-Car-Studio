@@ -51,7 +51,7 @@ public sealed partial class WheelEditorPage
             SetupBox.Text = "";
             FillSetups();
             EditMod.Raise();
-            Mod.Show(InfoBarSeverity.Success, $"{made!.Name} is a setup", "Install in game, then press F7 there and choose Wheel setups.");
+            Mod.Show(InfoBarSeverity.Success, $"{made!.Name} is a setup", "Install in game, then press F2 there and choose My wheel setups.");
             return null;
         }
         catch (Exception ex)

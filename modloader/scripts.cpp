@@ -655,9 +655,9 @@ DWORD WINAPI worker(void*) {
 }
 
 // What the spawner's menu lists (gamelink/src/spawner.rs): the wheel setups (setups.txt: "elegy<tab>0BADCAFE<tab>Street") and new cars
-// (cars.txt) of the installed mods. Without any the game has no such menu.
+// (cars.txt) of the installed mods. The first line is always there, and with it the car trainer, whose key is F2.
 std::string spawnerList() {
-    std::string all;
+    std::string all = "trainer\n";
     for (auto& folder : modFolders())
         for (auto [file, kind] : {std::pair(L"\\setups.txt", "setup\t"), std::pair(L"\\cars.txt", "car\t")}) {
             std::string text;
@@ -715,14 +715,14 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     WideCharToMultiByte(CP_UTF8, 0, logW.c_str(), -1, log.data(), n, nullptr, nullptr);
     for (char c : log) { if (c == '\\') config += '\\'; config += c; }
     config += "\"\n";
-    // the menu's key: F7, or the one in mods\vcs\menu-key.txt
+    // the menu's key: F2, or the one (or "none") in mods\vcs\menu-key.txt
     std::string key;
     if (readFile(mods + L"\\vcs\\menu-key.txt", key)) {
         key = key.substr(0, key.find_first_of("\r\n"));
         bool ok = !key.empty() && key.size() < 32;
         for (char c : key) ok = ok && (isalnum(static_cast<unsigned char>(c)) || c == '+');
         if (ok) config += "[keys]\nmenu = \"" + key + "\"\n";
-        else vcsLog(L"spawner: menu-key.txt doesn't name a key, F7 stays");
+        else vcsLog(L"car trainer: menu-key.txt doesn't name a key, F2 stays");
     }
     if (config.size() < 4096) memcpy(link + 48 + 8 * count, config.data(), config.size());
     // Its tick: the small function around the cheat-code handler, which the game runs each time it reads input. The
@@ -736,9 +736,9 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     }
     static const std::string spawner = spawnerList();   // the DLL reads it later, from here
     auto setSpawner = reinterpret_cast<void (*)(const char*, size_t)>(get("vcs_set_spawner"));
-    if (setSpawner && !spawner.empty()) {
+    if (setSpawner) {
         setSpawner(spawner.data(), spawner.size());
-        vcsLog(L"spawner: %zu setup(s) and new car(s) in its menu", static_cast<size_t>(std::count(spawner.begin(), spawner.end(), '\n')));
+        vcsLog(L"car trainer: %zu setup(s) and new car(s) in its menu", static_cast<size_t>(std::count(spawner.begin(), spawner.end(), '\n')) - 1);
     }
     void* original = nullptr;
     setTick(reinterpret_cast<void*>(&gameTick));
@@ -760,7 +760,9 @@ void start(uint8_t* base, const std::wstring& exe, const std::wstring& dir) {
     // VCS_KEEP_TYPES=0: not asked for (to test own models that take over placed props without it)
     wchar_t keep[4] = L"";
     if (GetEnvironmentVariableW(L"VCS_KEEP_TYPES", keep, 4) != 1 || keep[0] != L'0') findTypeFiles(dir + L"\\vicerpf\\packages", g_keep);
-    if (folders.empty() && g_keep.empty()) return;  // no menu with actions, no scripts, no type files: the game is left as it is
+    // no car trainer, no menu with actions, no scripts, no type files: the game is left as it is
+    bool trainer = GetFileAttributesW((g_dir + L"\\vcs_gamelink.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (folders.empty() && g_keep.empty() && !trainer) return;
     for (auto& name : g_keep) vcsLog(L"type file %s: to be loaded whole", wide(name).c_str());
     HMODULE mapped = LoadLibraryExW(exe.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
     if (!mapped) {
@@ -773,8 +775,9 @@ void start(uint8_t* base, const std::wstring& exe, const std::wstring& dir) {
     static const uint8_t kSend[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x78,
                                     0x01, 0x00, 0x00, 0xC5, 0x78, 0x29, 0x84, 0x24, 0x60, 0x01, 0x00, 0x00, 0xC5, 0xF9, 0x7F, 0xBC,
                                     0x24, 0x50, 0x01, 0x00, 0x00, 0xC5, 0xF9, 0x7F, 0xB4, 0x24, 0x40, 0x01, 0x00, 0x00, 0x89, 0xD3};
-    uint32_t at = vcsFindCode(image, kSend, sizeof kSend);
-    if (at) vcsHook(base + at, reinterpret_cast<void*>(&hkSend), reinterpret_cast<void**>(&g_send), L"menu events");
+    uint32_t at = folders.empty() ? 0 : vcsFindCode(image, kSend, sizeof kSend);
+    if (folders.empty()) vcsLog(L"menu events: no mod needs them");
+    else if (at) vcsHook(base + at, reinterpret_cast<void*>(&hkSend), reinterpret_cast<void**>(&g_send), L"menu events");
     else vcsLog(L"menu events: not found in this version of the game");
     linkGame(base, image, dir);
     FreeLibrary(mapped);

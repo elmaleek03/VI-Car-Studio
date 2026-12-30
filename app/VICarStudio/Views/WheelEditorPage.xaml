@@ -38,7 +38,7 @@
                         <Flyout Placement="BottomEdgeAlignedRight" Opening="Setups_Opening">
                             <StackPanel Width="300" Spacing="10">
                                 <TextBlock x:Name="SetupTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Text="A setup is the wheels as you see them now. In the game, press F7 to spawn the car with it."/>
+                                <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Text="A setup is the wheels as you see them now. In the game, press F2 to spawn the car with it."/>
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>

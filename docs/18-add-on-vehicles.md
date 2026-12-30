@@ -21,7 +21,7 @@ A converted car, or one made in the Part Editor, can be a car of its own. You sp
 
 ## Spawn it
 
-Press **F7** in the game and choose **New cars**: see [the spawner](09-wheel-editor.md#setups-and-the-spawner-in-the-game). Or use the name in a [script](09-scripts.md):
+Press **F2** in the game and choose **New cars**: see [the car trainer](09-wheel-editor.md#setups-and-the-car-trainer-in-the-game). Or use the name in a [script](09-scripts.md):
 
 ```lua
 vehicle.spawn("mycar")

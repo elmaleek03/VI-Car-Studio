@@ -1353,6 +1353,9 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   the car's body away (u1), so the rigs fit only the performance ones (Transmission 03bc4fb4, Engine 1324c9da, Turbo da2aa669,
   Exhaust 80116e55, Intakes ba5dedee). zrox's `particle_effects()` lists only effects of lists scripts asked for, so veh_core's
   were "not loaded"; `fx.fire` plays them anyway (`play_any_particle_effect_on`).
+- **The car trainer** (`gamelink/src/spawner.rs`, F2; 2026-12-31): Z-ROX has one menu for each mod, so the spawner's became it. A vehicle's recipes differ in
+  wheels, so the menu asks which one; taking one by chance gave other wheels each time. Wheels are never fitted to a car that is there: it is made again
+  from the recipe. Immune sets the damage-proof bits and the tyres' flag four times a second on the car the player is in. **[offline]**: not run in the game.
 - **0.6.3's pops stopped every backfire** (owner, 2026-12-21: no flames and no bangs on any car). `vehicles.extras.awc` is
   2,948,832 bytes; Forza's V8 pops made it 30,720 bytes larger, the owner's GT-R V6 32,768. `core.metadata.rpf/85428c98e5b4a8a6`
   holds that size twice (+0x2823C, +0x43868, beside 26,624 and 2,314,368: header and the part kept in memory), so the game is

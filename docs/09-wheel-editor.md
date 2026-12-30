@@ -52,20 +52,26 @@ picture shows the car at its new height.
 - Your wheels come first in the list, as **Yours**. Right-click one for **Turn it round** (when the face came out
   on the inside) or **Take it out of the mod**.
 
-## Setups, and the spawner in the game
+## Setups, and the car trainer in the game
 
 A **setup** is the wheels as you see them, under a name: rim, tyre, colours, sizes, width, camber and ride height. A car can have as many as you like, and the game's own versions of it stay as they are.
 
 1. Make the wheels, then choose **Setups**, type a name and **Save setup**.
 2. Make the next one, or press **Reset** if the car should otherwise keep the game's wheels: what is on it when you install goes on all its versions.
 3. **Install in game** and start the game.
-4. Press **F7** and choose **Wheel setups**. The car is made with those wheels: nothing of the game's tuning shops is used.
+4. Press **F2** and choose **My wheel setups**. The car is made with those wheels: nothing of the game's tuning shops is used.
 
-The menu also has your [new cars](18-add-on-vehicles.md) and every vehicle of the game, with a search. **Get in** seats you, and **Replace the last one** takes the car before away.
+The rest of the menu:
+
+- **New cars** and **All vehicles**: your [new cars](18-add-on-vehicles.md) and every vehicle of the game, with a search. When there is a choice you are asked which wheels: your setups of that car first, then the game's versions by number, which differ in wheels, paint and trim. **Any game version** leaves it to chance.
+- **Wheels of this car**: makes the car you are in again with the wheels you choose, and takes the old one away.
+- **Immune car**: no damage and no burst tyres, on every car you get into, until you switch it off.
+- **Repair**, and **Reset**, which also stops the car and puts it on its wheels.
+- **Get in** seats you in a new car, **Replace the last one** takes the car before away, and **Remove the last one** does so at once.
 
 - Move with the arrows, choose with Enter, go back with Backspace. On a controller, RB with left on the D-pad opens it.
-- The menu is there when an installed mod has a setup or a new car. After installing, start the game again.
-- Another key: write its name, such as `F9` or `Ctrl+F7`, into `menu-key.txt` in the folder `vcs` of your mods folder.
+- The menu is there once any mod is installed with VICS. After installing, start the game again.
+- Another key: write its name, such as `F7` or `Ctrl+F2`, or `none` for no key, into `menu-key.txt` in the folder `vcs` of your mods folder.
 - A setup keeps the paint and options the mod had when you saved it. Save it again under the same name to change it.
 - If you take an imported rim out of the mod, setups with it get the game's own rim in its place.
 - It needs a Windows launcher. PengVIn on Linux can't show the menu, and a mod exported as one file doesn't bring it.

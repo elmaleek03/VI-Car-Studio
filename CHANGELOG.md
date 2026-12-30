@@ -1,3 +1,14 @@
+## VICS 0.3.0 - 2026-12-31
+
+- **A car trainer in the game, on F2**. It takes the place of the spawner on F7; `menu-key.txt` still gives it another key. New in it:
+  - **You choose the wheels**: for each car it lists your wheel setups first, then the game's versions by number. Before, a car from **All vehicles** or **New cars** got one of the game's versions by chance
+  - **Wheels of this car** makes the car you are in again with other wheels
+  - **Immune car**, and **Reset** beside **Repair**
+- The trainer is there once any mod is installed with VICS, not only with a setup or a new car
+- **Mod loader 10** is needed. **Install the mod loader** again in Game Setup
+
+Not tried in the running game yet.
+
 ## VICS 0.2.2 - 2026-12-29
 
 - **Check for updates** in the app, on Windows and on Linux: it shows what is new, downloads the new version from VICS's page on GitHub, checks it, installs it and opens VICS again. On Windows the button is at the bottom of the Garage and of Game Setup, on Linux at the bottom left and in Game Setup. Nothing is looked up until you press it
@@ -13,7 +24,7 @@ This version still has to be installed by hand. The ones after it come through t
 ## VICS 0.2.0 - 2026-12-29
 
 - **A spawner in the game**: F7 opens a menu with your wheel setups, your new cars and every vehicle, with a search. For the Windows launchers. Not tried in the running game yet
-- **Wheel setups**: the Wheel Editor saves the wheels of a car under a name, as many as you like for each car. The spawner makes the car with that rim, tyre, width, camber and ride height from the start, without the game's tuning shops. See [Setups](docs/09-wheel-editor.md#setups-and-the-spawner-in-the-game)
+- **Wheel setups**: the Wheel Editor saves the wheels of a car under a name, as many as you like for each car. The spawner makes the car with that rim, tyre, width, camber and ride height from the start, without the game's tuning shops. See [Setups](docs/09-wheel-editor.md#setups-and-the-car-trainer-in-the-game)
 - **Wipers on converted cars**: the game car's wipers now go on the new windscreen, set to its slope, and clear the rain there. The model's own, which can't move, come off. Before, a converted car had no working wipers. **Save the car again** in the Part Editor to get them, or convert it again
 - **A dry cabin in converted cars**: the ceiling, doors and dashboard are told as the cabin by what the seats see, not by the shape of the game car's. A '95 Cheetah had four fifths of its ceiling marked as outside. This should keep the rain out; neither it nor the wipers were tried in the running game yet
 - **Combine parts into one** in the Part Editor: select two or more and press the button or Ctrl+J. They move, turn, scale, copy and save as one part, and can be taken apart again. What was **Attached to** is now **Moves with**. See [Combining parts](docs/06-parts.md#combining-parts-into-one)

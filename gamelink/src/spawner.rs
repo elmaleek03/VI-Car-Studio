@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The spawner: a menu in the game with the wheel setups and new cars of the installed mods, and every vehicle of the game.
+//! The car trainer: a menu in the game that makes cars with the wheels the player chooses, and repairs, resets and protects the one they drive.
+//! It has the wheel setups and new cars of the installed mods, and every vehicle of the game.
 //!
 //! A setup is a recipe of its own that VICS put into the game's data (app/VICarStudio/Services/WheelMod.cs): a car made from it has
 //! that rim, tyre, width, camber, offset and ride height from the start. Nothing is fitted afterwards, so the steps of the game's
-//! tuning shops don't matter here.
+//! tuning shops don't matter here. The game's own recipes of a vehicle differ in wheels, paint and trim, so none is taken by chance
+//! unless the player asks for it.
 
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use zrox::menu::{Event, Menu, MenuHandler, Page, Row};
-use zrox::{Error, Flow, Game, Key, Mod, Model, ScriptHandle};
+use zrox::{Error, Flow, Game, Key, Mod, Model, ScriptHandle, Vehicle};
 
 use crate::{name64, of_recipe, recipes};
 
@@ -22,7 +24,8 @@ use crate::{name64, of_recipe, recipes};
 static AT: AtomicUsize = AtomicUsize::new(0);
 static LEN: AtomicUsize = AtomicUsize::new(0);
 
-/// Called before the DLL is linked: it only keeps where the list is. With none there is no menu, and its key stays free.
+/// Called before the DLL is linked: it only keeps where the list is. Without a call there is no menu, and its key stays free. The loader's
+/// first line, `trainer`, is there without any setup or new car too.
 ///
 /// # Safety
 /// `len` bytes at `text`, for as long as the game runs.
@@ -36,6 +39,24 @@ const MAIN: u32 = 0;
 const SETUPS: u32 = 1;
 const CARS: u32 = 2;
 const ALL: u32 = 3;
+const WHEELS: u32 = 4;
+
+/// The rows of the first page.
+mod row {
+    pub const SETUPS: usize = 0;
+    pub const CARS: usize = 1;
+    pub const ALL: usize = 2;
+    pub const THIS_CAR: usize = 3;
+    pub const IMMUNE: usize = 4;
+    pub const REPAIR: usize = 5;
+    pub const RESET: usize = 6;
+    pub const GET_IN: usize = 7;
+    pub const REPLACE: usize = 8;
+    pub const REMOVE: usize = 9;
+}
+
+/// How often the car the player drives is looked at while it should be immune (ms).
+const GUARD: u64 = 250;
 
 /// How long a car may take to come, its model from the disk included (ms).
 const PATIENCE: u64 = 20_000;
@@ -71,6 +92,42 @@ fn read(list: &str) -> (Vec<Setup>, Vec<NewCar>) {
     (setups, cars)
 }
 
+/// What a car can be made from: a setup, one of the game's versions, or any of those.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Choice {
+    name: String,
+    recipe: Option<u32>,
+}
+
+/// The setups of the vehicle first, then the game's versions by number, and chance last.
+fn choices(setups: &[Setup], model: u64, versions: &[u32]) -> Vec<Choice> {
+    let mut all: Vec<Choice> = setups.iter().filter(|s| name64(&s.vehicle) == model).map(|s| Choice { name: s.name.clone(), recipe: Some(s.recipe) }).collect();
+    all.extend(versions.iter().enumerate().map(|(i, &r)| Choice { name: format!("Game version {}", i + 1), recipe: Some(r) }));
+    if versions.len() > 1 {
+        all.push(Choice { name: "Any game version".into(), recipe: None });
+    }
+    all
+}
+
+/// The car whose wheels are being chosen.
+struct Choosing {
+    label: String,
+    model: Model,
+    choices: Vec<Choice>,
+    versions: Vec<u32>,
+    /// The new one takes the place of this one.
+    instead: Option<ScriptHandle>,
+}
+
+/// A car the trainer made immune.
+struct Guarded {
+    car: ScriptHandle,
+    /// Its tyres could burst before.
+    tyres: bool,
+    /// Its damage when it was last looked at.
+    mark: u64,
+}
+
 /// What the menu and the jobs it starts share.
 struct Shared {
     get_in: Cell<bool>,
@@ -79,6 +136,9 @@ struct Shared {
     last: Cell<Option<ScriptHandle>>,
     /// One is on its way.
     busy: Cell<bool>,
+    /// Every car the player gets into takes no damage.
+    immune: Cell<bool>,
+    guarded: RefCell<Vec<Guarded>>,
 }
 
 struct Spawner {
@@ -87,6 +147,7 @@ struct Spawner {
     /// Every vehicle with its label, read when the page opens, and which of them the page shows.
     all: Vec<(String, Model)>,
     shown: Vec<usize>,
+    choosing: Option<Choosing>,
     shared: Rc<Shared>,
 }
 
@@ -99,9 +160,22 @@ pub fn register(m: &mut Mod) {
     // SAFETY: the loader's promise (`vcs_set_spawner`).
     let Ok(list) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(at as *const u8, len) }) else { return };
     let (setups, cars) = read(list);
-    zrox::log!("spawner: {} setup(s), {} new car(s)", setups.len(), cars.len());
-    let shared = Rc::new(Shared { get_in: Cell::new(true), replace: Cell::new(true), last: Cell::new(None), busy: Cell::new(false) });
-    m.menu(Key::F7, Spawner { setups, cars, all: Vec::new(), shown: Vec::new(), shared });
+    zrox::log!("car trainer: {} setup(s), {} new car(s)", setups.len(), cars.len());
+    let shared = Rc::new(Shared { get_in: Cell::new(true), replace: Cell::new(true), last: Cell::new(None), busy: Cell::new(false),
+        immune: Cell::new(false), guarded: RefCell::new(Vec::new()) });
+    let guarding = shared.clone();
+    m.on_start(move |g| {
+        let shared = guarding.clone();
+        g.every(GUARD, move |g| {
+            if shared.immune.get() {
+                // no player or car for a moment (loading, say): it is looked at again
+                let _ = guard(g, &shared);
+            }
+            Ok(Flow::Continue)
+        });
+        Ok(())
+    });
+    m.menu(Key::F2, Spawner { setups, cars, all: Vec::new(), shown: Vec::new(), choosing: None, shared });
 }
 
 /// The look of VICS: near-black with one orange.
@@ -109,14 +183,17 @@ pub const STYLE: &str = "name=VICS\ntag=VI Car Studio\naccent=FF8A2A\naccent_dar
 
 impl Spawner {
     fn main(&self) -> Page {
-        Page::new(MAIN, "Spawner", alloc::vec![
-            Row::submenu("Wheel setups").detail(self.setups.len().to_string()).description("Cars with the wheels and stance you saved in VICS"),
+        // in the order of `row`
+        Page::new(MAIN, "Car trainer", alloc::vec![
+            Row::submenu("My wheel setups").detail(self.setups.len().to_string()).description("Cars with the wheels and stance you saved in VICS"),
             Row::submenu("New cars").detail(self.cars.len().to_string()).description("Cars you added to the game"),
             Row::submenu("All vehicles").description("Every vehicle of the game. Type to search"),
+            Row::submenu("Wheels of this car").description("Makes the car you are in again, with the wheels you choose"),
+            Row::toggle("Immune car", self.shared.immune.get()).description("No damage and no burst tyres, on every car you get into"),
+            Row::action("Repair").description("The car you are in"),
+            Row::action("Reset").description("Stops the car you are in, puts it on its wheels and repairs it"),
             Row::toggle("Get in", self.shared.get_in.get()).description("Sit in the car as soon as it is there"),
             Row::toggle("Replace the last one", self.shared.replace.get()).description("Takes the car you spawned before away"),
-            Row::action("Repair").description("The car you are in"),
-            Row::action("Flip upright").description("The car you are in"),
             Row::action("Remove the last one").description("The car you spawned last"),
         ])
     }
@@ -141,23 +218,131 @@ impl Spawner {
         self.shown.iter().map(|&i| Row::action(self.all[i].0.clone())).collect()
     }
 
-    fn chosen(&mut self, g: &Game<'_>, page: u32, row: usize) -> zrox::Result<()> {
+    /// The game's versions of a vehicle. A new car has its donor's, under names of its own.
+    fn versions(&self, model: u64) -> Vec<u32> {
+        match self.cars.iter().find(|c| name64(&c.name) == model) {
+            Some(c) => recipes::of(name64(&c.donor)).into_iter().map(|r| recipes::on_add_on(&c.name, r)).collect(),
+            None => recipes::of(model),
+        }
+    }
+
+    fn this_car(&mut self, g: &Game<'_>, menu: &mut Menu) -> zrox::Result<()> {
+        let Some(car) = driven(g)? else { return Ok(()) };
+        let (model, handle) = (car.model()?, car.entity().handle()?);
+        let label = match self.cars.iter().find(|c| name64(&c.name) == model.hash()) {
+            Some(c) => c.name.clone(),
+            None => g.vehicle_models().iter().find(|m| m.model.hash() == model.hash()).map_or_else(|| "This car".into(), |m| m.label()),
+        };
+        self.choose(g, menu, label, model, Some(handle))
+    }
+
+    /// Asks which wheels the car should have; with nothing to choose from it is made at once.
+    fn choose(&mut self, g: &Game<'_>, menu: &mut Menu, label: String, model: Model, instead: Option<ScriptHandle>) -> zrox::Result<()> {
+        let versions = self.versions(model.hash());
+        let choices = choices(&self.setups, model.hash(), &versions);
+        if choices.len() < 2 {
+            if instead.is_some() {
+                return g.notify("There are no other wheels for this car. Save a setup in VICS");
+            }
+            return spawn(g, &self.shared, label, model, choices.first().and_then(|c| c.recipe), None);
+        }
+        let rows = choices.iter().map(|c| {
+            let own = c.recipe.is_some_and(|r| !versions.contains(&r));
+            Row::action(c.name.clone()).detail(if own { "mine" } else { "" })
+                .description(if own { "The wheels and stance you saved in VICS" } else { "Its versions differ in wheels, paint and trim" })
+        }).collect();
+        menu.push(Page::new(WHEELS, label.clone(), rows));
+        self.choosing = Some(Choosing { label, model, choices, versions, instead });
+        Ok(())
+    }
+
+    fn chosen(&mut self, g: &Game<'_>, menu: &mut Menu, page: u32, row: usize) -> zrox::Result<()> {
         match page {
             SETUPS => {
                 let Some(s) = self.setups.get(row) else { return Ok(()) };
-                spawn(g, &self.shared, s.name.clone(), Model::from_hash(name64(&s.vehicle)), Some(s.recipe))
+                spawn(g, &self.shared, s.name.clone(), Model::from_hash(name64(&s.vehicle)), Some(s.recipe), None)
             }
             CARS => {
-                let Some(c) = self.cars.get(row) else { return Ok(()) };
-                // a new car has its donor's recipes under names of its own
-                let all = recipes::of(name64(&c.donor)).into_iter().map(|r| recipes::on_add_on(&c.name, r)).collect::<Vec<_>>();
-                spawn(g, &self.shared, c.name.clone(), Model::from_hash(name64(&c.name)), one_of(&all, g.now_ms()))
+                let Some(c) = self.cars.get(row).cloned() else { return Ok(()) };
+                self.choose(g, menu, c.name.clone(), Model::from_hash(name64(&c.name)), None)
             }
             ALL => {
-                let Some((label, model)) = self.shown.get(row).and_then(|&i| self.all.get(i)) else { return Ok(()) };
-                spawn(g, &self.shared, label.clone(), *model, one_of(&recipes::of(model.hash()), g.now_ms()))
+                let Some((label, model)) = self.shown.get(row).and_then(|&i| self.all.get(i)).cloned() else { return Ok(()) };
+                self.choose(g, menu, label, model, None)
+            }
+            WHEELS => {
+                let Some(now) = &self.choosing else { return Ok(()) };
+                let Some(choice) = now.choices.get(row) else { return Ok(()) };
+                let recipe = choice.recipe.or_else(|| one_of(&now.versions, g.now_ms()));
+                let (label, model, instead) = (format!("{}: {}", now.label, choice.name), now.model, now.instead);
+                if instead.is_some() {
+                    // the car it was about goes: another choice starts from the new one
+                    menu.pop();
+                    self.choosing = None;
+                }
+                spawn(g, &self.shared, label, model, recipe, instead)
             }
             _ => Ok(()),
+        }
+    }
+}
+
+/// The car the player is in.
+fn current<'a>(g: &'a Game<'_>) -> zrox::Result<Option<Vehicle<'a>>> {
+    let me = g.player()?;
+    let handle = match me.vehicle()? {
+        Some(car) => car.entity().handle()?,
+        None => return Ok(None),
+    };
+    Ok(g.vehicle_from_handle(handle))
+}
+
+/// The car the player is in, or none with a word to them.
+fn driven<'a>(g: &'a Game<'_>) -> zrox::Result<Option<Vehicle<'a>>> {
+    let car = current(g)?;
+    if car.is_none() {
+        g.notify("You aren't in a vehicle")?;
+    }
+    Ok(car)
+}
+
+/// Keeps the car the player is in free of damage, and takes off what marks it got.
+fn guard(g: &Game<'_>, shared: &Shared) -> zrox::Result<()> {
+    let Some(car) = current(g)? else { return Ok(()) };
+    let handle = car.entity().handle()?;
+    let mut all = shared.guarded.borrow_mut();
+    let Some(known) = all.iter_mut().find(|c| c.car.0 == handle.0) else {
+        // one that something else protects is left to it
+        if !car.is_invincible()? {
+            all.retain(|c| g.vehicle_from_handle(c.car).is_some());
+            car.set_invincible(true)?;
+            let tyres = car.tyres_can_burst().unwrap_or(false);
+            if tyres {
+                car.set_tyres_can_burst(false)?;
+            }
+            all.push(Guarded { car: handle, tyres, mark: car.damage_mark()? });
+        }
+        return Ok(());
+    };
+    if !car.is_invincible()? {
+        car.set_invincible(true)?;
+    }
+    let mark = car.damage_mark()?;
+    if mark != known.mark {
+        known.mark = mark;
+        car.fix_looks()?;
+    }
+    Ok(())
+}
+
+/// The cars the trainer made immune take damage again.
+fn unguard(g: &Game<'_>, shared: &Shared) {
+    for one in shared.guarded.take() {
+        if let Some(car) = g.vehicle_from_handle(one.car) {
+            let _ = car.set_invincible(false);
+            if one.tyres {
+                let _ = car.set_tyres_can_burst(true);
+            }
         }
     }
 }
@@ -181,27 +366,41 @@ impl MenuHandler for Spawner {
     fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) -> zrox::Result<()> {
         let done = match event {
             Event::Selected { page: MAIN, row } => match row {
-                0 => { menu.push(Page::new(SETUPS, "Wheel setups", self.setup_rows())); Ok(()) }
-                1 => { menu.push(Page::new(CARS, "New cars", self.car_rows())); Ok(()) }
-                2 => {
+                row::SETUPS => { menu.push(Page::new(SETUPS, "My wheel setups", self.setup_rows())); Ok(()) }
+                row::CARS => { menu.push(Page::new(CARS, "New cars", self.car_rows())); Ok(()) }
+                row::ALL => {
                     self.all = g.vehicle_models().iter().map(|m| (m.label(), m.model)).collect();
                     let rows = self.find("");
                     menu.push(Page::new(ALL, "All vehicles", rows).with_search());
                     Ok(())
                 }
-                5 | 6 => match g.player()?.vehicle()? {
-                    Some(car) => if row == 5 { car.repair() } else { car.flip_upright() },
-                    None => g.notify("You aren't in a vehicle"),
-                },
-                7 => match self.shared.last.take() {
+                row::THIS_CAR => self.this_car(g, menu),
+                row::REPAIR => driven(g).and_then(|car| car.map_or(Ok(()), |c| c.repair())),
+                row::RESET => driven(g).and_then(|car| car.map_or(Ok(()), |c| {
+                    // a boat or aircraft may refuse either: it is repaired all the same
+                    let _ = c.boost(0.0);
+                    let _ = c.flip_upright();
+                    c.repair()
+                })),
+                row::REMOVE => match self.shared.last.take() {
                     Some(car) => remove(g, car),
                     None => g.notify("You haven't spawned one"),
                 },
                 _ => Ok(()),
             },
-            Event::Selected { page, row } => self.chosen(g, page, row),
+            Event::Selected { page, row } => self.chosen(g, menu, page, row),
             Event::Toggled { page: MAIN, row, on } => {
-                if row == 3 { self.shared.get_in.set(on) } else { self.shared.replace.set(on) }
+                match row {
+                    row::IMMUNE => {
+                        self.shared.immune.set(on);
+                        if !on {
+                            unguard(g, &self.shared);
+                        }
+                    }
+                    row::GET_IN => self.shared.get_in.set(on),
+                    row::REPLACE => self.shared.replace.set(on),
+                    _ => {}
+                }
                 Ok(())
             }
             Event::Search { page: ALL, text } => {
@@ -232,7 +431,8 @@ fn remove(g: &Game<'_>, car: ScriptHandle) -> zrox::Result<()> {
 }
 
 /// Puts a car 6 m ahead of the player: from `recipe`, as the cars in the streets are made, or without one. It comes some ticks later.
-fn spawn(g: &Game<'_>, shared: &Rc<Shared>, label: String, model: Model, recipe: Option<u32>) -> zrox::Result<()> {
+/// `instead`: the car the player sits in, which goes when they are in the new one.
+fn spawn(g: &Game<'_>, shared: &Rc<Shared>, label: String, model: Model, recipe: Option<u32>, instead: Option<ScriptHandle>) -> zrox::Result<()> {
     if shared.busy.get() {
         return g.notify("The last one is still on its way");
     }
@@ -273,9 +473,9 @@ fn spawn(g: &Game<'_>, shared: &Rc<Shared>, label: String, model: Model, recipe:
                     },
                 }
                 if let Some(car) = came {
-                    zrox::log!("spawner: {label} is there");
+                    zrox::log!("car trainer: {label} is there");
                     // the one before goes only now, and not from under the player: they are moved first
-                    if !shared.get_in.get() {
+                    if !shared.get_in.get() && instead.is_none() {
                         if let (Some(old), true) = (shared.last.replace(Some(car)), shared.replace.get()) {
                             remove(g, old).map_err(say)?;
                         }
@@ -287,6 +487,9 @@ fn spawn(g: &Game<'_>, shared: &Rc<Shared>, label: String, model: Model, recipe:
             let Some(it) = g.vehicle_from_handle(car) else { return Err("it is gone again".into()) };
             if !g.vehicle_ready(&it) || g.player().map_err(say)?.enter(&it).is_err() {
                 return Ok(false);
+            }
+            if let Some(old) = instead {
+                remove(g, old).map_err(say)?;
             }
             if let (Some(old), true) = (shared.last.replace(Some(car)), shared.replace.get()) {
                 remove(g, old).map_err(say)?;
@@ -316,7 +519,7 @@ mod tests {
         let (setups, cars) = read("setup\telegy\t0BADCAFE\tStreet, low\r\ncar\tmycar\tzion2\nsetup\telegy\tnothing\tx\nsetup\telegy\t00000000\tx\nsetup\t\t1\tx\ncar\tonly\n\nother\ta\tb\tc\n");
         assert_eq!(setups, [Setup { vehicle: "elegy".into(), recipe: 0x0BAD_CAFE, name: "Street, low".into() }]);
         assert_eq!(cars, [NewCar { name: "mycar".into(), donor: "zion2".into() }]);
-        assert_eq!(read(""), (Vec::new(), Vec::new()));
+        assert_eq!(read("trainer\n"), (Vec::new(), Vec::new()));
     }
 
     #[test]
@@ -326,6 +529,16 @@ mod tests {
         assert_eq!(matching(all.into_iter(), "ANNIS"), [0, 1]);
         assert_eq!(matching(all.into_iter(), "").len(), 3);
         assert!(matching(all.into_iter(), "boat").is_empty());
+    }
+
+    #[test]
+    fn own_wheels_come_first_and_chance_last() {
+        let setup = |v: &str, r, n: &str| Setup { vehicle: v.into(), recipe: r, name: n.into() };
+        let setups = [setup("zion2", 9, "Street"), setup("elegy", 8, "Other")];
+        let named = |versions: &[u32]| choices(&setups, name64("zion2"), versions).into_iter().map(|c| (c.name, c.recipe)).collect::<Vec<_>>();
+        assert_eq!(named(&[5, 6]), [("Street".into(), Some(9)), ("Game version 1".into(), Some(5)), ("Game version 2".into(), Some(6)), ("Any game version".into(), None)]);
+        assert_eq!(named(&[5]).len(), 2);
+        assert!(choices(&setups, name64("comet7"), &[]).is_empty());
     }
 
     #[test]

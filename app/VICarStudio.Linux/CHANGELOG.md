@@ -1,5 +1,9 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.0-linux.1 (2026-12-31)
+
+- The same version as on Windows, whose new car trainer (F2 in the game) is for the Windows launchers only: PengVIn can't show it.
+
 ## 0.2.2-linux.1 (2026-12-29)
 
 - **Check for updates**, at the bottom left and in Game Setup: it downloads the new version, checks it, puts it in this one's folder and opens VICS again. If the new one doesn't open, the old one comes back. Files you put into the app's folder yourself stay there. This version still has to be unpacked by hand.
