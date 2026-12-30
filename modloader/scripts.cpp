@@ -9,6 +9,7 @@
 // Scripts run on the game's thread, through vcs_gamelink.dll (gamelink/, which brings the game's functions). When that
 // DLL doesn't fit the game, scripts still run, without the functions of the game.
 #include "scripts.h"
+#include "overlay.h"
 
 #include <windows.h>
 #include <objbase.h>
@@ -715,13 +716,13 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     WideCharToMultiByte(CP_UTF8, 0, logW.c_str(), -1, log.data(), n, nullptr, nullptr);
     for (char c : log) { if (c == '\\') config += '\\'; config += c; }
     config += "\"\n";
-    // the menu's key: F2, or the one (or "none") in mods\vcs\menu-key.txt
-    std::string key;
+    // the menu's key, for the overlay and for the game's own menu: F2, or the one (or "none") in mods\vcs\menu-key.txt
+    std::string key, chord = "F2";
     if (readFile(mods + L"\\vcs\\menu-key.txt", key)) {
         key = key.substr(0, key.find_first_of("\r\n"));
         bool ok = !key.empty() && key.size() < 32;
         for (char c : key) ok = ok && (isalnum(static_cast<unsigned char>(c)) || c == '+');
-        if (ok) config += "[keys]\nmenu = \"" + key + "\"\n";
+        if (ok) config += "[keys]\nmenu = \"" + (chord = key) + "\"\n";
         else vcsLog(L"car trainer: menu-key.txt doesn't name a key, F2 stays");
     }
     if (config.size() < 4096) memcpy(link + 48 + 8 * count, config.data(), config.size());
@@ -747,6 +748,17 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     if (!vcsHook(base + at, entry, &original, L"input function")) return false;
     *reinterpret_cast<uint64_t*>(link + 24) = reinterpret_cast<uint64_t>(original);
     g_call = call;
+    TrainerUi ui;
+    ui.on = reinterpret_cast<decltype(ui.on)>(get("vcs_ui_on"));
+    ui.toggle = reinterpret_cast<decltype(ui.toggle)>(get("vcs_ui_toggle"));
+    ui.key = reinterpret_cast<decltype(ui.key)>(get("vcs_ui_key"));
+    ui.pad = reinterpret_cast<decltype(ui.pad)>(get("vcs_ui_pad"));
+    ui.version = reinterpret_cast<decltype(ui.version)>(get("vcs_ui_version"));
+    ui.view = reinterpret_cast<decltype(ui.view)>(get("vcs_ui_view"));
+    // VCS_OVERLAY=0: the menu the game draws itself
+    wchar_t off[4] = L"";
+    bool wanted = GetEnvironmentVariableW(L"VCS_OVERLAY", off, 4) != 1 || off[0] != L'0';
+    if (wanted && ui.on && ui.toggle && ui.key && ui.pad && ui.version && ui.view) overlayStart(ui, chord);
     return true;
 }
 

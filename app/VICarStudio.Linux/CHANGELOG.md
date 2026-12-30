@@ -1,5 +1,9 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.2-linux.1 (2026-12-31)
+
+- The same version as on Windows, whose car trainer is now drawn over the game's picture and works with PlayStation controllers. PengVIn can't show it.
+
 ## 0.3.1-linux.1 (2026-12-31)
 
 - The skins of an Assetto Corsa `.zip` were missed when its folder `skins` wasn't inside another.

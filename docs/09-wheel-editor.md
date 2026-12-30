@@ -69,7 +69,9 @@ The rest of the menu:
 - **Repair**, and **Reset**, which also stops the car and puts it on its wheels.
 - **Get in** seats you in a new car, **Replace the last one** takes the car before away, and **Remove the last one** does so at once.
 
-- Move with the arrows, choose with Enter, go back with Backspace. On a controller, RB with left on the D-pad opens it.
+- Move with the arrows, choose with Enter, go back with Backspace or Esc, turn the page with Page Up and Page Down. Hold a key to keep moving.
+- On a controller, RB (R1) with left on the D-pad opens and closes it. The D-pad moves, A (✕) chooses, B (○) goes back, LB and RB (L1 and R1) turn the page. PlayStation controllers are read directly.
+- It is drawn over the game's picture. If it looks like the game's own menus and is slow, the overlay didn't start: `vicerpf_mods.log` in your mods folder says why, in the lines with `overlay`.
 - The menu is there once any mod is installed with VICS. After installing, start the game again.
 - Another key: write its name, such as `F7` or `Ctrl+F2`, or `none` for no key, into `menu-key.txt` in the folder `vcs` of your mods folder.
 - A setup is only the wheels. The rest of the car is as your installed mods have it, also when it was converted in another mod.

@@ -1359,6 +1359,11 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   `wheel_parts.bin`: after a game update write it again with the Debug app's test command `wheel|parts-table|<file>`. Seen in the built data, not in the game.
 - **A slow Z-ROX menu** (2026-12-31, from the code, not measured in the game): the ticks run in one of the game's scripts, the first seen, so a script that waits makes the menu wait
   (`Rates` in `script_tick.rs` picks a busier one); and a menu not opened with a key of `MENU_KEYS` started as a controller's, which disables all 858 controls every tick.
+- **The trainer's overlay** (loader 11, `modloader/overlay.cpp` + `gamelink/src/ui.rs`; 2026-12-31): the loader hooks DXGI's Present (found on a WARP swap chain), paints the
+  panel with Direct2D on its own thread only when it changes, and blends it from an upload buffer with one draw on the swap chain's queue. Moving, typing and going back
+  run on that thread; only chosen rows wait for the game's tick. Cause of the lag in 0.3.0 and 0.3.1: Suspect reads a DualSense over HID itself, XInput doesn't list it, and
+  Z-ROX's menu then read and blocked every control through the game (~860 calls a tick). `vcs_ui_on` has to come before the DLL registers (first input read), else the old menu
+  is used; `VCS_OVERLAY=0` forces that. Before the first tick the DLL has no locks or memory: its `vcs_ui_*` do nothing until then. Test: `modloader/build/Release/overlay.exe`.
 - **The car trainer** (`gamelink/src/spawner.rs`, F2; 2026-12-31): Z-ROX has one menu for each mod, so the spawner's became it. A vehicle's recipes differ in
   wheels, so the menu asks which one; taking one by chance gave other wheels each time. Wheels are never fitted to a car that is there: it is made again
   from the recipe. Immune sets the damage-proof bits and the tyres' flag four times a second on the car the player is in. **[offline]**: not run in the game.

@@ -1150,6 +1150,22 @@ const MENU_KEYS: [Key; 10] = [Key::Up, Key::Down, Key::Left, Key::Right, Key::En
 /// Those of them that repeat while they are held.
 const REPEATING: [Key; 6] = [Key::Up, Key::Down, Key::PageUp, Key::PageDown, Key::Numpad8, Key::Numpad2];
 
+/// Keeps the buttons of a menu that is drawn and steered outside the game (gamelink's overlay) from the game, until its next update of
+/// the controls: the menu's few actions alone, never every control there is. Inside the tick only.
+pub fn keep_menu_buttons(pad: bool) {
+    for c in KEYBOARD_BLOCKED {
+        crate::controls::disable_raw(c);
+    }
+    if pad {
+        for c in GAME_ACTIONS_BLOCKED {
+            crate::controls::disable_raw(c);
+        }
+        for c in RADIO_ACTIONS {
+            crate::controls::disable_with_related_raw(c);
+        }
+    }
+}
+
 /// How long after a key was down the game may still have it as a button (ms).
 const TYPED_MS: u64 = 150;
 

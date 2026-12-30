@@ -1,0 +1,406 @@
+// The overlay without the game: a hidden D3D12 window shows pictures, a stand-in for the menu is opened, moved and closed, and the
+// pictures are read back. overlay.exe [folder]: also writes them there. Exit 1 when something is wrong.
+//
+// The overlay's own file is part of this one, so that the test can press its keys: nothing is sent to other windows.
+#include <windows.h>
+HWND WINAPI testForeground();
+#define GetForegroundWindow testForeground
+#include "../overlay.cpp"
+
+#include <MinHook.h>
+#include <cstdarg>
+#include <cstdio>
+#include <string>
+
+void vcsLog(const wchar_t* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vwprintf(fmt, ap);
+    va_end(ap);
+    wprintf(L"\n");
+}
+// (what reads the keys and controllers stays the test's own)
+bool vcsHook(void* target, void* detour, void** original, const wchar_t* what) {
+    if (*original) return true;
+    MH_STATUS s = MH_CreateHook(target, detour, original);
+    if (s == MH_OK) s = MH_EnableHook(target);
+    if (s != MH_OK) wprintf(L"%s: %S\n", what, MH_StatusToString(s));
+    return s == MH_OK;
+}
+
+namespace {
+int g_bad = 0;
+void check(bool ok, const char* what) {
+    printf("%s %s\n", ok ? "ok    " : "FAILED", what);
+    if (!ok) g_bad++;
+}
+
+std::atomic<bool> g_on{false};
+std::atomic<int> g_row{0};
+size_t menuText(char* out, size_t room) {
+    int row = g_row;
+    std::string s = "All vehicles\t1\tgt\t" + std::to_string(row + 1) + "\t339\t" + std::to_string(row + 1) + "\tThe wheels and stance you saved in VICS\tStreet, low: it is there\n";
+    s += "s\tMy wheel setups\t12\ns\tNew cars\t3\n1\tImmune car\t\n0\tReplace the last one\t\na\tRepair\t\na\tKarin gt86vi with a name that is far too long to fit into the row it is in\tgrowler\na\t\xC3\x89l\xC3\xA8ve\tmine\n";
+    if (s.size() > room) return 0;
+    memcpy(out, s.data(), s.size());
+    return s.size();
+}
+
+struct Screen {
+    ComPtr<ID3D12Device> device;
+    ComPtr<ID3D12CommandQueue> queue;
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> list;
+    ComPtr<ID3D12Fence> fence;
+    ComPtr<ID3D12DescriptorHeap> heap;
+    ComPtr<IDXGISwapChain3> chain;
+    HWND window = nullptr;
+    UINT64 at = 0;
+    UINT width = 1920, height = 1080;
+    DXGI_FORMAT format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    double worst = 0;
+
+    void run() {
+        list->Close();
+        ID3D12CommandList* l[] = {list.Get()};
+        queue->ExecuteCommandLists(1, l);
+        queue->Signal(fence.Get(), ++at);
+        while (fence->GetCompletedValue() < at) Sleep(0);
+        allocator->Reset();
+        list->Reset(allocator.Get(), nullptr);
+    }
+    void turn(ID3D12Resource* r, D3D12_RESOURCE_STATES a, D3D12_RESOURCE_STATES b) {
+        D3D12_RESOURCE_BARRIER x{};
+        x.Transition = {r, 0, a, b};
+        list->ResourceBarrier(1, &x);
+    }
+    // One picture: dark blue.
+    void show() {
+        ComPtr<ID3D12Resource> back;
+        chain->GetBuffer(chain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&back));
+        turn(back.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        auto v = heap->GetCPUDescriptorHandleForHeapStart();
+        device->CreateRenderTargetView(back.Get(), nullptr, v);
+        float blue[4] = {0.1f, 0.2f, 0.4f, 1};
+        list->ClearRenderTargetView(v, blue, 0, nullptr);
+        turn(back.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+        run();
+        LARGE_INTEGER a, b, f;
+        QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&a);
+        vcs::onPresent(chain.Get(), 0);   // (timed alone: Present itself waits for the screen)
+        QueryPerformanceCounter(&b);
+        worst = std::max(worst, (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart);
+        vcs::t_depth++;
+        chain->Present(0, 0);
+        vcs::t_depth--;
+    }
+    // The picture as it would be shown, through the hooked Present itself.
+    std::vector<uint8_t> read() {
+        ComPtr<ID3D12Resource> back, into;
+        chain->GetBuffer(chain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&back));
+        turn(back.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        auto v = heap->GetCPUDescriptorHandleForHeapStart();
+        device->CreateRenderTargetView(back.Get(), nullptr, v);
+        float blue[4] = {0.1f, 0.2f, 0.4f, 1};
+        list->ClearRenderTargetView(v, blue, 0, nullptr);
+        turn(back.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+        run();
+        chain->Present(0, 0);
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT foot{};
+        UINT64 bytes = 0;
+        auto d = back->GetDesc();
+        device->GetCopyableFootprints(&d, 0, 1, 0, &foot, nullptr, nullptr, &bytes);
+        D3D12_HEAP_PROPERTIES h{D3D12_HEAP_TYPE_READBACK};
+        D3D12_RESOURCE_DESC b{};
+        b.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        b.Width = bytes;
+        b.Height = b.DepthOrArraySize = b.MipLevels = 1;
+        b.SampleDesc.Count = 1;
+        b.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        device->CreateCommittedResource(&h, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&into));
+        turn(back.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        D3D12_TEXTURE_COPY_LOCATION from{back.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}}, to{into.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}};
+        to.PlacedFootprint = foot;
+        list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+        turn(back.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PRESENT);
+        run();
+        void* p = nullptr;
+        into->Map(0, nullptr, &p);
+        size_t pixel = format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4;
+        std::vector<uint8_t> all(width * height * pixel);
+        for (UINT y = 0; y < height; y++) memcpy(&all[y * width * pixel], static_cast<uint8_t*>(p) + y * foot.Footprint.RowPitch, width * pixel);
+        return all;
+    }
+};
+
+void save(const std::wstring& path, const Screen& s, std::vector<uint8_t> rgba) {
+    for (size_t i = 0; i < rgba.size(); i += 4) std::swap(rgba[i], rgba[i + 2]), rgba[i + 3] = 255;
+    ComPtr<IWICImagingFactory> wic;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapEncoder> png;
+    ComPtr<IWICBitmapFrameEncode> frame;
+    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
+    wic->CreateStream(&stream);
+    stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE);
+    wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &png);
+    png->Initialize(stream.Get(), WICBitmapEncoderNoCache);
+    png->CreateNewFrame(&frame, nullptr);
+    frame->Initialize(nullptr);
+    frame->SetSize(s.width, s.height);
+    GUID f = GUID_WICPixelFormat32bppBGRA;
+    frame->SetPixelFormat(&f);
+    frame->WritePixels(s.height, s.width * 4, static_cast<UINT>(rgba.size()), rgba.data());
+    frame->Commit();
+    png->Commit();
+}
+
+void parsers() {
+    vcs::Chord c;
+    check(vcs::readChord("Ctrl+F7", &c) && c.vk == VK_F7 && c.ctrl && !c.shift, "a key with Ctrl reads");
+    check(vcs::readChord("none", &c) && c.vk == 0, "no key reads");
+    check(!vcs::readChord("Ctrl", &c) && !vcs::readChord("F2+F3", &c) && !vcs::readChord("Fx", &c), "what is no key is refused");
+    uint16_t b = 0;
+    uint8_t usb[64] = {1}, blue[78] = {0x31}, plain[78] = {1}, four[64] = {1};
+    usb[8] = 0x28, blue[9] = 0x04, blue[10] = 0x02, plain[5] = 0x46, plain[6] = 0x01, four[5] = 0x18;
+    check(vcs::playStationButtons(0x0CE6, usb, 64, &b) && b == XINPUT_GAMEPAD_A, "a DualSense over USB");
+    check(vcs::playStationButtons(0x0CE6, blue, 78, &b) && b == (XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_RIGHT_SHOULDER), "a DualSense over Bluetooth");
+    check(vcs::playStationButtons(0x0CE6, plain, 78, &b) && b == (XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_LEFT_SHOULDER), "a DualSense over Bluetooth, plain");
+    check(vcs::playStationButtons(0x09CC, four, 64, &b) && b == XINPUT_GAMEPAD_X, "a DualShock 4 over USB");
+    RAWINPUT r{};
+    r.header.dwType = RIM_TYPEKEYBOARD;
+    r.data.keyboard.VKey = VK_UP;
+    r.data.keyboard.Message = WM_KEYDOWN;
+    vcs::quietRaw(&r, sizeof r, [](int vk) { return vk == VK_DOWN; });
+    check(!(r.data.keyboard.Flags & RI_KEY_BREAK), "another key's report stays");
+    vcs::quietRaw(&r, sizeof r, [](int vk) { return vk == VK_UP; });
+    check((r.data.keyboard.Flags & RI_KEY_BREAK) && r.data.keyboard.Message == WM_KEYUP, "a kept key's report says it is up");
+    vcs::Held h;
+    int fired = 0;
+    for (ULONGLONG t = 0; t < 800; t += 10) fired += h.press(true, true, t);
+    check(fired >= 9 && fired <= 12, "a held key repeats after a moment");
+}
+
+// ---- the whole thread, with keys of the test's own ----
+
+std::atomic<bool> g_down[256];
+std::atomic<uint16_t> g_pad{0};
+std::atomic<bool> g_open{false};
+std::atomic<unsigned> g_version{1};
+std::atomic<int> g_presses[256];
+SHORT WINAPI testKey(int vk) { return g_down[vk & 255] ? static_cast<SHORT>(0x8000) : 0; }
+DWORD WINAPI testPad(DWORD user, XINPUT_STATE* s) {
+    if (user) return ERROR_DEVICE_NOT_CONNECTED;
+    s->Gamepad.wButtons = g_pad;
+    return ERROR_SUCCESS;
+}
+unsigned toggleIt() { g_version++; return g_open = !g_open; }
+void pressIt(unsigned vk, unsigned) {
+    g_presses[vk]++;
+    if (vk == VK_DOWN) g_row = (g_row + 1) % 7;
+    g_version++;
+}
+size_t viewIt(char* out, size_t room) { return g_open ? menuText(out, room) : 0; }
+
+void wholeThread(Screen& s) {
+    vcs::g_asyncKey = testKey;
+    vcs::g_xinput = testPad;
+    vcs::TrainerUi ui{[] { g_on = true; }, toggleIt, pressIt, [](unsigned) {}, [] { return g_version.load(); }, viewIt};
+    vcs::overlayStart(ui, "F2");
+    auto pass = [&](int ms) { for (ULONGLONG end = GetTickCount64() + ms; GetTickCount64() < end;) s.show(), Sleep(2); };
+    auto tap = [&](int vk) { g_down[vk] = true; pass(60); g_down[vk] = false; pass(60); };
+    pass(1500);
+    check(g_on, "it says that it can draw");
+    tap(VK_DOWN);
+    check(!g_open && !g_presses[VK_DOWN] && !vcs::g_shown && !vcs::kept(VK_DOWN), "closed, it takes no key");
+    tap(VK_F2);
+    check(g_open && vcs::g_shown, "F2 opens it");
+    check(vcs::kept(VK_UP) && vcs::kept('G') && !vcs::kept(VK_F5) && !vcs::kept(VK_LBUTTON), "the menu's keys are kept from the game, no others");
+    LARGE_INTEGER a, b, f;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&a);
+    g_down[VK_DOWN] = true;
+    while (!g_presses[VK_DOWN] && GetTickCount64() < 1000 + static_cast<ULONGLONG>(a.QuadPart * 1000 / f.QuadPart)) Sleep(0);
+    QueryPerformanceCounter(&b);
+    double took = (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart;
+    printf("       a key is taken after %.1f ms\n", took);
+    pass(60);
+    g_down[VK_DOWN] = false;
+    pass(60);
+    check(g_presses[VK_DOWN] == 1 && took < 40, "a key moves once, at once");
+    g_down[VK_DOWN] = true;
+    tap(VK_F2);
+    check(!g_open && !vcs::g_shown && vcs::kept(VK_DOWN) && !vcs::kept(VK_UP), "closed, a key still held stays kept");
+    g_down[VK_DOWN] = false;
+    pass(60);
+    check(!vcs::kept(VK_DOWN), "and is the game's again once let go");
+    g_pad = XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    pass(60);
+    g_pad = vcs::kPadOpens;
+    pass(60);
+    check(g_open && !g_presses[VK_NEXT], "RB and left on the D-pad open it, and press nothing in it");
+    g_pad = 0;
+    pass(60);
+    g_pad = XINPUT_GAMEPAD_A;
+    pass(60);
+    XINPUT_STATE x{};
+    vcs::hkXInput(0, &x);
+    check(g_presses[VK_RETURN] == 1 && !x.Gamepad.wButtons, "A chooses, and the game doesn't get it");
+    g_pad = 0;
+    pass(60);
+    vcs::g_playStation[2] = XINPUT_GAMEPAD_B;
+    pass(60);
+    check(g_presses[VK_ESCAPE] == 1, "a circle on a PlayStation controller goes back");
+    vcs::g_playStation[2] = 0;
+    g_pad = vcs::kPadOpens;
+    pass(60);
+    check(!g_open, "and the same two buttons close it");
+    g_pad = 0;
+    pass(60);
+    check(!vcs::g_padKept, "the controller is the game's again");
+}
+
+// The trainer's own DLL before the game has linked and ticked it, when the overlay may already call it.
+void ownMenu(const std::wstring& dll) {
+    HMODULE m = LoadLibraryW(dll.c_str());
+    check(m != nullptr, "vcs_gamelink.dll loads");
+    if (!m) return;
+    auto get = [&](const char* n) { return GetProcAddress(m, n); };
+    auto on = reinterpret_cast<void (*)()>(get("vcs_ui_on"));
+    auto toggle = reinterpret_cast<unsigned (*)()>(get("vcs_ui_toggle"));
+    auto key = reinterpret_cast<void (*)(unsigned, unsigned)>(get("vcs_ui_key"));
+    auto version = reinterpret_cast<unsigned (*)()>(get("vcs_ui_version"));
+    auto view = reinterpret_cast<size_t (*)(char*, size_t)>(get("vcs_ui_view"));
+    check(on && toggle && key && version && view && get("vcs_ui_pad"), "it has what the overlay calls");
+    if (!on || !toggle || !key || !version || !view) return;
+    char text[256];
+    on();
+    version();
+    key(VK_DOWN, 0);
+    check(!toggle() && !view(text, sizeof text), "before the player is in the game it stays closed");
+}
+}  // namespace
+
+HWND WINAPI testForeground() { return FindWindowW(L"VicsOverlayTest", nullptr); }
+
+int wmain(int argc, wchar_t** argv) {
+    std::wstring folder = argc > 1 ? argv[1] : L"";
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    MH_Initialize();
+    parsers();
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.lpszClassName = L"VicsOverlayTest";
+    RegisterClassW(&wc);
+    bool hooked = false;
+    struct Way { DXGI_FORMAT format; bool early; const char* name; };
+    // a swap chain made before the overlay looked, then ones it saw being made
+    for (auto way : {Way{DXGI_FORMAT_R8G8B8A8_UNORM, true, "made before"}, Way{DXGI_FORMAT_R8G8B8A8_UNORM, false, "seen made"}, Way{DXGI_FORMAT_R10G10B10A2_UNORM, false, "HDR10"},
+                     Way{DXGI_FORMAT_R16G16B16A16_FLOAT, false, "scRGB"}}) {
+        printf("-- %s\n", way.name);
+        Screen s;
+        s.format = way.format;
+        ComPtr<IDXGIFactory4> factory;
+        CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
+        if (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device)))) {
+            ComPtr<IDXGIAdapter> warp;
+            factory->EnumWarpAdapter(IID_PPV_ARGS(&warp));
+            D3D12CreateDevice(warp.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device));
+        }
+        D3D12_COMMAND_QUEUE_DESC q{};
+        s.device->CreateCommandQueue(&q, IID_PPV_ARGS(&s.queue));
+        s.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.allocator));
+        s.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.allocator.Get(), nullptr, IID_PPV_ARGS(&s.list));
+        s.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s.fence));
+        D3D12_DESCRIPTOR_HEAP_DESC h{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 1, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
+        s.device->CreateDescriptorHeap(&h, IID_PPV_ARGS(&s.heap));
+        s.window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, L"", WS_POPUP, 0, 0, 1920, 1080, nullptr, nullptr, nullptr, nullptr);
+        if (!way.early && !hooked) check(hooked = vcs::hookScreen(), "DXGI's functions are hooked");
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        d.Width = s.width;
+        d.Height = s.height;
+        d.Format = way.format;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 3;
+        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        ComPtr<IDXGISwapChain1> one;
+        HRESULT made = factory->CreateSwapChainForHwnd(s.queue.Get(), s.window, &d, nullptr, nullptr, &one);
+        check(SUCCEEDED(made), "a swap chain");
+        if (FAILED(made)) break;
+        one.As(&s.chain);
+        if (way.early) check(hooked = vcs::hookScreen(), "DXGI's functions are hooked");
+        if (way.format == DXGI_FORMAT_R10G10B10A2_UNORM) s.chain->SetColorSpace1(DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+        if (way.format == DXGI_FORMAT_R16G16B16A16_FLOAT) s.chain->SetColorSpace1(DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709);
+        vcs::Painter painter;
+        check(painter.start(), "what it paints with is there");
+        auto plain = s.read();
+        check(vcs::g_outHeight == s.height, "the size of the pictures is known");
+        vcs::g_ui.view = menuText;
+        vcs::View v;
+        g_row = 0;
+        check(vcs::readView(&v) && v.rows.size() == 7 && v.searches && v.search == L"gt" && v.rows[2].kind == '1', "the menu's text reads");
+        check(painter.paint(v, 0, false, s.height), "the menu is painted");
+        auto shown = s.read();
+        size_t pixel = shown.size() / (s.width * s.height), changed = 0;
+        for (size_t i = 0; i < shown.size(); i += pixel) changed += memcmp(&shown[i], &plain[i], pixel) != 0;
+        check(changed > 150000 && changed < 400000, "the menu is on the picture, and only there");
+        if (!folder.empty() && pixel == 4 && way.format == DXGI_FORMAT_R8G8B8A8_UNORM) save(folder + (way.early ? L"\\keys.png" : L"\\first.png"), s, shown);
+        // moving through it, a new painting each picture
+        LARGE_INTEGER a, b, f;
+        double paint = 0;
+        QueryPerformanceFrequency(&f);
+        s.show();
+        s.worst = 0;
+        for (int i = 0; i < 120; i++) {
+            g_row = i / 4 % 7;
+            vcs::readView(&v);
+            QueryPerformanceCounter(&a);
+            painter.paint(v, i % 28 / 4.0f, i > 60, s.height);
+            QueryPerformanceCounter(&b);
+            paint = std::max(paint, (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart);
+            s.show();
+        }
+        printf("       slowest: painting %.2f ms (on its own thread), laying it over a picture %.2f ms\n", paint, s.worst);
+        if (way.early && !folder.empty()) save(folder + L"\\pad.png", s, s.read());
+        painter.hide();
+        check(s.read() == plain, "closed, nothing of it is left");
+        s.worst = 0;
+        for (int i = 0; i < 60; i++) s.show();
+        printf("       closed: %.4f ms at most\n", s.worst);
+        // another size: none of the old buffers may be held
+        s.width = 1280, s.height = 720;
+        s.run();
+        check(SUCCEEDED(s.chain->ResizeBuffers(3, 1280, 720, way.format, 0)), "the pictures change their size");
+        s.show();
+        check(vcs::g_outHeight == 720 && painter.paint(v, 0, true, 720), "it is painted for the new size");
+        s.show();
+        painter.hide();
+        s.show();
+        s.run();
+        {
+            std::lock_guard<std::mutex> lock(vcs::g_chainLock);
+            vcs::forget(s.chain.Get());
+        }
+        if (way.format == DXGI_FORMAT_R16G16B16A16_FLOAT) wholeThread(s);
+        else {
+            one.Reset();
+            s.chain.Reset();
+            DestroyWindow(s.window);
+        }
+    }
+    wchar_t here[MAX_PATH];
+    GetModuleFileNameW(nullptr, here, MAX_PATH);
+    std::wstring dll = here;
+    dll = dll.substr(0, dll.find_last_of(L'\\')) + L"\\..\\..\\..\\gamelink\\target\\x86_64-pc-windows-msvc\\release\\vcs_gamelink.dll";
+    if (GetFileAttributesW(dll.c_str()) != INVALID_FILE_ATTRIBUTES) ownMenu(dll);
+    else printf("       vcs_gamelink.dll isn't built: not tried\n");
+    // controllers that are there now (the thread looks for them)
+    int pads = 0;
+    for (auto& p : vcs::g_padThere) pads += p;
+    printf("       PlayStation controllers now: %d, buttons held %04X\n", pads, vcs::padDown());
+    printf(g_bad ? "%d failed\n" : "all passed\n", g_bad);
+    fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), g_bad ? 1 : 0);
+}

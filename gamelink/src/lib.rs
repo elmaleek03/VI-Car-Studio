@@ -10,6 +10,7 @@ extern crate alloc;
 mod recipes;
 mod spawner;
 mod types;
+mod ui;
 
 use alloc::format;
 use alloc::string::{String, ToString};

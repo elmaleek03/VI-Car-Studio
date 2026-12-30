@@ -175,7 +175,22 @@ pub fn register(m: &mut Mod) {
         });
         Ok(())
     });
-    m.menu(Key::F2, Spawner { setups, cars, all: Vec::new(), shown: Vec::new(), choosing: None, shared });
+    let spawner = Spawner { setups, cars, all: Vec::new(), shown: Vec::new(), choosing: None, shared };
+    if !crate::ui::drawn_outside() {
+        zrox::log!("car trainer: no overlay: the menu is the game's own, which is slower");
+        m.menu(Key::F2, spawner);
+        return;
+    }
+    let mut spawner = Some(spawner);
+    m.on_start(move |g| {
+        if let Some(mut spawner) = spawner.take() {
+            g.every(1, move |g| {
+                crate::ui::step(g, &mut spawner);
+                Ok(Flow::Continue)
+            });
+        }
+        Ok(())
+    });
 }
 
 /// The look of VICS: near-black with one orange.

@@ -1,3 +1,13 @@
+## VICS 0.3.2 - 2026-12-31
+
+- **The car trainer is drawn over the game's picture**, as Suspect draws its own menu, and no longer by the game. It takes a key within some 10 ms and costs the game next to nothing. Only what you choose (spawn, repair, reset) waits for the game
+- **PlayStation controllers work in it**: a DualSense or DualShock 4 is read directly. Before, the menu asked the game some 860 questions each time when Windows didn't list the controller, and that made it slow
+- With a controller: RB (R1) with left on the D-pad opens and closes it, the D-pad moves, A (✕) chooses, B (○) goes back, LB and RB (L1 and R1) turn the page
+- The keys that steer the menu are kept from the game while it is open. On a page with a search, the letters are too
+- **Mod loader 11** is needed. **Install the mod loader** again in Game Setup
+
+Tried on a Direct3D 12 window, not in the running game yet. Should the overlay not start, the menu of before is there.
+
 ## VICS 0.3.1 - 2026-12-31
 
 - **Assetto Corsa cars on Windows**: the Car Converter takes a `.kn5`, or the mod as downloaded (`.zip`, `.rar`, `.7z`), and can print one of the car's skins on it. Before, only the Linux app did. See [Cars made for Assetto Corsa](docs/07-cars.md#cars-made-for-assetto-corsa)

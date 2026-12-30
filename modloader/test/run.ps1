@@ -28,6 +28,8 @@ foreach ($g in $going) {
     "{0} {1}" -f $(if ($ok) { 'ok    ' } else { 'FAILED' }), $g.Name
     if (-not $ok) { Get-Content "$($g.Dir)\out.txt", "$($g.Dir)\err.txt" }
 }
-if ($bad) { "$bad of $($runs.Count) failed, in $Work"; exit 1 }
+& "$Built\overlay.exe" | Tee-Object -Variable drawn | Where-Object { $_ -match 'FAILED|slowest|taken' }
+if ($LASTEXITCODE -ne 0) { $drawn; $bad++; 'FAILED overlay' } else { 'ok     overlay' }
+if ($bad) { "$bad of $($runs.Count + 1) failed, in $Work"; exit 1 }
 Remove-Item -Recurse -Force $Work
-"all $($runs.Count) passed"
+"all $($runs.Count + 1) passed"

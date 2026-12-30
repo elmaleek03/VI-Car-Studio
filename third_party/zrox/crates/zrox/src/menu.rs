@@ -191,12 +191,12 @@ pub(crate) fn post_notice(text: &str) {
 }
 
 /// The message still due (taken), for showing it the game's way once the menu has closed.
-pub(crate) fn take_notice(now: u64) -> Option<String> {
+pub fn take_notice(now: u64) -> Option<String> {
     NOTICE.lock().take().filter(|(_, until)| now < *until).map(|(text, _)| text)
 }
 
 /// The message to show above the menu now, if any.
-pub(crate) fn notice(now: u64) -> Option<String> {
+pub fn notice(now: u64) -> Option<String> {
     let mut n = NOTICE.lock();
     match &*n {
         Some((text, until)) if now < *until => Some(text.clone()),
@@ -234,8 +234,8 @@ pub struct Menu {
 }
 
 impl Menu {
-    pub fn new() -> Self {
-        Self::default()
+    pub const fn new() -> Self {
+        Self { pages: Vec::new() }
     }
 
     pub fn is_open(&self) -> bool {

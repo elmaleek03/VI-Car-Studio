@@ -24,9 +24,15 @@ list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|onelua|ltests)[.]c$")
 add_library(lua STATIC ${LUA_SOURCES})
 target_include_directories(lua PUBLIC ${lua_SOURCE_DIR})
 
-add_library(vicerpf_mods SHARED vicerpf_mods.cpp scripts.cpp small.cpp shared.cpp)
+add_library(vicerpf_mods SHARED vicerpf_mods.cpp scripts.cpp small.cpp shared.cpp overlay.cpp)
 target_link_libraries(vicerpf_mods PRIVATE minhook lua shell32 ole32 user32)
 target_compile_options(vicerpf_mods PRIVATE /W4 /EHsc)
+# the car trainer's menu over the picture (overlay.cpp). What it draws with is loaded when it starts, not with the loader: the port
+# may bring a D3D12 of its own, and a mod without the trainer needs none of it
+set(OVERLAY_DLLS d3d11 d3d12 dxgi d2d1 dwrite d3dcompiler hid cfgmgr32 xinput)
+target_link_libraries(vicerpf_mods PRIVATE ${OVERLAY_DLLS} windowscodecs delayimp)
+target_link_options(vicerpf_mods PRIVATE /DELAYLOAD:d3d11.dll /DELAYLOAD:d3d12.dll /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll
+  /DELAYLOAD:d3dcompiler_47.dll /DELAYLOAD:hid.dll /DELAYLOAD:cfgmgr32.dll /DELAYLOAD:xinput1_4.dll)
 
 # A check without the game: build/Release/harness.exe build/Release (see test/harness.cpp)
 add_library(fakegame SHARED test/fakegame.cpp)
@@ -34,6 +40,10 @@ set_target_properties(fakegame PROPERTIES OUTPUT_NAME "victory-image-test")
 add_executable(harness test/harness.cpp)
 # and one for the Native engines: build/Release/nativegame.exe build/Release LARP_GAME_DIR (see test/nativegame.cpp)
 add_executable(nativegame test/nativegame.cpp)
+# the overlay on a D3D12 window of its own: build/Release/overlay.exe [folder for pictures] (see test/overlay.cpp)
+add_executable(overlay test/overlay.cpp)
+target_link_libraries(overlay PRIVATE minhook ${OVERLAY_DLLS} windowscodecs ole32 user32)
+target_compile_options(overlay PRIVATE /W4 /EHsc)
 
 # Vice City Studio: winmm.dll beside darner.exe starts vicerpf_mods.dll from Darner's mods folder (proxy/winmm_proxy.cpp)
 add_library(winmm_proxy SHARED proxy/winmm_proxy.cpp)
