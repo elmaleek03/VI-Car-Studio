@@ -76,6 +76,8 @@ public sealed class AppSettings
         ? Path.Combine(DataFolder, "Plugins") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VICS - VI Car Studio", "Plugins");
 
     public bool ShowGrid { get; set; } = true;
+    /// <summary>Whether the 3D views of cars show them rendered in a workshop.</summary>
+    public bool RenderCars { get; set; }
 
     /// <summary>Installed mods are full copies of the game's archives, not only what is new in them (<see cref="Vicerpf.Small"/>).</summary>
     public bool FullCopies { get; set; }

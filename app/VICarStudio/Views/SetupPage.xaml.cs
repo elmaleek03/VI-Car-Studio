@@ -93,7 +93,8 @@ public sealed partial class SetupPage : Page
 
         CustomModsRow.Visibility = s.Host == RuntimeHost.Custom ? Visibility.Visible : Visibility.Collapsed;
         LauncherFolderRow.Visibility = Launchers.Of(s.Host).Beside ? Visibility.Visible : Visibility.Collapsed;
-        ModsFolderText.Text = $"Mods folder: {s.ModsFolder}\nRebuilt archives: {Path.Combine(s.ModsFolder, "rpf")}";
+        ModsFolderText.Text = $"Mods folder: {s.ModsFolder}\nRebuilt archives: {Path.Combine(s.ModsFolder, "rpf")}"
+            + (Vicerpf.Room is { } room ? $"\nRoom they really take: {ArchiveItem.FormatSize(room)}" : "");
         if (loaderReady && Launchers.Blocked(s) is { } blocked)
         {
             LoaderStatus.Severity = InfoBarSeverity.Warning;

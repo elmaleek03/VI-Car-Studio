@@ -179,7 +179,10 @@ public sealed partial class CarBench
 
     // ---- a converted car ----
 
-    private static bool IsLidStrut(string bone) => bone.StartsWith("strut_female", StringComparison.OrdinalIgnoreCase) || bone.StartsWith("strut_male", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A strut of the bodywork: a half of one that holds a hood or trunk lid up (<c>strut_female_*</c> on the lid, <c>strut_male_*</c> on the body)
+    /// or a wing (<c>strut_01_male</c>: comet7, emerus, furia, thrax), and the brace over the engine (<c>strut_brace</c>: dominator9, vigero3).
+    /// The suspension's are named otherwise.</summary>
+    private static bool IsBodyStrut(string bone) => System.Text.RegularExpressions.Regex.IsMatch(bone, @"^strut_((\d+_)?(fe)?male|brace)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>Puts a converted car on: the vehicle keeps its wheels and what holds them.</summary>
     /// <param name="mods">the parts a mod changed are on the car, not among the upgrades; null: if they can't all be upgrades</param>
@@ -216,8 +219,8 @@ public sealed partial class CarBench
         // what isn't on the car is read when it is fitted
         if ((await ReadAsync(added.Where(p => p.OnCar))).FirstOrDefault().Wrong is { } bad) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(bad);
         Project.Forza = converted.Told?.DeepClone();
-        // the suspension stays; the gas struts that hold the game car's hood and trunk up go with them
-        Project.PutCar(added, p => PartNames.Group(p.Bone) == PartNames.Mechanical && !p.Bone.StartsWith("deform") && !p.Bone.Contains("liner") && !IsLidStrut(p.Bone),
+        // the suspension stays; the struts of what goes, the game car's hood, trunk and wing, go too
+        Project.PutCar(added, p => PartNames.Group(p.Bone) == PartNames.Mechanical && !p.Bone.StartsWith("deform") && !p.Bone.Contains("liner") && !IsBodyStrut(p.Bone),
             await LightsForAsync(added.Where(p => p.OnCar).ToList(), converted.Lights));
         (Project.SeatsDown, Project.DriverAhead) = (converted.SeatsDown, converted.DriverAhead);
         Project.Cabin = converted.Cabin;

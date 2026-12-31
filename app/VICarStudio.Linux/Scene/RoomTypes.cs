@@ -1,5 +1,4 @@
-// More of the Windows app's 3D types (see ViewTypes.cs): what its dyno room (Services/DynoRoom*.cs) is built of, so that it is compiled
-// as it is. DynoStage reads what it made and hands it to Renderer.
+// More of the Windows app's 3D types (see ViewTypes.cs): what the dyno room (DynoRoom*.cs, the Windows app's of before 0.4.0) is built of. DynoStage reads what it made and hands it to Renderer.
 using System.Numerics;
 using GTA6TechStudio.Services;
 using V = SharpDX.Vector3;

@@ -6,7 +6,7 @@ using HelixToolkit.WinUI;
 
 namespace GTA6TechStudio.Scene;
 
-/// <summary>The dyno's room (<see cref="DynoRoom"/>, the Windows app's own) for the renderer here: read once, and then only what moves in it.</summary>
+/// <summary>The dyno's room (<see cref="DynoRoom"/>) for the renderer here: read once, and then only what moves in it.</summary>
 public sealed class DynoStage
 {
     private readonly Viewport3DX _viewport = new();

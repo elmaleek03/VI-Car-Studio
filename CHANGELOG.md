@@ -1,3 +1,24 @@
+## VICS 0.4.0 - 2027-01-01
+
+What Vice City Studio 0.7.4 and 0.7.5 have for cars. Their Map Editor stays with them.
+
+- **Converted cars keep their textures**: the pictures a model is drawn with come along, such as rust, seats, dashboards and stickers. **Keep its textures**, in the converter's **Materials** step, turns it off. **Convert the car again** to get them. See [Its textures](docs/07-cars.md#its-textures)
+- A livery shares the car's picture with them now, and keeps the most room of all. It may also repeat over the car, which left it plain before
+- **Render car** (Windows): a button in the 3D Viewer, the Part Editor, the Livery Editor and the Car Converter shows the car in a workshop at night, with glossy paint, a mirroring floor and soft shadows. See [Render car](docs/03-viewer.md#render-car). The Car Tuning Shop's dyno stands in the same workshop
+- **See the game's own liveries on a car**: **Show on the car** in the Livery Editor, in the layout and in 3D. See [Livery Editor](docs/09-livery.md#seeing-the-games-liveries)
+- Fixed: after you looked at a car you converted, a livery for the game's own car was saved into the converted car's mod
+- **Fixes for converted cars. Convert the car again** to get them:
+  - Some cars could not be saved on some game cars, with **a vertex without a place** in the message
+  - Struts of the game car stuck through the hood of the Dominator GT, and the wing's struts stayed on the Thrax and three others
+  - Some modded Forza cars came without their engine
+  - A lamp on the front bumper could swing out with a door, as on the Corvette ZR1 in place of the Thrax
+  - Cars on the Thrax could lose their doors, hood and fenders from a distance
+  - Cars made for FiveM lost pictures that were in a `_hi.ytd` file
+- **Mod loader 16**: a game that reads installed mods in a way the loader didn't answer could wait forever at the start. Its log says more when a game doesn't start, and with an early Darner it is no longer wiped by the copies Darner starts to prepare shaders. **Install the mod loader** again in Game Setup
+- Game Setup says how much room installed mods really take
+
+From Vice City Studio, whose changes to converted cars were partly seen in the game there. Not tried in the running game with VICS yet.
+
 ## VICS 0.3.8 - 2026-12-31
 
 - **Imported rims look in the game as they do in VICS**, also a converted car's own:
@@ -141,6 +162,80 @@ This version still has to be installed by hand. The ones after it come through t
 - **Check for updates** is hidden for now: get new versions from the releases page
 - **From Vice City Studio 0.7.2 and 0.7.3**: all their fixes for converted cars, cams and longer flames in the Car Tuning Shop, and plugins from vicecitymodz.com. See below. **Convert a car again** to get the converter's
 - **The driver sits where the model has its cabin**, as in Vice City Studio. **Steering wheel to the other side** is gone from the Linux app: it turned over far more of a model than its cabin. A model with its steering wheel on the right keeps it there
+
+## 0.7.5 - 2026-12-30
+
+A map view and a car view that look rendered, converted cars that keep their textures, and **Clear** that leaves the building standing.
+
+**Map Editor**
+
+- **The map looks much better**: bumps, shine, metal, glass and glow on every object, sharp ground instead of a blur, softer shadows, darker corners, reflections in floors, rooms lit by their own lamps, and street lights that light the street. It gets finer still when you stop moving. See [How the view is drawn](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#how-the-view-is-drawn)
+- **Ray traced** draws the ground sharp too: real asphalt, grass and sand instead of a blur
+- Fixed: after flying somewhere with **Ray traced** on, the picture could stay blurry, since it was begun before everything near had been read
+- The small pictures in **Add object** are drawn the same way. They are made once more the first time you see them
+- Fixed: in places with very many objects, some were dropped and read again over and over
+- Fixed: **Clear** took walls, floors, ceilings, windows and room lights out of most buildings, as if they were furniture. If you cleared a building with 0.7.4, press **Put everything back** there and clear it again
+- Fixed: in one of seven buildings, **Clear** left many things standing in the game, such as tables and bottles, though the editor showed them gone. Press **Clear** again there and save
+- **Clear** also takes out floor lamps, wall shelves, plants and the clothes in shops
+- Fixed: taking a lot of collision out of one building could crash the game. **Save the mod again** to get this for collision you took out before. If too much goes at once, that part stays as it was and the editor tells you
+
+**Cars**
+
+- **Render car**: a new button in the 3D Viewer, the Part Editor, the Livery Editor and the Car Converter shows the car in a workshop at night, with glossy paint, a mirroring floor and soft shadows. Press it again for the plain view. See [Render car](docs/03-viewer.md#render-car)
+- The **Car Tuning Shop**'s dyno stands in the same workshop, with the ceiling's lights mirrored in the paint
+
+**Car Converter**
+
+- **Keep its textures**: the pictures a model is drawn with now come along, such as rust, seats, dashboards and stickers. Before, a converted car had plain finishes only. **Convert the car again** to get them. See [Its textures](docs/07-cars.md#its-textures)
+- Fixed: cars made for FiveM lost pictures that were in a `_hi.ytd` file
+- A model can have more than one livery picture
+
+**Mod loader**
+
+- With **Darner**, the loader's log could be wiped by the extra copies of `darner.exe` that Darner starts to prepare shaders. The loader now stays out of those, so the log shows the run of the game. If a mod doesn't load in Darner, please send this log
+- The `winmm.dll` beside `darner.exe` is now updated together with the loader when the app starts
+
+## 0.7.4 - 2026-12-29
+
+Edit any object of the map, redo the inside of buildings, and see the map in ray traced light.
+
+**Map Editor**
+
+- **Edit asset**: change the colours, pictures, bumps, shine, glow and glass of any object on the map, edit its shape in Blender, and put it in the place of one copy or of all. See [Changing an asset](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#changing-an-asset)
+- **Redo the inside of a building**: clear a room or a whole interior in one click, add things and models of your own, and take out the collision that removed furniture leaves behind. Tested in the game in one building so far. See [Redoing the inside of a building](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#redoing-the-inside-of-a-building)
+- **Ray traced** draws the view with real light, reflections and soft shadows, and saves it as a picture. See [Ray traced pictures](https://github.com/DVS-code/Vice-City-Studio/blob/main/docs/09-map.md#ray-traced-pictures)
+- **Your own models** keep their bumps, shine, glow and glass, and their pictures should no longer blur up close. **Save the mod again** to get this for models you added before
+- Fixed: an object you changed, moved or deleted could still be seen as it was from far away. For objects changed before, **put them back and change them again**
+- What the story puts into rooms for a while, such as wrecks, is hidden unless you tick **Story changes**
+- Undo goes back in the order things were done, also between objects, traffic nodes and collision
+- Saving a change to collision alone no longer reads where people walk first, which took minutes the first time
+
+**Livery Editor**
+
+- **See the game's own liveries on a car**: pick one under **Show on the car**, in the layout and in 3D. See [Livery Editor](docs/09-livery.md#seeing-the-games-liveries)
+- A shop livery you are about to replace is shown as the game has it until you add a picture
+- Fixed: after you looked at a car you converted, a livery for the game's own car was saved into the converted car's mod
+
+**Car Converter**
+
+- Fixed: some cars could not be saved on some game cars, with **a vertex without a place** in the message
+- Fixed: struts of the game car stayed in converted cars: a brace that stuck through the hood on the Dominator GT and one more, and the wing's struts on the Thrax and three others. **Convert the car again** to lose them
+- Fixed: some modded Forza cars came without their engine, with an empty space under the hood. **Convert the car again** to get it
+- Fixed: a lamp on the front bumper could be fixed to a door and swing out with it, as on the Corvette ZR1 in place of the Thrax. **Convert the car again** here too
+- Fixed: cars converted onto the Thrax could lose their doors, hood and fenders when seen from a distance. **Convert the car again**, or save it again in the Part Editor
+
+**Mod loader**
+
+- Fixed a fault with small installs that could keep a game version waiting forever for a mod's files at the start. **larp AMD** still doesn't start with small installs: tick **Install mods as full copies** there
+- Its log says more when a game doesn't start
+
+**Game Setup**
+
+- The mods folder's card says how much room installed mods really take. Windows shows their full size, over 100 GB, which they don't use
+
+**Outfit Editor**
+
+- Fixed: your own clothes came out slightly different each time they were built, in how a few points follow the body. The same clothes now always give the same files
 
 ## 0.7.3 - 2026-12-27
 

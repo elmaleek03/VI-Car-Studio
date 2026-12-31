@@ -40,7 +40,7 @@
 #include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"15"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it, 10 has the car trainer whenever vcs_gamelink.dll is there, 11 draws its menu over the picture (overlay.cpp), 12 draws it without halting the graphics card, with categories, 13 keeps all input from the game while it is open, 15 also where the game reads its devices (GameInput)
+#define VCS_LOADER_VERSION L"16"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it, 10 has the car trainer whenever vcs_gamelink.dll is there, 11 draws its menu over the picture (overlay.cpp), 12 draws it without halting the graphics card, with categories, 13 keeps all input from the game while it is open, 15 also where the game reads its devices (GameInput), 16 has what version 6 of Vice City Studio's loader brought (another one than this 6): reads through duplicated handles are answered
 
 namespace {
 
@@ -428,7 +428,9 @@ void patchSignatureCheck(uint8_t* base) {
         return;
     }
     if (memcmp(at, kSigCheck, sizeof kSigCheck) != 0) {
-        logf(L"archive signature switch: unexpected bytes, not patched");
+        wchar_t bytes[3 * sizeof kSigCheck + 1] = L"";
+        for (size_t i = 0; i < sizeof kSigCheck; i++) swprintf_s(bytes + 3 * i, 4, L" %02X", at[i]);
+        logf(L"archive signature switch: unexpected bytes%s, not patched", bytes);
         return;
     }
     DWORD old = 0;
@@ -666,7 +668,7 @@ void vcsLogRead(int id, const wchar_t* file, unsigned long long off, unsigned lo
         if (!g_reads.insert((static_cast<unsigned long long>(id) << 48) ^ off).second) return;
         fwprintf(g_log, L"read %s 0x%llX +0x%lX\n", file, off, n);
         if (g_reads.size() >= kLoggedReads) g_readsFull = true;
-        flush = g_reads.size() % 64 == 0 || g_readsFull;
+        flush = g_reads.size() < 2000 || g_reads.size() % 64 == 0 || g_readsFull;  // every one while the game starts: the last tells where it stopped
     }
     if (flush) fflush(g_log);
 }

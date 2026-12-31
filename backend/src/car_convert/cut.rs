@@ -274,7 +274,7 @@ pub(super) fn open(parts: &mut Vec<Part>, panels: &[Panel], pieces: &HashMap<Str
     let base = |n: &str| n.trim_end_matches("_mesh").to_owned();
     let named: Vec<Option<String>> = parts.iter().map(|p| if p.kind == Kind::Wheel || matches!(p.tag, Some(super::Tag::Upgrade(..))) { None } else { opens_with(p, pieces).map(|n| base(&n)) }).collect();
     let is = |p: &Part| -> Option<Is> {
-        if p.kind == Kind::Wheel || matches!(p.tag, Some(super::Tag::Upgrade(..))) {
+        if p.kind == Kind::Wheel || matches!(p.tag, Some(super::Tag::Upgrade(..))) || p.name.split(" | ").next() == Some(super::MOTOR) {
             return None;
         }
         match opt.finish_of(p) {
@@ -830,12 +830,12 @@ mod tests {
                 idx.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
             }
         }
-        Part { name: "body".into(), kind: Kind::Paint, material: "paint".into(), colour: None, nrm: vec![[1.0, 0.0, 0.0]; pos.len()], pos, uv: None, idx, picture: None, tag: None, opens: None }
+        Part { name: "body".into(), kind: Kind::Paint, material: "paint".into(), colour: None, nrm: vec![[1.0, 0.0, 0.0]; pos.len()], pos, uv: None, idx, picture: None, drawn: None, tag: None, opens: None }
     }
 
     #[test]
     fn a_door_is_cut_along_its_groove_and_not_across_smooth_paint() {
-        let opt = Options { fit: None, yaw: None, finishes: HashMap::from([("paint".to_string(), "paint".to_string())]) };
+        let opt = Options { fit: None, yaw: None, plain: false, finishes: HashMap::from([("paint".to_string(), "paint".to_string())]) };
         // the donor's doors are 8 cm off the model's
         let door = |name: &str, x: f32| {
             let c = |y: f32, z: f32| [x, y, z];
@@ -875,9 +875,9 @@ mod tests {
                     idx.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
                 }
             }
-            Part { name: name.into(), kind: Kind::Paint, material: name.into(), colour: None, nrm: vec![[0.0, 0.0, 1.0]; pos.len()], pos, uv: None, idx, picture: None, tag: None, opens: None }
+            Part { name: name.into(), kind: Kind::Paint, material: name.into(), colour: None, nrm: vec![[0.0, 0.0, 1.0]; pos.len()], pos, uv: None, idx, picture: None, drawn: None, tag: None, opens: None }
         };
-        let opt = Options { fit: None, yaw: None, finishes: ["front", "scuttle"].iter().map(|n| (n.to_string(), "paint".to_string())).collect() };
+        let opt = Options { fit: None, yaw: None, plain: false, finishes: ["front", "scuttle"].iter().map(|n| (n.to_string(), "paint".to_string())).collect() };
         let c = |x: f32, y: f32| [x, y, 0.8];
         let mut corners = vec![c(-0.6, 0.8), c(0.6, 0.8), c(0.6, 2.0), c(-0.6, 0.8), c(0.6, 2.0), c(-0.6, 2.0)];
         corners.iter_mut().filter(|c| c[1] > 1.9).for_each(|c| c[2] = 0.6);
@@ -907,9 +907,9 @@ mod tests {
                     idx.extend(if up > 0.0 { [n, n + 1, n + 2, n, n + 2, n + 3] } else { [n, n + 2, n + 1, n, n + 3, n + 2] });
                 }
             }
-            Part { name: name.into(), kind: Kind::Paint, material: name.into(), colour: None, nrm: vec![[0.0, 0.0, up]; pos.len()], pos, uv: None, idx, picture: None, tag: None, opens: None }
+            Part { name: name.into(), kind: Kind::Paint, material: name.into(), colour: None, nrm: vec![[0.0, 0.0, up]; pos.len()], pos, uv: None, idx, picture: None, drawn: None, tag: None, opens: None }
         };
-        let opt = Options { fit: None, yaw: None, finishes: ["skin", "wing", "lining", "cover", "clip", "pipe"].iter().map(|n| (n.to_string(), if *n == "skin" || *n == "wing" { "paint" } else { "plastic" }.to_string())).collect() };
+        let opt = Options { fit: None, yaw: None, plain: false, finishes: ["skin", "wing", "lining", "cover", "clip", "pipe"].iter().map(|n| (n.to_string(), if *n == "skin" || *n == "wing" { "paint" } else { "plastic" }.to_string())).collect() };
         let c = |x: f32, y: f32| [x, y, 0.8];
         let panels = [Panel { name: "bonnet".into(), corners: vec![c(-0.6, 0.8), c(0.6, 0.8), c(0.6, 2.0), c(-0.6, 0.8), c(0.6, 2.0), c(-0.6, 2.0)] }];
         let mut parts = vec![
@@ -920,6 +920,8 @@ mod tests {
             // neither way: on edge
             Part { nrm: vec![[1.0, 0.0, 0.0]; 4 * 2 * 2], ..sheet("clip", (0.0, 0.08), (1.2, 1.28), 0.765, 1.0) },
             Part { nrm: vec![[1.0, 0.0, 0.0]; 4 * 2 * 2], ..sheet("pipe", (0.2, 0.28), (1.2, 1.28), 0.753, 1.0) },
+            // an engine through the bonnet, as painted as that
+            Part { name: format!("{} | | | skin", crate::car_convert::MOTOR), ..sheet("skin", (-0.2, 0.2), (1.2, 1.6), 0.84, 1.0) },
         ];
         let done = open(&mut parts, &panels, &HashMap::new(), &opt);
         assert!(done[0].open, "{done:?}");

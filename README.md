@@ -104,7 +104,7 @@ The car tools themselves come from VCS. This is what VICS adds or changes:
 | **Wipers on converted cars** | None that work | The game car's, set to the new windscreen, with the sweep that clears the rain (not tried in the game yet) |
 | **Updates on Linux** | Unpack each version by hand | **Check for updates** in the app, as on Windows |
 | **Car trainer in the game** | A script for each car | A menu (**F2**) that spawns your wheel setups, new cars and every vehicle, changes wheels, repairs, resets and makes the car immune |
-| **Mod loader** | Version 5 | Version 15, also made for the Native engines of those launchers |
+| **Mod loader** | Version 5 | Version 16, also made for the Native engines of those launchers |
 | **A mod as one file, on Windows** | Not there | One `.dll` for Windows launchers or one `.so` for PengVIn on Linux, for people without VICS |
 | **Saving a new paint alone** | The Windows app lights up **Save mod** and saves nothing | Saved, and you are asked before it is lost |
 
@@ -139,7 +139,7 @@ For Linux, with PengVIn, see [the Linux app](app/VICarStudio.Linux/README.md).
 - **Story mode only.** The mod loader turns off the game's check of archive signatures, in memory and only while the game runs. Don't take mods online.
 - **The game's archives are never changed.** Mods lie in a folder of their own and can be removed in the Mod Manager. The loader adds one file, `winmm.dll`, to the game folder.
 - **Scripts and programs of others.** A mod can bring scripts, and mods made with VCS also buttons that start a program. The app tells you before it installs one. Only install what you trust.
-- Textures of imported 3D models aren't carried over yet; the parts take a material of the game. Collisions keep a vehicle's old shape.
+- In the Part Editor, the textures of an imported model aren't carried over; the part takes a material of the game. The Car Converter keeps them.
 
 This is an early version.
 

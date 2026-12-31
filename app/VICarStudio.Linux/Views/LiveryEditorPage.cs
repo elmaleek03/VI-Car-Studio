@@ -28,7 +28,8 @@ public sealed partial class LiveryEditorPage : PageBase
     private readonly ProgressBar _busyBar = new() { IsIndeterminate = true, IsVisible = false, Height = 3, VerticalAlignment = VerticalAlignment.Top };
     private readonly Border _layoutHost;
     private readonly Button _add, _template, _build, _remove, _up, _down, _delete;
-    private readonly PickBox _for = new("Livery for", "Every car of this model, or only those that wear the shop livery you pick."), _on = new("On");
+    private readonly PickBox _for = new("Livery for", "Every car of this model, or only those that wear the shop livery you pick."), _on = new("On"),
+        _shows = new("Show on the car", "See how a livery from the game's tuning shops looks on this car.");
     private readonly TextBlock _about = Ui.Text("Pick a car", 12, muted: true), _built = Ui.Text(size: 12, muted: true);
     private readonly ListBox _layers = Ui.List<LiveryLayer>(l => Ui.Column(0, Ui.Text(l.Name, wrap: false), Ui.Text(l.Where, 11, muted: true, wrap: false)));
     private readonly CheckBox _windows = new() { Content = "On the windows too" }, _cover = new() { Content = "Cover the whole view" }, _mirror = new() { Content = "Mirror" }, _show = new() { Content = "Show" };
@@ -43,7 +44,11 @@ public sealed partial class LiveryEditorPage : PageBase
     private LiveryProject? _project;
     /// <summary>The shop livery that is replaced, or null: the livery is printed on every car of the model.</summary>
     private ShopLivery? _shop;
-    private List<ShopLivery?> _goals = new();
+    private List<ShopLivery?> _goals = new(), _looks = new();
+    /// <summary>The game's own livery the car is shown with, or null: the pictures laid on it here.</summary>
+    private ShopLivery? _look;
+    /// <summary>The mod that was open before a converted car's own took its place here: gone back to for a car of the game's own.</summary>
+    private (string Mod, string Car)? _before;
     /// <summary>The layout that is shown, of the car that is open.</summary>
     private Liveries.Guide? _guide;
     /// <summary>The livery's picture as the build prints it.</summary>
@@ -57,6 +62,8 @@ public sealed partial class LiveryEditorPage : PageBase
     /// <summary>The wheels and upgrades the car is shown with (<see cref="CarLook.Key"/>), as the Part Editor has them; null: it isn't in the 3D view.</summary>
     private string? _lookShown;
     private string? _listedOf;
+    /// <summary>The game's livery that is shown and draws nothing: the car keeps its own paint.</summary>
+    private string? _plain;
 
     private static RadioButton Way(string name) => new() { Content = name, GroupName = "LiveryView" };
 
@@ -93,6 +100,13 @@ public sealed partial class LiveryEditorPage : PageBase
             _shop = shop;
             await OpenAsync(v);
         });
+        _shows.Picked += () => _ = Ui.Try("Show on the car", async () =>
+        {
+            var look = _looks.ElementAtOrDefault(_shows.At);
+            if (look?.Look == _look?.Look) return;
+            _look = look;
+            await DrawAsync();
+        });
         _layers.SelectionChanged += (_, _) => { if (_filling) return; FillLayerCard(); UpdateButtons(); };
         _on.Fill(LiveryLayer.Views.Select(v => v.Title).ToList(), 0);
         _on.Picked += TakeCard;
@@ -106,10 +120,10 @@ public sealed partial class LiveryEditorPage : PageBase
             CornerRadius = new CornerRadius(8), ClipToBounds = true, Background = Brush.Parse("#2E3136"),
             Child = new Panel { Children = { new Viewbox { Margin = new Thickness(8), Child = new Panel { Children = { _layout, _names } } }, _hint } }
         };
-        _picturesCard = Ui.Card(Ui.Column(8, _for, Ui.Text("Pictures", bold: true), _about, _layers.With(l => l.MaxHeight = 200), Ui.Row(_up, _down, _delete), _windows)).With(c => c.Padding = new Thickness(12));
+        _picturesCard = Ui.Card(Ui.Column(8, _for, _shows, Ui.Text("Pictures", bold: true), _about, _layers.With(l => l.MaxHeight = 200), Ui.Row(_up, _down, _delete), _windows)).With(c => c.Padding = new Thickness(12));
         _layerCard = Ui.Card(Ui.Column(4, Ui.Text("Picture", bold: true), _on, _cover, _x, _y, _size, _turn, _strength, Ui.Row(_mirror, _show))).With(c => c.Padding = new Thickness(12));
         _builtCard = Ui.Card(Ui.Column(4, Ui.Text("Built", bold: true), _built)).With(c => { c.Padding = new Thickness(12); c.IsVisible = false; });
-        _for.IsVisible = _layerCard.IsVisible = false;
+        _for.IsVisible = _shows.IsVisible = _layerCard.IsVisible = false;
 
         var left = Ui.Rows("*,Auto", _cars, _model.With(m => m.Margin = new Thickness(0, 10, 0, 0)));
         var ways = Ui.Wrap(_asLayout, _asCar, _asStickers);
@@ -139,6 +153,7 @@ public sealed partial class LiveryEditorPage : PageBase
     internal string BuiltText => _built.Text ?? "";
     internal PickBox ForBox => _for;
     internal PickBox OnBox => _on;
+    internal PickBox ShowsBox => _shows;
     internal (SliderBox X, SliderBox Y, SliderBox Size, SliderBox Turn, SliderBox Strength) Sliders => (_x, _y, _size, _turn, _strength);
     internal CheckBox WindowsBox => _windows;
     internal LiveryScene LiveryScene => _scene;
@@ -190,20 +205,35 @@ public sealed partial class LiveryEditorPage : PageBase
             var car = await _model.ShowAsync(vehicle);
             if (open != _opens) return;
             _car = car;
-            if (_car != null || _vehicle?.Name != vehicle.Name) _shop = null;
+            if (_car != null || _vehicle?.Name != vehicle.Name) _shop = _look = null;
             (_guide, _picture, _lookShown) = (null, null, null);
             if (_car != null && _car.Name != EditMod.Name)
             {
+                var from = _before is { } was && was.Car == EditMod.Name ? was.Mod : EditMod.Name;
                 // its livery is printed on the models in its own mod; nothing is open meanwhile, so the switch reads nothing again
                 (_vehicle, _project) = (null, null);
                 if (!await Mod.SwitchToAsync(_car.Name)) throw new InvalidOperationException($"{_car.Name} could not be opened, and the livery goes into it.");
+                _before = (from, _car.Name);
                 if (open != _opens) return;
+            }
+            else if (_car == null && _before is { } before)
+            {
+                _before = null;
+                if (before.Car == EditMod.Name)
+                {
+                    // a livery for the game's own car must not go into the converted one's mod
+                    (_vehicle, _project) = (null, null);
+                    if (!await Mod.SwitchToAsync(before.Mod)) throw new InvalidOperationException($"{before.Mod} could not be opened again.");
+                    if (open != _opens) return;
+                }
             }
             _vehicle = vehicle;
             _builtCard.IsVisible = false;
             var project = await LiveryProject.LoadAsync(EditMod.Folder, vehicle.Name, _shop?.Look);
             if (open != _opens) return;
             (_project, _dirty, _stale) = (project, false, false);
+            // one that is to be replaced is shown as the game has it until there is a picture
+            if (_shop != null) _look = project.Layers.Any(l => l.Enabled) ? null : _shop;
             FillLayers(_project.Layers.FirstOrDefault());
             await FillForAsync(vehicle, open);
             if (open != _opens) return;
@@ -220,16 +250,19 @@ public sealed partial class LiveryEditorPage : PageBase
         finally { Busy(-1); if (open == _opens) UpdateButtons(); }
     }
 
-    /// <summary>Lists the liveries the shops sell for the car, those the mod replaces marked. A converted car has none.</summary>
+    /// <summary>Lists the liveries the shops sell for the car, to replace, those the mod replaces marked, and to look at. A converted car has none.</summary>
     private async Task FillForAsync(VehicleInfo vehicle, int open)
     {
         var goals = new List<ShopLivery?> { null };
         var titles = new List<string> { "Every car of this model" };
+        var looks = new List<ShopLivery?> { null };
         if (_car == null)
         {
             try
             {
-                foreach (var l in await ShopLiveries.OfAsync(vehicle.Name))
+                var sold = await ShopLiveries.SoldAsync(vehicle.Name);
+                looks.AddRange(sold);
+                foreach (var l in sold.Where(l => l.TakesPicture))
                 {
                     goals.Add(l);
                     titles.Add($"Shop livery: {l.Name}{(File.Exists(LiveryProject.FileOf(EditMod.Folder, vehicle.Name, l.Look)) ? " (yours)" : "")}");
@@ -241,7 +274,13 @@ public sealed partial class LiveryEditorPage : PageBase
         _goals = goals;
         _for.Fill(titles, Math.Max(0, goals.FindIndex(g => g?.Look == _shop?.Look)));
         _for.IsVisible = goals.Count > 1;
+        _looks = looks;
+        _shows.IsVisible = looks.Count > 1;
+        PickLook();
     }
+
+    /// <summary>Has the list say what the car is shown with.</summary>
+    private void PickLook() => _shows.Fill(_looks.Select(l => l?.Name ?? "Your pictures").ToList(), Math.Max(0, _looks.FindIndex(l => l?.Look == _look?.Look)));
 
     // ---- the layout ----
 
@@ -272,10 +311,19 @@ public sealed partial class LiveryEditorPage : PageBase
             Busy(1);
             try
             {
-                var (guide, png, picture) = await Liveries.PreviewAsync(vehicle, project, EditMod.Folder, _car);
-                if (vehicle != _vehicle || project != _project) return;
+                var look = _look;
+                Liveries.Guide guide;
+                string png, picture;
+                _plain = null;
+                if (look != null)
+                {
+                    (guide, png, picture, bool drawn) = await Liveries.ShopPreviewAsync(vehicle, look, project.Windows);
+                    if (!drawn && look == _look) _plain = look.Name;
+                }
+                else (guide, png, picture) = await Liveries.PreviewAsync(vehicle, project, EditMod.Folder, _car);
+                if (vehicle != _vehicle || project != _project || look != _look) return;
                 var (shown, bytes) = await Task.Run(() => (new Bitmap(png), File.ReadAllBytes(picture)));
-                if (vehicle != _vehicle || project != _project) return;
+                if (vehicle != _vehicle || project != _project || look != _look) { shown.Dispose(); return; }
                 (_guide, _picture) = (guide, bytes);
                 ShowLayout(guide, shown);
                 Say(null);
@@ -287,7 +335,9 @@ public sealed partial class LiveryEditorPage : PageBase
         catch (Exception ex)
         {
             App.Log($"livery: preview: {ex}");
-            Say(ex.Message);
+            // the car stays, without the livery that was on it
+            if (_look is { } not) { _picture = null; _layout.Source = null; _names.Children.Clear(); PaintCar(); Say($"{not.Name} can't be shown."); }
+            else Say(ex.Message);
         }
         finally { done.SetResult(); UpdateButtons(); }
     }
@@ -356,7 +406,7 @@ public sealed partial class LiveryEditorPage : PageBase
     private void PaintCar(bool fit = false)
     {
         if (!_scene.Loaded || _lookShown == null) return;
-        bool any = _picture != null && _project?.Layers.Any(l => l.Enabled) == true;
+        bool any = _picture != null && (_look != null || _project?.Layers.Any(l => l.Enabled) == true);
         _view.ShowNow(_scene.Make(any ? _picture : null, ShowsStickers ? _onGlass : null), fit);
     }
 
@@ -430,7 +480,13 @@ public sealed partial class LiveryEditorPage : PageBase
         Redraw();
     }
 
-    private void Changed() => _dirty = _stale = true;
+    private void Changed()
+    {
+        _dirty = _stale = true;
+        // the car is shown with it, not with the game's livery
+        _look = null;
+        PickLook();
+    }
 
     /// <summary>Adds a picture: for the whole car if it has the template's shape, else for the sides; or a sticker.</summary>
     internal async Task AddAsync(string file)
@@ -603,7 +659,7 @@ public sealed partial class LiveryEditorPage : PageBase
         _up.IsEnabled = at >= 0 && at < _project!.Layers.Count - 1;
         _down.IsEnabled = at > 0;
         _delete.IsEnabled = at >= 0;
-        _about.Text = !open ? "Pick a car" : _project!.Layers.Count == 0 ? "None yet. A PNG with a clear background works best."
+        _about.Text = !open ? "Pick a car" : _plain is { } own && _look != null ? $"{own} leaves the car in its own paint." : _project!.Layers.Count == 0 ? "None yet. A PNG with a clear background works best."
             : any && (_stale || _project.Built.Count == 0) ? "Not in the mod yet: press Build into mod." : _project.Built.Count > 0 ? "Built into this mod." : "All of them are hidden.";
         Mod.Unsaved = _dirty || _stickersDirty;
     }

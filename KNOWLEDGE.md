@@ -6,7 +6,7 @@ checked on the files or with the tools; **[assumed]** means not checked.
 
 ## VICS and Vice City Studio
 
-**VICS - VI Car Studio is a fork of [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** 0.7.1, with its 0.7.3 (86a8694) merged since (Linux app 0.7.1-linux.20, commit
+**VICS - VI Car Studio is a fork of [VCS - Vice City Studio](https://github.com/DVS-code/Vice-City-Studio)** 0.7.1, with its 0.7.5 (acbf252) merged since (Linux app 0.7.1-linux.20, commit
 9d938cf), made on 2026-12-29 for car modification only. Notes older than that were written for VCS; "the owner" in them is VCS's.
 
 **What is in it.** Vehicle Browser, Part Editor (parts, wheels, upgrades, lights, plates), Car Converter, Livery Editor, Car Tuning Shop, Car Lights,
@@ -22,6 +22,8 @@ What was known about those is in this file up to commit 9d938cf (`git show 9d938
 | `SaveTool.FindPython`, `JsonRead` in `SaveTool.cs` | `Services/Python.cs`, `Services/JsonRead.cs` |
 | `GizmoPaint`, `ToolLine`, `ToolCorner` in `Services/World` | `Services/GizmoPaint.cs`, still in the namespace `Services.World` |
 | the car half of the Lighting Editor | `Views/CarLightsPage`, over `Services/CarLights.cs` |
+| what "Render car" shares with the Map Editor's renderer (`WorldRenderer*.cs`, `WorldShaders.cs` in `Services/World`) | `Services/Render/WorldRenderer.cs` and `WorldShaders.cs`, only those pieces, still in the namespace `Services.World` |
+| the dyno room of before 0.7.5, which the Linux app still draws: the new one needs Direct3D | `app/VICarStudio.Linux/Scene/DynoRoom*.cs` |
 | the FBX records in `motion.rs` | `backend/src/fbx.rs`, for Need for Speed cars |
 | the desktop app of OpenVI, SixNG's viewer and command line, in `third_party` | gone: only the crates the backend links are kept |
 | `scan`, `texture-png`, `save-textures`, `model-glb`, `save-model`, `model-scale`, `model-import`, `model-replace`, `obj-glb` of the backend, and the three `gltf` tools | gone: nothing here used them. `model-edit` does what import and replace did |
@@ -35,6 +37,8 @@ rebuilt archives. So nothing that is on the disk of a game or in a mod was renam
   the `564353` keys, `plugins/sdk/vcs.py` (plugins import it)
 - the variables for tests (`VCS_TEST`, `VCS_DATA`, `VCS_DOCUMENTS`, `VCS_SITE`)
 - the C# namespace `GTA6TechStudio`, an older name still, so that changes of VCS can be taken over with few conflicts
+
+The loaders' numbers have gone apart since 0.7.4: VCS's 6 is not VICS's 6. VICS's 16 has what VCS's 6 brought.
 
 Whoever changes the loader's version or its files has to keep both apps in mind. `ModFormat` has the names VCS's other editors use, so that their mods still install.
 
@@ -75,6 +79,10 @@ Tested 2026-12-29 in a container with Xvfb: a good update, one that doesn't star
   seen here]**. The others: "Launchers", below.
 - The loader finds the title image by its contents, not its name, so it works under any port that loads DLLs
   from a mods folder **[game, for Darner, VIctory and Larp]**.
+- Darner maps the title as `darner-image-<hash>.dll` with the system's loader. It also starts `darner.exe` again for work of its own
+  (`shader-model`, `hardware-rt`, `preload`, `warm --these ...`); each copy loads our `winmm.dll` and wiped `vicerpf_mods.log`. Since 0.7.5
+  `winmm.dll` leaves the loader out of them, by their command; an unknown command still gets it **[source of two public forks, 2026-12-30;
+  tested with a stand-in, not with Darner]**.
 - **larp-more-better** (0.8.0, 2026-12-20) loads the DLLs of `<root>\mods`, `bin\mods` and `%LOCALAPPDATA%\larp\mods` only after the title
   is mapped and its imports bound, just before its first thread (`apps/larp/src/run.rs`, `deferred_mods.load()`). The loader's search thread
   was too late: the title mounted the rebuilt data.rpf with the signature check on and stopped at System Init (0x80000003, 7 s in).
@@ -164,6 +172,14 @@ Tested 2026-12-29 in a container with Xvfb: a good update, one that doesn't star
 - If the game's file has another length or time than the map says, or a sparse file has no map, no small file is used: the game starts without the mods.
 - larp-more-better reads most of levels.rpf through reopened handles: 41,776 reads seen with loader 5, 31 with loader 4. Five cars' models, paint, livery and
   sounds loaded from 126 MB, and the cars looked as with whole archives **[game, 2026-12-24, larp-more-better 0.8.0]**. Darner, VIctory and VODKA: not tried.
+- **A completion port belongs to the opened file, not to the handle**: set through one handle, it is the port of all its duplicates. Loader 5 kept it for each
+  handle, so with a port set through one and a read through another, a read of the game's part was never reported as done; one of the file's own part was. Loader 6
+  keeps it once for them all (`Shared` in small.cpp) **[offline, harness]**. Found from a log of larp AMD 4.7.4 that didn't start (2026-12-28): 82 sound banks'
+  first pages were read and none had the follow-up read that 27 to 29 have in five starts of larp-more-better. **Not the cause there**: loader 6 stops
+  at the same stage. Its log: no failed read, the signature switch is already `30 D2 90` (larp AMD patches it itself), and the reads that a working start makes through its
+  second handles (0x10 heads, 0x10000 blocks) never show. Guess: larp AMD opens the small file again in a way we don't know by name (file id, volume path) or reads through
+  an I/O ring made before we load, and so gets the holes' zeros.
+- Loader 6 also writes the bytes when the signature switch is not as expected (so on larp AMD, unexplained), small reads that fail, and each of the first 2,000 reads at once.
 - MinHook stops every thread for each hook it turns on; the hooks are queued and turned on together, as the game may already run.
 - exFAT and FAT32 have no sparse files: whole archives there. `mod pack` and `mod live` always write whole ones.
 
@@ -192,6 +208,20 @@ Tested 2026-12-29 in a container with Xvfb: a good update, one that doesn't star
   added at the end is fine **[offline]**.
 - To look into a crash: the runner's `data/7952987A/crashes.log` has the address, registers and stack of each; the image is
   `cache/images/larp-image-<hash>.dll` (RVAs match), disassembled with capstone. Compare `+0x…` across runs first.
+- **A modded Forza car can have its engine only at the driving detail (2026-12-29).** A ZR1 mod's `engine_a__slod` (showroom) had 2,436 triangles left, its `engine_a` 303,943; the converter takes the showroom's
+  and got an empty bay. `forza::without_emptied` takes the driving one when it has 5,000 triangles or more and ten times the showroom's. The game's own ZR1: 23,637 against 3,907. A change in how cars are read needs a new
+  `Forza.Version`, or the app keeps its earlier reading. The engine is painted like the car, so the hood cut out of the body took the tops of the turbos along **[game]**: its parts are named `MOTOR` now, and
+  `cut::open` leaves them alone.
+- **Outside paint made like a place in the cabin [game, 2026-12-29].** The Thrax's outside meshes have a white 4x4 picture (`e2a94fec5fcbceb5`) where most cars have none (`5d7a3a87cc19967d`), so they didn't count as `bare`,
+  and every new part took its finish from a cabin mesh (UV set 29 below 0). Up close all looked right; with a 300,000-triangle engine beside them the doors, hood, wings and tyres' surroundings were gone at 25 m. `WHITE` counts as
+  bare now, `surface` prefers a place outside for paint, and an engine is thinned to 50,000 triangles (`ENGINE`, forza.rs). To look at a built or stock model: test `what_is_in_the_cabins_meshes`.
+- **Lamps on doors [game, 2026-12-29].** The Thrax has `indicator_lm/rm` on its door mirrors; the ZR1's front side markers were hung there and swung out with the doors. `car_convert::beside`: a lamp on a door is only for a
+  lamp of that door. Seen after: they stay on the bumper with the doors open, and aren't too bright at night.
+- **Converted cars have no reversing lamps [game, 2026-12-29].** The ZR1 on the Thrax reversed at 20 m/s at night with nothing white lit: none of the 11 converted cars looked at has a part or a point of light on a `reversinglight` bone.
+  Why (names in Forza's files, or how they are read) was not looked into. `glow::plan` lets indicators and brake lights shine through a neighbour's glass; reversing lamps would need the same.
+- **int3 at image+0x1330A44** (image `b99f876b74d4a77f`; the launcher says "Corrupted or truncated .rpf archive"): the game reads an archive in 64 KiB pieces and unpacking one failed
+  (0x13308E0 reads, 0x1330A50 unpacks). Not the signature check. So the bytes were wrong: a damaged file, or a small install read past our loader (its holes are zeros, which don't unpack).
+  From a user's screenshot of 2026-12-29, cause there not known **[offline, disassembly]**.
 - **Two caches said "unchanged" after vicerpf was fixed**: `archive_signatures` in mods.json (inputs only) and the app's
   `SameInstalledPackage`. Both know the writer now: raise `WRITER` (`mods.rs`) and `Vicerpf.Writer` together whenever the same mod would be
   written differently. The Mod Manager then offers **Build again**.
@@ -610,7 +640,8 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
     `Silhouette.Covered` did not tell, as engine-bay covers lie within 4 cm of the hood line. Fixed: an `original` upgrade of a kind the car has
     none of goes on the car (`PartsPage.Upgrades.cs`).
   - The donor's `strut_female_*`/`strut_male_*` (under `bonnet` and `boot`) were kept with the suspension (`PartNames.Group` matches "strut").
-    Now hidden with the body (`IsLidStrut`).
+    Now hidden with the body (`IsBodyStrut`; since 2026-12-28 also `strut_01_male` and the like, which hold the wing of comet7, emerus, furia and thrax, and
+    `strut_brace` over the engine of dominator9 and vigero3: the names in all the game's `_hi` models were looked through).
   - zion2's `boot` carries `brakelight_m1/m2` (its only brake lamps), `reversinglight_l/r`, `platelight`, `plate_r`. The GT-R's tail-ring glass
     is on `brakelight_m*_glass`: it rises with the boot, and lights when braking ([game], 0.6.1). Kept so; `lamp_of` now takes a lamp of the same
     kind on the same part where the donor has one (`Model::opens`). Moving the lamp bones onto the body would need the skeleton reordered:
@@ -895,6 +926,23 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   `VertexColorBlendingFactor = 1` vertex colours stand in place of the picture, not on it.
 - A model is up to three times in packs.rpf under one name: the finest is the largest, then the first (that is what the app shows).
 
+### Render car and the dyno's workshop (`Services/Render`), 2026-12-30, all **[app]**
+
+- `CarView` reads a page's Helix items every frame (they are plain objects) and draws them with its own D3D11 renderer (`CarRenderer`, `CarShaders`, room in `Workshop`): the page goes on as before,
+  tools and picking included. Reading and drawing takes 0.1 to 1.7 ms of the window's thread. What a mesh is made of is kept beside its geometry (`Known`), since Helix's materials don't say it.
+- `Color4Array` of a Helix picture is empty rather than null when it is a file: compare its length with the size.
+- Paint mirrors the room from a cube of 1,024 with 8 levels. The level the card picks is far too coarse on curved panels (a hazy, matt car): 1.6 levels finer, as a view at rest is 48 pictures, each a little aside.
+- Under a coat of lacquer the paint itself must hardly mirror (f0 x 0.15), else dark paint looks dusty.
+
+### A model's own pictures on a converted car (`car_convert/textures.rs`), 2026-12-30
+
+- All go onto one 2048 picture and the triangles that have them are printed once more, as a livery's are (the stickers' shader), over the plain finish. UVs that run past the picture are moved back by
+  what hangs together, or triangle by triangle, up to two repeats.
+- VICS had `atlas.rs` for several liveries on one picture until 0.3.8; `textures.rs` does that too. Unlike in VCS a livery isn't held to 1,000 pixels there beside other pictures, so that it stays sharp.
+- Prints are written as `BLEND`: as `MASK` the default view drew their clear places over the paint, and the body was gone.
+- The paint of GTA V's old cars has a second picture (`DiffuseSampler2`, second UV set) of rust, clear on most of it (`vehicle_generic_worn_rst`). A `_hi.ytd` beside its `_hi.yft` was taken for another car's.
+- Seen in the game on one truck, the `bodhi2` on bandito (run tex75): rust, tan seats, dashboard with its gauges and stickers, by day and night, in the cabin as well as outside **[game]**.
+
 ### GTA V add-on cars (fivem.rs), 2026-12-19
 
 - Read off `references/Models/5m cars/wraith19.rar` **[offline]**. `.yft` and `.ytd` are RSC7: magic, version (162 fragment,
@@ -956,6 +1004,13 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   - Bits, one a zone: `3B97F9DA` the zone is the car's own paint, `0CA3D8DD` it takes the picture, `825BDF52` it blends, `75C34D79` it has three tones. The Elegy's Pixel
     Overdose took a picture only with these set.
   - **Designs without a picture stay without one**: Twin Stripe Shaded (`5985B36D` is 0) showed none with every one of these values changed, so the app doesn't list them.
+  - **The colours of the zones** (2026-12-28): the look's lists `D6E7BE1F`, `984CB76A`, `877C2010` have 32 entries each, zones 0 to 15 of the mask `4363C5D0` and then
+    those of `8AA8268C`; an entry's `328F860C` is a palette `F1379639` of common_vehicle.zmt, whose `5BDC13E3` is the colour (red the lowest byte, as on the screen). The
+    bits above are the same: low half the first mask, high half the second. With its `75C34D79` bit a zone has three tones, picked by the mask's green (0, 128, 255), one a list;
+    without it only the first list counts. Seen over 202 liveries: a tone that a list leaves at its default is one the mask's green never picks **[offline]**.
+  - Masks 7b5f912e1535d135 and 4799b570ed6dc8de (96 liveries) are in no loose store; with the picture everywhere, as af7fe166c575ae7a, those liveries look whole. Five more
+    textures are in none, for seven liveries: Paradisal Keys (yougaxl) isn't drawn, six are drawn from their other mask alone. What `825BDF52` and `C8972740` do, and the finishes, isn't known, nor drawn.
+  - The Livery Editor draws them so (`livery-shop`, livery.rs `shop`): on 166 of the 167 vehicles with sold liveries, one each. Compared with the game: not yet.
   - Pictures lie on **UV set 30**. On 52 cars of every class no two panels share a place there (at most 0.06 of it).
   - The app adds two textures of its own (`.new.png`) and points only that look at them (`.vcsadd`), so nothing of the game's is written over. A `.new.png` is sRGB: the
     mask's 128 and 8 are written as 188 and 50.

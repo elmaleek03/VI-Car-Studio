@@ -51,6 +51,31 @@ public static class Vicerpf
         }
     }
 
+    /// <summary>The room the installed mods' archives really take, in bytes: Windows shows small ones at their full size. Null: there are none.</summary>
+    public static ulong? Room
+    {
+        get
+        {
+            try
+            {
+                var folder = new DirectoryInfo(Path.Combine(S.ModsFolder, "rpf"));
+                if (S.ModsFolderError != null || !folder.Exists) return null;
+                ulong all = 0;
+                foreach (var file in folder.EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    uint low = GetCompressedFileSizeW(file.FullName, out uint high);
+                    // all ones is an error, or a size that ends so
+                    all += low == uint.MaxValue && System.Runtime.InteropServices.Marshal.GetLastWin32Error() != 0 ? (ulong)file.Length : (ulong)high << 32 | low;
+                }
+                return all > 0 ? all : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetCompressedFileSizeW(string file, out uint high);
+
     /// <summary>A command that writes the installed archives: the loader is brought up to date first, as it decides how they are written.</summary>
     private static List<string> Changing(params string[] args)
     {
@@ -455,7 +480,7 @@ public static class Vicerpf
             var starter = ToolRunner.ToolPath(DarnerStarter);
             if (!File.Exists(starter)) throw new ToolException($"{DarnerStarter} is missing from {ToolRunner.ToolsFolder}.");
             // another mod's winmm.dll isn't overwritten
-            if (File.Exists(DarnerStarterPath) && File.ReadAllBytes(DarnerStarterPath).AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes(LoaderDll)) < 0)
+            if (File.Exists(DarnerStarterPath) && !IsOurStarter(File.ReadAllBytes(DarnerStarterPath)))
                 throw new ToolException($"{DarnerStarterPath} belongs to another mod. Remove it, or move it away, then try again.");
             File.Copy(starter, DarnerStarterPath, overwrite: true);
             return $"{target} and {DarnerStarterPath}";
@@ -471,6 +496,8 @@ public static class Vicerpf
     public static bool LoaderInstalled => S.Host == RuntimeHost.PengVIn ? PengVin.LoaderInstalled :
         S.ModsFolderError == null && File.Exists(Path.Combine(S.ModsFolder, LoaderDll))
         && (S.Host != RuntimeHost.Darner || File.Exists(DarnerStarterPath) || !Launchers.DarnerNeedsStarter(S.GameFolder));
+
+    private static bool IsOurStarter(byte[] dll) => dll.AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes(LoaderDll)) >= 0;
 
     /// <summary>
     /// Puts the app's loader in place of an older one of its own: an update of the app has to reach the mods folder too.
@@ -491,6 +518,15 @@ public static class Vicerpf
             {
                 File.Copy(source, target, overwrite: true);
                 App.Log($"mod loader updated: {target}");
+            }
+            if (S.Host == RuntimeHost.Darner && File.Exists(DarnerStarterPath) && ToolRunner.ToolPath(DarnerStarter) is var starter && File.Exists(starter))
+            {
+                byte[] installed = File.ReadAllBytes(DarnerStarterPath), bundled = File.ReadAllBytes(starter);
+                if (IsOurStarter(installed) && !installed.AsSpan().SequenceEqual(bundled))
+                {
+                    File.Copy(starter, DarnerStarterPath, overwrite: true);
+                    App.Log($"mod loader updated: {DarnerStarterPath}");
+                }
             }
             // with any mod in the game, for the car trainer
             if (new[] { ModActions.Folder, "rpf" }.Any(f => Directory.Exists(Path.Combine(S.ModsFolder, f)))) BringGameLink();

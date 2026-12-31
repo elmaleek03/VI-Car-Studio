@@ -1,5 +1,14 @@
 # VICS - VI Car Studio for Linux
 
+## 0.4.0-linux.1 (2027-01-01)
+
+- **Converted cars keep their textures**, such as rust, seats, dashboards and stickers. **Keep its textures**, in the **Materials** step, turns it off. **Convert the car again** to get them.
+- **See the game's own liveries on a car**: **Show on the car** in the Livery Editor.
+- Fixed: after you looked at a car you converted, a livery for the game's own car was saved into the converted car's mod.
+- **Fixes for converted cars** from Vice City Studio 0.7.4 and 0.7.5: struts of the game car that stayed, modded Forza cars without their engine, lamps that swung out with a door, "a vertex without a place", and parts of cars on the Thrax that were lost from a distance. **Convert the car again** for them.
+- **Render car** and the new dyno workshop are in the Windows app only.
+- Not tried in the running game yet.
+
 ## 0.3.8-linux.1 (2026-12-31)
 
 - **Imported rims look in the game as they do in VICS**, also a converted car's own: spokes are no longer crumpled from the driving camera, the dark streaks are gone, and a colour goes on gloss where the car's own rims are bare metal (a white rim on the Growler was a dark mirror).

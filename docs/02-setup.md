@@ -27,7 +27,7 @@ Where a launcher has two engines (Classic and Native), the same folder serves bo
 
 Each launcher has a mods folder of its own. After you choose another one here, install your mods again.
 
-**Install mod loader** copies the loader there. The game refuses archives that were changed; the loader hands it the rebuilt ones and switches that check off in memory while the game runs. An early Darner that doesn't load mods itself also gets a small `winmm.dll` beside `darner.exe`, which starts the loader. If another mod already has a `winmm.dll` there, it is left alone and you are told. Starting Darner with `GTS_NO_MODLOADER=1` leaves the loader off.
+**Install mod loader** copies the loader there. The game refuses archives that were changed; the loader hands it the rebuilt ones and switches that check off in memory while the game runs. An early Darner that doesn't load mods itself also gets a small `winmm.dll` beside `darner.exe`, which starts the loader. If another mod already has a `winmm.dll` there, it is left alone and you are told. Starting Darner with `GTS_NO_MODLOADER=1` leaves the loader off. Darner also starts itself again to prepare shaders; the loader stays out of those copies, and `winmm_proxy.log` in the mods folder lists each start.
 
 The loader also runs the [scripts](09-scripts.md) and buttons of mods. An older loader in the folder is replaced when you install a mod.
 

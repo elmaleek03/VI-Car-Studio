@@ -13,6 +13,9 @@ public sealed partial record CarSurface(string Key, float Rough, float Metal, fl
     /// <summary>What surface <paramref name="id"/> is; null: the car's paint.</summary>
     public static CarSurface? Of(byte id) => All[id];
 
+    /// <summary>The surface that is like finish <paramref name="key"/>.</summary>
+    public static CarSurface? Named(string key) => All.FirstOrDefault(s => s?.Key == key);
+
     private static CarSurface?[] Make()
     {
         var all = new CarSurface?[256];

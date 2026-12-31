@@ -34,6 +34,7 @@
 //!   model-uv-read   <in> --virt N --before <glb> --out <glb>           (the UVs of a changed model, in its glTF)
 //!   name-hash       <name>..                                   (name64, as part-scene names the add-on models)
 //!   livery-guide    <entry> --game G --car car.glb --out layout.png [--from a.zft] [--hide 1,2] [--windows]: the picture liveries are laid out on
+//!   livery-shop     <entry> --game G --look look.json --out p.png (a livery the shops sell in the five views: livery.rs `shop`)
 //!   livery-wrap     --game G --plan plan.json --picture p.png --mask m.png (a livery in the car's own layout, as the shops' are: livery.rs `wrap`)
 //!   livery-template --over layout.png --out template.png: the same, large, to paint on
 //!   wheel-build     --game G --model wheel.glb --as rim_street_035|tyre_car_001 [--tyre] [--flip] [--mesh WheelLF] [--face low|high] [--paints 246,244,237]
@@ -810,6 +811,14 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             livery::build(&reader, &game, &plan, &args.path("out")?)?
         }
 
+        "livery-shop" => {
+            let game = args.path("game")?;
+            let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
+            let look = args.path("look")?;
+            let look: livery::Look = serde_json::from_slice(&std::fs::read(&look).with_context(|| format!("reading {}", look.display()))?).context("--look")?;
+            livery::shop(&reader, &game, args.word(0, "entry")?, &look, &args.path("out")?)?
+        }
+
         "livery-wrap" => {
             let game = args.path("game")?;
             let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
@@ -870,5 +879,6 @@ fn car_options(args: &Args) -> Result<car_convert::Options> {
         fit: args.opts.get("fit").map(|s| s.parse()).transpose()?,
         yaw: args.opts.get("yaw").map(|s| s.parse()).transpose().context("--yaw (quarter turns, 0 to 3)")?,
         finishes: args.opts.get("finishes").map(|s| serde_json::from_str(s)).transpose().context("--finishes: a JSON object, material name to finish")?.unwrap_or_default(),
+        plain: args.opts.get("textures").is_some_and(|s| s == "off"),
     })
 }

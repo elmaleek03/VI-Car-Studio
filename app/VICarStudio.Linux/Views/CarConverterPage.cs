@@ -57,7 +57,7 @@ public sealed class CarConverterPage : PageBase
         _buildText = Ui.Text(size: 13, muted: true), _busyText = Ui.Text(size: 12, muted: true), _stats = Ui.Text("No model loaded", 12, muted: true), _engineText = Ui.Text(size: 12, muted: true),
         _upgradesText = Ui.Text(size: 12, muted: true), _savedText = Ui.Text("None yet", 12, muted: true), _about = Ui.Text(size: 12, muted: true);
     private readonly ListBox _donors, _saved;
-    private readonly CheckBox _addOn = new() { Content = "Add it as a new car instead (the game car stays)" }, _rims = new() { Content = "Bring its own rims", IsChecked = true },
+    private readonly CheckBox _addOn = new() { Content = "Add it as a new car instead (the game car stays)" }, _rims = new() { Content = "Bring its own rims", IsChecked = true }, _textures = new() { Content = "Keep its textures", IsChecked = true, IsVisible = false },
         _swap = new() { Content = "Swap ends: its front is at the back" }, _keepSide = new() { Content = "Keep the steering wheel on the right", IsVisible = false };
     private readonly TextBox _addOnName = new() { Watermark = "You spawn it by this name", IsVisible = false }, _name = new() { Watermark = "Mod name" };
     private readonly ComboBox _fit = new() { ItemsSource = new[] { "To the wheels", "To the wheels, same proportions", "Stretched to the body's size", "Keep its size" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch },
@@ -109,7 +109,8 @@ public sealed class CarConverterPage : PageBase
             _upgradesCard,
             Card("Engine sound", _engineText, _engineBoxes, Ui.Wrap(Ui.Button("Folder of engine sounds…", EngineFolderAsync)))
         });
-        _cards[2].Children.Add(Card("What each material becomes", _materialsText, _materialRows));
+        ToolTip.SetTip(_textures, "Prints the model's own pictures on the converted car.");
+        _cards[2].Children.Add(Card("What each material becomes", _materialsText, _textures, _materialRows));
         _saveRows = Ui.Column(12, _finding, _about, Labelled("Mod name", _name), Ui.Wrap(_save, _install, _export, _exportDll, Ui.Button("Open in the Part Editor", PartsAsync), Ui.Button("Open folder", () => _bench?.Folder is { } f ? Ui.OpenFolderAsync(f) : Task.CompletedTask)));
         _cards[3].Children.Add(Card("Build", _buildText, Ui.Wrap(_convert), _saveRows));
 
@@ -122,6 +123,7 @@ public sealed class CarConverterPage : PageBase
         _turn.SelectionChanged += (_, _) => Stale();
         _fit.SelectionChanged += (_, _) => Stale();
         _rims.IsCheckedChanged += (_, _) => Stale();
+        _textures.IsCheckedChanged += (_, _) => Stale();
         _mods.SelectionChanged += (_, _) => Stale();
         _keepSide.IsCheckedChanged += async (_, _) => await Ui.Try("Car Converter", KeepSideAsync);
         _mode.SelectionChanged += async (_, _) => await Ui.Try("Car Converter", () => PreviewAsync(true));
@@ -289,7 +291,7 @@ public sealed class CarConverterPage : PageBase
             _finishes.Clear();
             _saved0 = null;
             // what was set for a saved car isn't for this one
-            if (_opened) (_opened, _picked, _addOn.IsChecked, _addOnName.Text, _fit.SelectedIndex, _turn.SelectedIndex, _swap.IsChecked, _rims.IsChecked) = (false, false, false, "", 0, 0, false, true);
+            if (_opened) (_opened, _picked, _addOn.IsChecked, _addOnName.Text, _fit.SelectedIndex, _turn.SelectedIndex, _swap.IsChecked, _rims.IsChecked, _textures.IsChecked) = (false, false, false, "", 0, 0, false, true, true);
         }
         _warning.IsVisible = false;
         _donors.ItemsSource = null;
@@ -538,6 +540,7 @@ public sealed class CarConverterPage : PageBase
             }
         }
         _materialsText.IsVisible = _materialsText.Text!.Length > 0;
+        _textures.IsVisible = _materials.Any(m => m.Picture);
         _materialRows.Children.Clear();
         foreach (var m in _materials.Where(m => !m.Wheel))
         {
@@ -567,14 +570,14 @@ public sealed class CarConverterPage : PageBase
         var model = await Task.Run(() => ModelFile.Open(_model));
         var name = ModInstaller.NameOf(Path.GetFileNameWithoutExtension(model));
         Say($"Fitting it to the {donor.Title}…");
-        var car = await Vehicles.SplitAsync(model, donor, Fits[Math.Max(0, _fit.SelectedIndex)], Turns, name, _finishes);
+        var car = await Vehicles.SplitAsync(model, donor, Fits[Math.Max(0, _fit.SelectedIndex)], Turns, name, _finishes, _textures.IsChecked == true);
         if (_rims.IsChecked != true) car = car with { OwnWheel = null };
         Say($"Putting it on the {donor.Title}…");
         var bench = await CarBench.OpenAsync(donor);
         bench.AddOn = addOn;
         await bench.PutCarAsync(car, mods);
         var (moved, rims) = await bench.PutWheelsAsync(car, Say);
-        bench.Recipe = new(_model, _from, Fits[Math.Max(0, _fit.SelectedIndex)], Math.Max(0, _turn.SelectedIndex), _swap.IsChecked == true, _keepSide is { IsVisible: true, IsChecked: true }, _rims.IsChecked == true, _mods.IsVisible ? _mods.SelectedIndex : null, new(_finishes));
+        bench.Recipe = new(_model, _from, Fits[Math.Max(0, _fit.SelectedIndex)], Math.Max(0, _turn.SelectedIndex), _swap.IsChecked == true, _keepSide is { IsVisible: true, IsChecked: true }, _rims.IsChecked == true, _mods.IsVisible ? _mods.SelectedIndex : null, new(_finishes), _textures.IsChecked == true);
         if (_saved0 is { } old) TakeOver(old, bench); else _name.Text = addOn != null ? $"{name}-as-{addOn}" : $"{name}-on-{donor.Name}";
         _bench = bench;
         await ShowWheelsAsync(bench);
@@ -687,7 +690,7 @@ public sealed class CarConverterPage : PageBase
         _finishes.Clear();
         foreach (var (material, finish) in recipe?.Finishes ?? new()) _finishes[material] = finish;
         (_fit.SelectedIndex, _turn.SelectedIndex) = (Math.Max(0, Array.IndexOf(Fits, recipe?.Fit)), Math.Clamp(recipe?.Turn ?? 0, 0, 3));
-        (_swap.IsChecked, _rims.IsChecked) = (recipe?.SwapEnds == true, recipe?.Rims != false);
+        (_swap.IsChecked, _rims.IsChecked, _textures.IsChecked) = (recipe?.SwapEnds == true, recipe?.Rims != false, recipe?.Textures != false);
         ShowUpgrades(bench.Project.Forza);
         SetDonor(bench.Vehicle);
         await ShowWheelsAsync(bench);

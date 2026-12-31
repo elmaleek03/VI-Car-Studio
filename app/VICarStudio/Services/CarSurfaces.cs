@@ -46,6 +46,9 @@ public sealed partial record CarSurface
                 return new ViewMesh { Name = mesh.Name, Piece = mesh.Piece, Mesh = mesh.Mesh, Primitive = mesh.Primitive, MaterialName = scene.Materials[material].Name, Geometry = p.Geometry, MaterialIndex = material, Transparent = mesh.Transparent };
             }));
         }
+#if !LINUX
+        Render.Known.Keep(scene);
+#endif
         return scene;
     }
 
