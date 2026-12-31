@@ -235,11 +235,18 @@ pub(super) struct Glow {
     pub points: BTreeMap<String, Vec<[f32; 3]>>,
 }
 
-/// The most points of light a lamp gets (the game's have up to 99; most 1 to 8), and the least light that is one (m²).
-const MOST_POINTS: usize = 24;
+/// The most points of light a lamp gets (of 1,036 lamps of the game's cars with three and more, 429 have over 24 and some 199), and the least
+/// light that is one (m²).
+const MOST_POINTS: usize = 99;
+/// How far apart they are along a strip (m), as the game's are: half of its lamps have them 1.0 to 2.8 cm apart, 1.2 in the middle.
+const ALONG: f32 = 0.012;
+/// What is no wider than that all along is a strip (m); on what is wider they stand this far apart, in one line of at most so many.
+const WIDEST_STRIP: f32 = 0.045;
+const APART: f32 = 0.06;
+const MOST_APART: usize = 24;
 const LEAST_LED: f32 = 2e-6;
-/// Lights nearer than that are one (m).
-const NEAR: f32 = 0.015;
+/// Lights nearer than half their size are one, but no further apart than the second (m).
+const NEAR: [f32; 2] = [0.003, 0.015];
 /// A bulb, a projector or a ring of LEDs is at most that wide (m); an LED in a row of them is smaller, and has two like it at least.
 const WIDEST_LIGHT: f32 = 0.16;
 const WIDEST_LED: f32 = 0.05;
@@ -274,14 +281,14 @@ fn points_of(islands: &[&[Tri]], s: &Sheet) -> Vec<[f32; 3]> {
         })
         .collect();
     // the parts of one light (a ring's inner and outer edge, a bulb in its holder) are one
-    let near = |a: [f32; 3], b: [f32; 3]| {
+    let near = |a: [f32; 3], b: [f32; 3], wide: f32| {
         let d = sub(a, b);
         // a bulb deep in its bowl is in front of the bowl, not beside it
-        ms::dot(d, s.across).hypot(ms::dot(d, s.up)) < NEAR && ms::dot(d, s.out).abs() < BULBS_OWN
+        ms::dot(d, s.across).hypot(ms::dot(d, s.up)) < (0.5 * wide).clamp(NEAR[0], NEAR[1]) && ms::dot(d, s.out).abs() < BULBS_OWN
     };
     let mut kept: Vec<([f32; 3], f32, [f32; 2])> = Vec::new();
     for (m, a, wide) in middles {
-        match kept.iter_mut().find(|k| near(k.0, m)) {
+        match kept.iter_mut().find(|k| near(k.0, m, wide[0].max(wide[1]).max(k.2[0]).max(k.2[1]))) {
             Some(k) => {
                 let all = k.1 + a;
                 k.0 = std::array::from_fn(|c| (k.0[c] * k.1 + m[c] * a) / all);
@@ -297,8 +304,12 @@ fn points_of(islands: &[&[Tri]], s: &Sheet) -> Vec<[f32; 3]> {
     let row = |w: [f32; 2]| w[0].max(w[1]) <= WIDEST_LED && kept.iter().filter(|o| like(o.2, w)).count() >= LEAST_ROW;
     let largest = kept.iter().filter(|k| round(k.2)).map(|k| k.2[0].max(k.2[1])).fold(0.0, f32::max);
     let is_light = |w: [f32; 2]| row(w) || (round(w) && w[0].max(w[1]) >= 0.75 * largest);
-    let mut middles: Vec<([f32; 3], f32)> = kept.iter().filter(|k| is_light(k.2)).map(|k| (k.0, k.1)).collect();
-    // too many: those in one square of the lamp's face become one, the squares larger until they fit
+    order(fewer(kept.iter().filter(|k| is_light(k.2)).map(|k| (k.0, k.1)).collect(), s))
+}
+
+/// At most `MOST_POINTS` of these (each with its weight): of too many, those in one square of the lamp's face become one, the squares larger
+/// until they fit.
+fn fewer(mut middles: Vec<([f32; 3], f32)>, s: &Sheet) -> Vec<[f32; 3]> {
     let mut cell = 0.005;
     while middles.len() > MOST_POINTS && cell < 1.0 {
         let mut merged: BTreeMap<[i32; 2], ([f32; 3], f32)> = BTreeMap::new();
@@ -313,7 +324,7 @@ fn points_of(islands: &[&[Tri]], s: &Sheet) -> Vec<[f32; 3]> {
         middles = merged.into_values().map(|(m, a)| (m.map(|c| c / a), a)).collect();
         cell *= 1.5;
     }
-    order(middles.into_iter().map(|m| m.0).collect())
+    middles.into_iter().map(|m| m.0).collect()
 }
 
 /// As high as it is wide, about, and no larger than a light is.
@@ -322,32 +333,21 @@ fn round(wide: [f32; 2]) -> bool {
     b < 1.35 * a && b <= WIDEST_LIGHT
 }
 
-/// Points of light spread over what shines of a lamp with nothing behind its glass: one every 6 cm across it, at most
-/// `MOST_POINTS`.
+/// Points of light spread over what shines of a lamp with nothing behind its glass: along strips, rings and loose LEDs as the game has them
+/// (`along`), and on a wide face one every 6 cm across it.
 fn spread(p: &[Piece], s: Option<&Sheet>) -> Vec<[f32; 3]> {
-    // what shines, a point every centimetre or so
-    let mut all: Vec<[f32; 3]> = Vec::new();
-    for p in p {
-        for t in p.idx.chunks_exact(3) {
-            let c = [0, 1, 2].map(|k| p.pos[t[k] as usize]);
-            let long = [(0, 1), (1, 2), (2, 0)].iter().map(|&(a, b)| dist(c[a], c[b])).fold(0.0, f32::max);
-            let steps = ((long / 0.01).ceil() as usize).clamp(1, 100);
-            for a in 0..=steps {
-                for b in 0..=steps - a {
-                    let (u, v) = (a as f32 / steps as f32, b as f32 / steps as f32);
-                    all.push(std::array::from_fn(|k| c[0][k] * (1.0 - u - v) + c[1][k] * u + c[2][k] * v));
-                }
-            }
-        }
-    }
+    let all = strewn(p, 0.01);
     if all.is_empty() {
         return Vec::new();
     }
     let mid: [f32; 3] = std::array::from_fn(|k| all.iter().map(|v| v[k]).sum::<f32>() / all.len() as f32);
     let Some(s) = s else { return vec![mid] };
+    if let Some(own) = leds(p, s).or_else(|| along(&strewn(p, 0.6 * STEP), s)) {
+        return own;
+    }
     let across = all.iter().map(|v| ms::dot(sub(*v, mid), s.across));
     let (lo, hi) = across.fold((f32::MAX, f32::MIN), |(a, b), c| (a.min(c), b.max(c)));
-    let n = (((hi - lo) / 0.06).round() as usize).clamp(1, MOST_POINTS);
+    let n = (((hi - lo) / APART).round() as usize).clamp(1, MOST_APART);
     // each at the middle of what shines in its slice
     let mut out = Vec::new();
     for i in 0..n {
@@ -358,6 +358,177 @@ fn spread(p: &[Piece], s: Option<&Sheet>) -> Vec<[f32; 3]> {
         }
     }
     order(out)
+}
+
+/// One point for each LED when all that shines is six and more small things alike, however near each other they are. None when it isn't.
+fn leds(p: &[Piece], s: &Sheet) -> Option<Vec<[f32; 3]>> {
+    let mut each: Vec<([f32; 3], f32)> = Vec::new();
+    for p in p {
+        for tris in cc::islands(&p.pos, &p.idx) {
+            let at = || tris.iter().flat_map(|t| &p.idx[3 * t..3 * t + 3]).map(|&i| p.pos[i as usize]);
+            let reach = |way: [f32; 3]| at().map(|v| ms::dot(v, way)).fold((f32::MAX, f32::MIN), |(a, b), c| (a.min(c), b.max(c)));
+            let (x, y, z) = (reach(s.across), reach(s.up), reach(s.out));
+            let (wide, high) = (x.1 - x.0, y.1 - y.0);
+            // a piece of a strip is longer than high
+            if wide.max(high) > LARGEST_LED || wide.max(high) > 2.2 * wide.min(high) {
+                return None;
+            }
+            let (a, b) = ((x.0 + x.1) / 2.0, (y.0 + y.1) / 2.0);
+            each.push((std::array::from_fn(|k| s.across[k] * a + s.up[k] * b + s.out[k] * z.1), wide.max(high)));
+        }
+    }
+    let mut sizes: Vec<f32> = each.iter().map(|e| e.1).collect();
+    sizes.sort_by(f32::total_cmp);
+    let usual = *sizes.get(sizes.len() / 2)?;
+    if sizes.iter().filter(|s| (0.6 * usual..1.6 * usual).contains(*s)).count() * 10 < 9 * sizes.len() {
+        return None;
+    }
+    // an LED's lens and what lies in it are one
+    let seen = |p: [f32; 3]| [ms::dot(p, s.across), ms::dot(p, s.up)];
+    let mut kept: Vec<([f32; 3], f32)> = Vec::new();
+    for (p, _) in each {
+        let a = seen(p);
+        if !kept.iter().any(|k| { let b = seen(k.0); (a[0] - b[0]).hypot(a[1] - b[1]) < 0.5 * usual }) {
+            kept.push((p, 1.0));
+        }
+    }
+    if !(6..=2000).contains(&kept.len()) {
+        return None;
+    }
+    // those that touch are one thing that glows, made of pieces
+    let at: Vec<[f32; 2]> = kept.iter().map(|k| seen(k.0)).collect();
+    let next = |i: usize| at.iter().enumerate().filter(|o| o.0 != i).map(|(_, b)| (at[i][0] - b[0]).hypot(at[i][1] - b[1])).fold(f32::MAX, f32::min);
+    if (0..at.len()).filter(|&i| next(i) < 1.05 * usual).count() * 2 > at.len() {
+        return None;
+    }
+    Some(order(fewer(kept, s)))
+}
+
+/// An LED is no larger (m).
+const LARGEST_LED: f32 = 0.03;
+
+/// Places all over these pieces, about `apart` from each other.
+fn strewn(p: &[Piece], apart: f32) -> Vec<[f32; 3]> {
+    let mut all: Vec<[f32; 3]> = Vec::new();
+    for p in p {
+        for t in p.idx.chunks_exact(3) {
+            let c = [0, 1, 2].map(|k| p.pos[t[k] as usize]);
+            let long = [(0, 1), (1, 2), (2, 0)].iter().map(|&(a, b)| dist(c[a], c[b])).fold(0.0, f32::max);
+            let steps = ((long / apart).ceil() as usize).clamp(1, 200);
+            for a in 0..=steps {
+                for b in 0..=steps - a {
+                    let (u, v) = (a as f32 / steps as f32, b as f32 / steps as f32);
+                    all.push(std::array::from_fn(|k| c[0][k] * (1.0 - u - v) + c[1][k] * u + c[2][k] * v));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The cubes `along` goes through what shines by (m). It steps over one that is empty: lamps that share a glass have every second line of it.
+const STEP: f32 = 0.004;
+
+/// Points along what shines when all of it is slim: a strip however it bends, a ring, or LEDs each on its own. None when it is wide.
+/// Each piece is walked through from one end and cut across the way every `ALONG`; where it is in two there (a ring, a hook's arms) each has one.
+fn along(all: &[[f32; 3]], s: &Sheet) -> Option<Vec<[f32; 3]>> {
+    let mut cubes: BTreeMap<[i32; 3], ([f32; 3], f32)> = BTreeMap::new();
+    for p in all.iter().filter(|p| p.iter().all(|c| c.is_finite())) {
+        let e = cubes.entry(p.map(|c| (c / STEP).floor() as i32)).or_insert(([0.0; 3], 0.0));
+        e.0 = std::array::from_fn(|k| e.0[k] + p[k]);
+        e.1 += 1.0;
+    }
+    let at: Vec<[f32; 3]> = cubes.values().map(|(p, n)| p.map(|c| c / n)).collect();
+    let number: HashMap<[i32; 3], usize> = cubes.keys().enumerate().map(|(i, k)| (*k, i)).collect();
+    let round: Vec<[i32; 3]> = (0..125).map(|i| [i / 25 - 2, i / 5 % 5 - 2, i % 5 - 2]).filter(|d| *d != [0; 3]).collect();
+    let beside: Vec<Vec<usize>> = cubes.keys().map(|k| round.iter().filter_map(|d| number.get(&std::array::from_fn(|i| k[i] + d[i])).copied()).collect()).collect();
+    // how far each is from `start`, through the piece
+    let walk = |start: usize| -> Vec<(usize, f32)> {
+        let mut far: HashMap<usize, u32> = HashMap::from([(start, 0)]);
+        let mut next = std::collections::BinaryHeap::from([(std::cmp::Reverse(0u32), start)]);
+        while let Some((std::cmp::Reverse(d), v)) = next.pop() {
+            if d > far[&v] {
+                continue;
+            }
+            for &n in &beside[v] {
+                // in thousandths of a millimetre
+                let to = d + (dist(at[v], at[n]) * 1e6) as u32 + 1;
+                if far.get(&n).is_none_or(|&f| to < f) {
+                    far.insert(n, to);
+                    next.push((std::cmp::Reverse(to), n));
+                }
+            }
+        }
+        let mut far: Vec<(usize, f32)> = far.into_iter().map(|(v, d)| (v, d as f32 / 1e6)).collect();
+        far.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        far
+    };
+    let mut done = vec![false; at.len()];
+    let (mut found, mut slim, mut wide): (Vec<Vec<[f32; 3]>>, usize, usize) = (Vec::new(), 0, 0);
+    for i in 0..at.len() {
+        if done[i] {
+            continue;
+        }
+        let one = walk(walk(i).last()?.0);
+        one.iter().for_each(|v| done[v.0] = true);
+        let long = one.last()?.1;
+        let n = ((long / ALONG).round() as usize).max(1);
+        let mut slices: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut slice: HashMap<usize, usize> = HashMap::new();
+        for &(v, d) in &one {
+            let k = ((d / long.max(1e-6) * n as f32) as usize).min(n - 1);
+            slices[k].push(v);
+            slice.insert(v, k);
+        }
+        // the places in each slice, and how far each reaches from side to side as it is seen
+        let mut line: Vec<([f32; 3], usize, Vec<usize>)> = Vec::new();
+        for (k, of) in slices.iter().enumerate() {
+            let mut left: BTreeSet<usize> = of.iter().copied().collect();
+            while let Some(first) = left.pop_first() {
+                let mut group = vec![first];
+                let mut g = 0;
+                while g < group.len() {
+                    for n in &beside[group[g]] {
+                        if left.remove(n) {
+                            group.push(*n);
+                        }
+                    }
+                    g += 1;
+                }
+                let mid: [f32; 3] = std::array::from_fn(|c| group.iter().map(|&v| at[v][c]).sum::<f32>() / group.len() as f32);
+                // in front of what it shines from, not within it
+                let deep = group.iter().map(|&v| ms::dot(at[v], s.out)).fold(f32::MIN, f32::max) - ms::dot(mid, s.out);
+                line.push((std::array::from_fn(|c| mid[c] + s.out[c] * deep), k, group));
+            }
+        }
+        for (i, (p, k, group)) in line.iter().enumerate() {
+            // the way on: to the nearest place of a slice beside it
+            let to = line.iter().enumerate().filter(|(j, o)| *j != i && o.1.abs_diff(*k) == 1).map(|(_, o)| sub(o.0, *p)).min_by(|a, b| ms::dot(*a, *a).total_cmp(&ms::dot(*b, *b)));
+            let side = to.map(|w| ms::cross(w, s.out)).filter(|c| ms::dot(*c, *c) > 1e-10).map_or(s.across, ms::unit);
+            let (lo, hi) = group.iter().map(|&v| ms::dot(at[v], side)).fold((f32::MAX, f32::MIN), |(a, b), c| (a.min(c), b.max(c)));
+            *(if hi - lo <= WIDEST_STRIP { &mut slim } else { &mut wide }) += group.len();
+        }
+        // from the car's middle outwards
+        let mut line: Vec<[f32; 3]> = line.into_iter().map(|l| l.0).collect();
+        if line.last()?[0].abs() < line[0][0].abs() {
+            line.reverse();
+        }
+        found.push(line);
+    }
+    if slim == 0 || wide * 5 > slim {
+        return None;
+    }
+    found.sort_by(|a, b| a[0][0].abs().total_cmp(&b[0][0].abs()).then(a[0][2].total_cmp(&b[0][2])));
+    let count: usize = found.iter().map(|f| f.len()).sum();
+    if count <= MOST_POINTS {
+        return Some(found.concat());
+    }
+    // a long one has them further apart, and of many LEDs those beside each other are one
+    if found.len() * 2 <= MOST_POINTS {
+        let each = |n: usize| ((n * (MOST_POINTS - found.len())) / count).max(1);
+        return Some(found.iter().flat_map(|f| { let n = each(f.len()); (0..n).map(move |i| f[(2 * i + 1) * f.len() / (2 * n)]) }).collect());
+    }
+    Some(order(fewer(found.concat().into_iter().map(|p| (p, 1.0)).collect(), s)))
 }
 
 /// Points from the car's middle outwards, then from the bottom up (the game's run along a lamp).
@@ -1174,8 +1345,61 @@ mod tests {
         let strip = plate(0.0, 0.6, 0.3, 0.02, -2.2);
         let s = Sheet::of(&[&strip]).unwrap();
         let p = spread(&[piece(strip.iter(), 0.0)], Some(&s));
-        assert_eq!(p.len(), 5, "{p:?}");
+        assert!((23..=27).contains(&p.len()), "{} {p:?}", p.len());
         assert!(p.iter().all(|q| q[0].abs() <= 0.15 && (q[2] - 0.6).abs() < 0.011));
+        assert!(p.windows(2).all(|w| (0.008..0.017).contains(&dist(w[0], w[1]))), "{p:?}");
+        // a wide face has one line of them, far apart
+        let face = plate(-0.6, 0.6, 0.3, 0.14, -2.2);
+        let p = spread(&[piece(face.iter(), 0.0)], Sheet::of(&[&face]).as_ref());
+        assert_eq!(p.len(), 5, "{p:?}");
+    }
+
+    #[test]
+    fn a_hook_and_a_ring_have_points_on_them_and_not_between() {
+        // two arms 5 cm above each other, joined at their outer end
+        let mut hook = plate(-0.6, 0.60, 0.24, 0.012, -2.2);
+        hook.extend(plate(-0.6, 0.55, 0.24, 0.012, -2.2));
+        hook.extend(plate(-0.714, 0.575, 0.012, 0.05, -2.2));
+        let s = Sheet::of(&[&hook]).unwrap();
+        let p = spread(&[piece(hook.iter(), 0.0)], Some(&s));
+        assert!((38..=48).contains(&p.len()), "{} {p:?}", p.len());
+        let on = |q: &[f32; 3]| (q[2] - 0.60).abs() < 0.008 || (q[2] - 0.55).abs() < 0.008 || (q[0] + 0.714).abs() < 0.012;
+        assert!(p.iter().all(on), "{p:?}");
+        // a ring of 10 cm made of 40 plates
+        let ring: Vec<Tri> = (0..40).map(|k| k as f32 / 40.0 * std::f32::consts::TAU).flat_map(|a| plate(-0.6 + 0.05 * a.cos(), 0.6 + 0.05 * a.sin(), 0.012, 0.012, -2.2)).collect();
+        let s = Sheet::of(&[&ring]).unwrap();
+        let p = spread(&[piece(ring.iter(), 0.0)], Some(&s));
+        assert!((20..=32).contains(&p.len()), "{} {p:?}", p.len());
+        assert!(p.iter().all(|q| ((q[0] + 0.6).hypot(q[2] - 0.6) - 0.05).abs() < 0.012), "{p:?}");
+    }
+
+    #[test]
+    fn leds_with_no_glass_before_them_have_a_point_each() {
+        let leds: Vec<Tri> = (0..20).flat_map(|k| plate(-0.6 + 0.02 * (k % 5) as f32, 0.6 + 0.02 * (k / 5) as f32, 0.008, 0.008, -2.2)).collect();
+        let s = Sheet::of(&[&leds]).unwrap();
+        assert_eq!(spread(&[piece(leds.iter(), 0.0)], Some(&s)).len(), 20);
+        // near each other, in a block and in a circle
+        let block: Vec<Tri> = (0..20).flat_map(|k| plate(-0.6 + 0.012 * (k % 5) as f32, 0.6 + 0.012 * (k / 5) as f32, 0.006, 0.006, -2.2)).collect();
+        let s = Sheet::of(&[&block]).unwrap();
+        assert_eq!(spread(&[piece(block.iter(), 0.0)], Some(&s)).len(), 20);
+        let circle: Vec<Tri> = (0..48).map(|k| k as f32 / 48.0 * std::f32::consts::TAU).flat_map(|a| plate(-0.6 + 0.075 * a.cos(), 0.6 + 0.075 * a.sin(), 0.005, 0.005, -2.2)).collect();
+        let s = Sheet::of(&[&circle]).unwrap();
+        assert_eq!(spread(&[piece(circle.iter(), 0.0)], Some(&s)).len(), 48);
+        // more than there is room for
+        let many: Vec<Tri> = (0..200).flat_map(|k| plate(-0.8 + 0.02 * (k % 20) as f32, 0.5 + 0.02 * (k / 20) as f32, 0.006, 0.006, -2.2)).collect();
+        let s = Sheet::of(&[&many]).unwrap();
+        assert!((20..=MOST_POINTS).contains(&spread(&[piece(many.iter(), 0.0)], Some(&s)).len()));
+        // a strip of three metres
+        let long: Vec<Tri> = (0..10).flat_map(|k| plate(-1.35 + 0.3 * k as f32, 0.6, 0.3, 0.01, -2.2)).collect();
+        let s = Sheet::of(&[&long]).unwrap();
+        let n = spread(&[piece(long.iter(), 0.0)], Some(&s)).len();
+        assert!((90..=MOST_POINTS).contains(&n), "{n}");
+        // LEDs a centimetre apart behind a glass stay as many
+        let glass = plate(-0.6, 0.5, 0.3, 0.1, -2.2);
+        let row: Vec<Vec<Tri>> = (0..20).map(|k| plate(-0.7 + 0.01 * k as f32, 0.5, 0.006, 0.006, -2.18)).collect();
+        let mut all: Vec<&[Tri]> = vec![&glass];
+        all.extend(row.iter().map(|l| l.as_slice()));
+        assert_eq!(points_of(&all[1..], &Sheet::of(&all).unwrap()).len(), 20);
     }
 
     #[test]

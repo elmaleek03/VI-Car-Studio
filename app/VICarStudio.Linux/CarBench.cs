@@ -254,11 +254,7 @@ public sealed partial class CarBench
             }
             var (_, _, colours) = await ImportWheelAsync(wheel, slot, false, say);
             // in the colours the car's own maker gave them
-            var look = wheels.LookOf(Vehicle.Name) with { Rim = slot.Part };
-            for (int l = 0; l < colours.Length; l++)
-                if (colours[l] is { } colour && catalog.Near(l, colour) is { } near)
-                    look = look.WithPaint(l, near.Part, (wheels.FinishOf(Vehicle.Name, l) ?? catalog.Finishes[0]).Parts[l]);
-            wheels.Set(Vehicle.Name, look);
+            wheels.Set(Vehicle.Name, wheels.InColours(Vehicle.Name, wheels.LookOf(Vehicle.Name) with { Rim = slot.Part }, colours, keep: false));
             return (moved, true);
         }
         catch (Exception ex)

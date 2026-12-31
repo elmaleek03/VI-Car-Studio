@@ -446,6 +446,32 @@ public sealed partial class WheelMod
         return Catalog.Finishes.FirstOrDefault(f => f.Parts[layer] == part);
     }
 
+    /// <summary>The finish a paint goes on: the one chosen, or the vehicle's own. Not its bare metal or chrome, which nobody chose: they mirror the
+    /// street and hide the paint (a white rim on the growler, whose first version has metal ones, was black in the game).</summary>
+    /// <param name="anew">for a rim that comes from outside the game: what an older version of the app put with a paint isn't a choice either</param>
+    public uint FinishToPaint(string vehicle, int layer, bool anew = false)
+    {
+        bool Bare(uint part) => Catalog.Finishes.Any(f => f.Name is "Metal" or "Chrome" && f.Parts[layer] == part);
+        uint chosen = LookOf(vehicle).Finishes[layer];
+        uint own = FirstOf(vehicle) is { } r ? First(Catalog.Unpacked(r.Parts), p => Catalog.FinishParts.TryGetValue(p, out int l) && l == layer) ?? 0 : 0;
+        if (chosen != 0 && !(anew && chosen == own && Bare(chosen))) return chosen;
+        return own != 0 && !Bare(own) && Catalog.Finishes.Any(f => f.Parts[layer] == own) ? own : Catalog.Finishes[0].Parts[layer];
+    }
+
+    /// <summary>What a model's colour is taken as when it doesn't say one: the game's versions of a vehicle would each show another, many near black.</summary>
+    private const string Silver = "C0C0C0";
+
+    /// <summary>A look with the colours of the rim that was just built for it.</summary>
+    /// <param name="colours">what <see cref="ImportAsync"/> told</param>
+    /// <param name="keep">colours that were chosen stay: a rim built again, or put in another's place</param>
+    public WheelLook InColours(string vehicle, WheelLook look, string?[] colours, bool keep)
+    {
+        for (int l = 0; l < colours.Length; l++)
+            if ((keep && look.Paints[l] != 0 ? look.Paints[l] : Catalog.Near(l, colours[l] ?? Silver)?.Part) is { } paint)
+                look = look.WithPaint(l, paint, FinishToPaint(vehicle, l, anew: true));
+        return look;
+    }
+
     /// <summary>A size on the vehicle's first version; null when nothing of the recipe says it, or a fixed size does.</summary>
     public double? SizeOf(string vehicle, WheelSize size, int axle) => LookOf(vehicle).Of(size.Id, axle) ?? (FirstOf(vehicle) is { } r ? Have(r.Parts, size, axle).Value : null);
 

@@ -31,6 +31,15 @@ pub const ARCHIVE: &str = "levels/americas/vehicles/vehicles_wheels.rpf";
 const DETAILS: [&str; 3] = ["_hi", "_mid", ""];
 /// The most triangles the most detailed model takes; more is made lighter.
 const MOST: usize = 60_000;
+/// The least triangles the other models take when the wheel has them: the one the driving camera sees (`_mid`), its far level, and the farthest
+/// (the game's own have up to 9,762, a quarter of that and some 250). At twice the replaced rim's, thin spokes became slabs.
+const LEAST: [usize; 3] = [24_000, 8_000, 4_000];
+/// Where on the wheels' sheet (UV set 28) paint is plain. Every rim of a car picks its shade, wear and small bumps from one sheet of bolt heads,
+/// chevrons and grooves (40e4aeb879b8c300, 1e55853c852acacd); two fifths of the game's rim paint lies on this spot of it. With a model's own
+/// UVs the spokes had those grooves all over.
+const PLAIN: [f32; 2] = [0.0105, 0.963];
+/// UV sets 30 and 31 lie on the dirt and mud masks: here is none.
+const CLEAN: [f32; 2] = [0.0005, 0.9995];
 /// How much of UV set 29 a wheel's width takes, on every wheel of the game measured.
 const GRAIN: f32 = 0.36;
 
@@ -44,6 +53,11 @@ enum Kind {
 
 fn words(p: &Prim) -> String {
     format!("{} {}", p.material.as_deref().unwrap_or(""), p.mesh.as_deref().unwrap_or("")).to_lowercase()
+}
+
+/// Whether a material is one of vicerpf's glTF of a game model, whose UVs are for the game's own sheet.
+fn of_the_game(p: &Prim) -> bool {
+    p.material.as_deref().and_then(|m| m.strip_prefix("drawable")).is_some_and(|m| m.contains("_shader"))
 }
 
 /// What a primitive's names say it is.
@@ -191,7 +205,7 @@ fn fitted(glb: &[Prim], t: &Turned, kind: Kind, (lo, hi): ([f32; 3], [f32; 3])) 
         for (v, q) in pos.iter().enumerate() {
             m.pos.push([lo[0] + (q[0] - x0) * sx, cy + q[1] * k, cz + q[2] * k]);
             m.nrm.push(nrm.as_ref().and_then(|n| n.get(v)).map(|n| ms::unit([n[0] / sx, n[1] / k, n[2] / k])));
-            m.uv.push(p.uvs.as_ref().and_then(|u| u.get(v)).copied());
+            m.uv.push(if kind == Kind::Rim && !of_the_game(p) { Some(PLAIN) } else { p.uvs.as_ref().and_then(|u| u.get(v)).copied() });
             of.push(mat);
         }
         m.idx.extend(p.indices.iter().map(|&x| x + base));
@@ -267,18 +281,72 @@ fn lighter(m: &GeomMesh, want: usize) -> GeomMesh {
     if m.idx.len() / 3 <= want && used <= ms::MAX_VERTICES {
         return m.clone();
     }
-    let (keep, idx) = crate::parts::lighten_mesh(&m.pos, &m.idx, want, ms::MAX_VERTICES, ms::MAX_TRIANGLES);
+    let normals: Option<Vec<[f32; 3]>> = m.nrm.iter().copied().collect();
+    // by its shape and its shading: by the shape alone, spokes and lip were crumpled
+    let (keep, idx) = match &normals {
+        Some(n) => crate::parts::lighten_shaded(&m.pos, n, &m.idx, want, ms::MAX_VERTICES, ms::MAX_TRIANGLES),
+        None => crate::parts::lighten_mesh(&m.pos, &m.idx, want, ms::MAX_VERTICES, ms::MAX_TRIANGLES),
+    };
     if keep.is_empty() {
         return m.clone();
     }
     GeomMesh {
         pos: keep.iter().map(|&v| m.pos[v]).collect(),
-        nrm: keep.iter().map(|&v| m.nrm[v]).collect(),
+        nrm: match &normals {
+            Some(n) => crate::parts::thinned_normals(&m.pos, n, &keep, &idx).into_iter().map(Some).collect(),
+            None => vec![None; keep.len()],
+        },
         uv: keep.iter().map(|&v| m.uv[v]).collect(),
         paint: keep.iter().map(|&v| m.paint.get(v).copied().flatten()).collect(),
         idx,
         ..Default::default()
     }
+}
+
+/// `m` with its corners that are alike as one. A model's file has one for each side of a seam in its own UVs, which a rim here doesn't have, and
+/// a mesh can't be made lighter across them.
+fn joined(m: &GeomMesh) -> GeomMesh {
+    let mut out = GeomMesh::default();
+    let mut at: HashMap<([u32; 3], [i16; 3], [u32; 2], Option<u8>), u32> = HashMap::new();
+    for &v in &m.idx {
+        let v = v as usize;
+        let (n, uv, paint) = (m.nrm[v], m.uv[v], m.paint.get(v).copied().flatten());
+        let key = (m.pos[v].map(|x| (x + 0.0).to_bits()), n.map_or([i16::MAX; 3], |n| n.map(|x| (x * 1000.0).round() as i16)), uv.map_or([u32::MAX; 2], |u| u.map(f32::to_bits)), paint);
+        let i = *at.entry(key).or_insert_with(|| {
+            out.pos.push(m.pos[v]);
+            out.nrm.push(n);
+            out.uv.push(uv);
+            out.paint.push(paint);
+            out.pos.len() as u32 - 1
+        });
+        out.idx.push(i);
+    }
+    out
+}
+
+/// Takes the marks of the game's rim off the points of the geometry `g` that are plain on the sheet: each new point is a copy of the nearest old
+/// one, which has the wear of an edge or a bolt of another rim.
+fn unmarked(d: &mut Vec<u8>, virt: usize, g: usize) -> Result<()> {
+    let mut m = ms::read(d, virt, g)?;
+    let plain: Vec<usize> = (0..m.pos.len()).filter(|&v| m.uv_at(v, 28).is_some_and(|u| (0..2).all(|k| (u[k] - PLAIN[k]).abs() < 2e-4))).collect();
+    for s in m.streams.iter_mut().filter(|s| s.size == 4) {
+        for &v in &plain {
+            let c = &mut s.data[4 * v..4 * v + 4];
+            match s.slot {
+                24 => c[..3].fill(0),
+                25 => c.copy_from_slice(&[191, 128, 128, 63]),
+                26 => c.copy_from_slice(&[255, 0, 61, 61]),
+                _ => {}
+            }
+        }
+    }
+    for &v in &plain {
+        m.set_uv(v, CLEAN, 30..=31);
+    }
+    for s in m.streams.iter().filter(|s| matches!(s.slot, 24 | 25 | 26 | 30 | 31)) {
+        ms::put_stream(d, virt, g, s)?;
+    }
+    Ok(())
 }
 
 /// `m` with its place on UV set 29 laid out as the game's wheels have it: flat from each side, at one scale. A corner between two sides
@@ -329,6 +397,7 @@ pub fn build(game: &Path, names: Option<PathBuf>, glb_path: &Path, slot: &str, t
     let mut levels = Vec::new();
     let mut paints: Option<HashMap<usize, u8>> = None;
     let mut mesh: Option<(GeomMesh, Vec<usize>)> = None;
+    let mut light: Option<GeomMesh> = None;
     for detail in DETAILS {
         let inner = format!("{ARCHIVE}/{slot}{detail}.zdr");
         let (mut d, virt) = toc::read_resource(&reader, &game.join(LEVELS), &inner).with_context(|| format!("no wheel model {slot}{detail} in the game"))?;
@@ -353,9 +422,17 @@ pub fn build(game: &Path, names: Option<PathBuf>, glb_path: &Path, slot: &str, t
                     None => paints_of(&d, virt, l.buffers[main].g, full, of)?,
                 };
                 full.paint = of.iter().map(|m| p.get(m).copied()).collect();
+                light = Some(joined(full));
                 paints = Some(p);
             }
-            let want = if detail == "_hi" && lod == 0 { MOST } else { (2 * stock).max(300) };
+            let least = match (detail, lod) {
+                ("_hi", 0) => MOST,
+                ("_mid", 0) => LEAST[0],
+                ("", _) => LEAST[2],
+                _ => LEAST[1],
+            };
+            let want = if tyre && least != MOST { (2 * stock).max(300) } else { least.max(2 * stock) };
+            let full = light.as_ref().unwrap_or(full);
             let mut m = grained(&lighter(full, want));
             // the corners there are twice can be more than a geometry holds
             for part in [0.8, 0.6, 0.4, 0.2] {
@@ -365,6 +442,9 @@ pub fn build(game: &Path, names: Option<PathBuf>, glb_path: &Path, slot: &str, t
                 m = grained(&lighter(full, (want as f64 * part) as usize));
             }
             let meshlets = ge::write_mesh(&mut d, virt, &mut l, main, &m).map_err(|e| anyhow::anyhow!("{slot}{detail}, detail level {lod}: {e}"))?;
+            if !tyre {
+                unmarked(&mut d, virt, l.buffers[main].g)?;
+            }
             let mut cleared = 0;
             for &g in geoms.iter().filter(|&&g| g != main) {
                 if ge::clear_geometry(&mut d, virt, &mut l, g).is_ok() {
@@ -538,6 +618,102 @@ mod tests {
             let [a, b, c] = [t[0], t[1], t[2]].map(|v| m.grain[v as usize]);
             let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
             assert!((area.abs() - GRAIN * GRAIN).abs() < 1e-5 && area < 0.0, "u x v looks into the wheel on every side: {area}");
+        }
+    }
+
+    /// A disc of thin spokes with its normals, and with a seam in its own UVs along every quad.
+    fn spokes() -> GeomMesh {
+        let mut m = GeomMesh::default();
+        for s in 0..10 {
+            let turn = s as f32 / 10.0 * std::f32::consts::TAU;
+            for i in 0..60 {
+                for j in 0..12 {
+                    let at = |i: usize, j: usize| {
+                        let (r, a) = (0.1 + 0.4 * i as f32 / 60.0, j as f32 / 12.0 * std::f32::consts::TAU);
+                        let (x, w) = (0.015 * a.cos(), 0.015 * a.sin());
+                        let (c, s) = (turn.cos(), turn.sin());
+                        ([x, r * c - w * s, r * s + w * c], [a.cos(), -a.sin() * s, a.sin() * c])
+                    };
+                    let base = m.pos.len() as u32;
+                    for (p, n) in [at(i, j), at(i + 1, j), at(i, (j + 1) % 12), at(i + 1, (j + 1) % 12)] {
+                        m.pos.push(p);
+                        m.nrm.push(Some(n));
+                        m.uv.push(Some(PLAIN));
+                    }
+                    m.idx.extend([0, 1, 2, 2, 1, 3].map(|k| base + k));
+                }
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn thin_spokes_stay_spokes_when_made_lighter() {
+        let whole = spokes();
+        let one = joined(&whole);
+        assert_eq!(one.idx.len(), whole.idx.len());
+        assert!(one.pos.len() * 3 < whole.pos.len(), "{} of {}", one.pos.len(), whole.pos.len());
+        let m = lighter(&one, one.idx.len() / 3 / 6);
+        assert!(m.idx.len() < one.idx.len() / 3, "{} of {}", m.idx.len(), one.idx.len());
+        // none is further from a spoke's middle line than it was, and the shading is that of the place
+        for (p, n) in m.pos.iter().zip(&m.nrm) {
+            let off = (0..10).map(|s| s as f32 / 10.0 * std::f32::consts::TAU).map(|a| ((p[1] * a.sin() - p[2] * a.cos()).powi(2) + p[0].powi(2)).sqrt()).fold(f32::MAX, f32::min);
+            assert!((off - 0.015).abs() < 0.002, "{off}");
+            assert!(n.is_some());
+        }
+        for t in m.idx.chunks_exact(3) {
+            let mid: [f32; 3] = std::array::from_fn(|k| t.iter().map(|&v| m.pos[v as usize][k]).sum::<f32>() / 3.0);
+            let off = (0..10).map(|s| s as f32 / 10.0 * std::f32::consts::TAU).map(|a| ((mid[1] * a.sin() - mid[2] * a.cos()).powi(2) + mid[0].powi(2)).sqrt()).fold(f32::MAX, f32::min);
+            assert!(off < 0.016, "a triangle between two spokes: {off}");
+        }
+    }
+
+    #[test]
+    fn a_rim_from_outside_is_plain_on_the_wheels_sheet() {
+        let uvs = |name: &str| {
+            let mut p = prim(name, [ring(0, 0.5, -0.2, 12), ring(0, 0.1, 0.2, 12)].concat());
+            p.uvs = Some(vec![[0.4, 0.6]; p.positions.len()]);
+            let prims = [p];
+            let t = turn(&prims, false, None, &mut Vec::new()).unwrap();
+            fitted(&prims, &t, Kind::Rim, ([-0.25, -0.5, -0.5], [0.25, 0.5, 0.5])).unwrap().0.uv
+        };
+        assert!(uvs("wheel_paint").iter().all(|u| *u == Some(PLAIN)));
+        // one of the game's own that was edited is laid out for that sheet
+        assert!(uvs("drawable0_shader0").iter().all(|u| *u == Some([0.4, 0.6])));
+    }
+
+    /// Each stream of the nearest level's largest geometry of the wheel models in VCS_LIST (entries of the game, or files), written to VCS_OUT for
+    /// studying: a line of what it has, then the bytes.
+    #[test]
+    #[ignore = "reads the game: VCS_GAME, VCS_LIST, VCS_OUT"]
+    fn streams_of_the_wheels() {
+        use std::io::Write;
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = toc::Reader::new(&game, None).unwrap();
+        let out = PathBuf::from(std::env::var("VCS_OUT").unwrap());
+        std::fs::create_dir_all(&out).unwrap();
+        for e in std::fs::read_to_string(std::env::var("VCS_LIST").unwrap()).unwrap().lines() {
+            let (d, virt) = match e.strip_prefix("levels.rpf/") {
+                Some(inner) => toc::read_resource(&reader, &game.join(LEVELS), inner).unwrap(),
+                None => {
+                    let (d, v) = ms::open(std::fs::read(e).unwrap());
+                    (d, v.unwrap())
+                }
+            };
+            let l = ge::layout(&d, virt).unwrap();
+            let g = l.models.iter().filter(|m| m.0 == 0).flat_map(|m| m.1.geoms.clone()).max_by_key(|&g| l.buffers[g].n).unwrap();
+            let m = ms::read(&d, virt, l.buffers[g].g).unwrap();
+            let name = Path::new(e).file_stem().unwrap().to_str().unwrap();
+            let mut f = std::fs::File::create(out.join(format!("{name}.bin"))).unwrap();
+            let res = sixng_core::resource::Resource { sys: d[..virt].to_vec(), gfx: Vec::new(), gfx_base: 0 };
+            for s in sixng_core::drawable::find_shaders(&res) {
+                println!("SHADER {name} {} {:?}", s.name_hash, s.textures.iter().map(|t| format!("{:?}", t)).collect::<Vec<_>>());
+            }
+            let heads: Vec<Value> = m.streams.iter().map(|s| json!([s.slot, s.size, s.format])).collect();
+            writeln!(f, "{}", json!({ "n": m.pos.len(), "tris": m.idx.len() / 3, "geoms": l.buffers.len(), "streams": heads })).unwrap();
+            f.write_all(&m.pos.iter().flatten().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+            f.write_all(&m.idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+            m.streams.iter().for_each(|s| f.write_all(&s.data).unwrap());
         }
     }
 

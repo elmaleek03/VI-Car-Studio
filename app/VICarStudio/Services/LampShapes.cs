@@ -2,17 +2,22 @@ using System.Numerics;
 
 namespace GTA6TechStudio.Services;
 
-public enum LampShapeKind { Round, Strip, Row }
+public enum LampShapeKind { Round, Strip, Row, Ring, Block, Bulb }
 
-/// <summary>A thing in a converted car's lamps that a light can shine from: a projector or bulb, a strip as thin as a line, or a row of LEDs.</summary>
-/// <param name="Path">along its middle; one place of a round one. In the view's space, the car's front at -z</param>
+/// <summary>A thing in a converted car's lamps that a light can shine from: a projector, a bulb, a strip as thin as a line, a ring, or LEDs in a row, a circle or a block.</summary>
+/// <param name="Path">along its middle; one place of a round one and a bulb; from LED to LED; a whole circle ends where it begins. In the view's space, the car's front at -z</param>
 /// <param name="Of">what it is made of: pieces (<see cref="LoosePieces"/>) of parts</param>
 /// <param name="Lamp">the lamp whose shape it is part of now, or null</param>
 public sealed record LampShape(LampShapeKind Kind, IReadOnlyList<Vector3> Path, float Length, float Width, IReadOnlyList<(int Part, int Piece)> Of, string? Lamp)
 {
     /// <summary>The place half way along it, or of a round one.</summary>
-    public Vector3 Middle => Along(0.5f);
-    public bool IsLong => Kind != LampShapeKind.Round;
+    public Vector3 Middle => Kind == LampShapeKind.Block ? Path.MinBy(p => Vector3.DistanceSquared(p, Centre)) : Along(0.5f);
+    /// <summary>The middle of all of it, which may lie beside it.</summary>
+    public Vector3 Centre => Path.Take(Places).Aggregate(Vector3.Add) / Places;
+    /// <summary>How many places its path has: of LEDs, how many they are.</summary>
+    public int Places => Path.Count > 2 && Path[0] == Path[^1] ? Path.Count - 1 : Path.Count;
+    /// <summary>Whether all of it can shine, not one place.</summary>
+    public bool IsLong => Kind is not (LampShapeKind.Round or LampShapeKind.Bulb);
     public bool Front => Path[0].Z < 0;
 
     private Vector3 Along(float share)
@@ -69,7 +74,7 @@ public static class LampShapes
 
     public static List<LampShape> Find(IEnumerable<Loose> pieces)
     {
-        var (found, small) = (new List<LampShape>(), new List<(Loose Of, Vector3 Middle, float Size)>());
+        var (found, small, bulbs) = (new List<LampShape>(), new List<(Loose Of, Vector3 Middle, float Size)>(), new List<LampShape>());
         foreach (var p in pieces)
         {
             if (p.Corners.Count < 6 || p.Corners.Count > 3 * MostTriangles) continue;
@@ -77,11 +82,20 @@ public static class LampShapes
             var size = max - min;
             float most = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
             var of = new[] { (p.Part, p.Piece) };
-            if (Round(p.Corners, min, max) is { } ring && ring >= LeastRound) found.Add(new(LampShapeKind.Round, new[] { (min + max) / 2 }, ring, ring, of, p.Lamp));
-            else if (most is >= 0.003f and <= WidestLed) small.Add((p, (min + max) / 2, most));
+            if (Round(p.Corners, min, max) is { } wide && wide >= LeastRound)
+            {
+                if (Hollow(p.Corners, min, max)) found.Add(new(LampShapeKind.Ring, Circle((min + max) / 2, size), MathF.PI * wide, WidthOfRing(p.Corners, min, max), of, p.Lamp));
+                else found.Add(new(LampShapeKind.Round, new[] { (min + max) / 2 }, wide, wide, of, p.Lamp));
+                continue;
+            }
+            if (Bulb(p.Corners) is { } bulb) bulbs.Add(new(LampShapeKind.Bulb, new[] { bulb.Middle }, bulb.Length, bulb.Width, of, p.Lamp));
+            if (most is >= 0.003f and <= WidestLed) small.Add((p, (min + max) / 2, most));
             else if (most >= LeastStrip / 1.8f && Strip(p.Corners) is { } strip) found.Add(new(LampShapeKind.Strip, strip.Path, strip.Length, strip.Width, of, p.Lamp));
         }
         found.AddRange(Rows(small));
+        // what is one of many alike is an LED, and what is a strip is no bulb
+        var taken = found.SelectMany(s => s.Of).ToHashSet();
+        found.AddRange(bulbs.Where(b => !taken.Contains(b.Of[0])));
         return Merge(found);
     }
 
@@ -101,6 +115,68 @@ public static class LampShapes
             if (far > 0.8f) sides[(int)((MathF.Atan2(y, x) / MathF.Tau + 1) * 8) % 8] = true;
         }
         return sides.All(s => s) ? (wide + low) / 2 : null;
+    }
+
+    /// <summary>How far places all over a flat round piece are from its middle, 1 at its edge.</summary>
+    private static IEnumerable<float> FromMiddle(IReadOnlyList<Vector3> corners, Vector3 min, Vector3 max)
+    {
+        var (size, middle) = (max - min, (min + max) / 2);
+        float Far(Vector3 v) => new Vector2((v.X - middle.X) / size.X * 2, (v.Y - middle.Y) / size.Y * 2).Length();
+        for (int i = 0; i + 2 < corners.Count; i += 3)
+        {
+            var (a, b, c) = (corners[i], corners[i + 1], corners[i + 2]);
+            foreach (var v in new[] { a, (a + b) / 2, (b + c) / 2, (c + a) / 2, (a + b + c) / 3 }) yield return Far(v);
+        }
+    }
+
+    /// <summary>Whether a round piece is a flat ring with nothing in its middle: one that glows round a projector. A tube is none.</summary>
+    private static bool Hollow(IReadOnlyList<Vector3> corners, Vector3 min, Vector3 max) =>
+        max.Z - min.Z < 0.35f * (max.X - min.X) && FromMiddle(corners, min, max).All(f => f > 0.6f);
+
+    private static float WidthOfRing(IReadOnlyList<Vector3> corners, Vector3 min, Vector3 max) =>
+        MathF.Max((1 - FromMiddle(corners, min, max).Min()) * (max.X - min.X) / 2, LeastSeen);
+
+    private static List<Vector3> Circle(Vector3 middle, Vector3 size)
+    {
+        const int steps = 32;
+        var path = Enumerable.Range(0, steps).Select(i => middle + new Vector3(MathF.Cos(i * MathF.Tau / steps) * size.X, MathF.Sin(i * MathF.Tau / steps) * size.Y, 0) * 0.45f).ToList();
+        path.Add(path[0]);
+        return path;
+    }
+
+    /// <summary>A piece that is round about its own long axis, whichever way that points, and no longer than a bulb: 1.2 to 5 times as long as wide.</summary>
+    private static (Vector3 Middle, float Length, float Width)? Bulb(IReadOnlyList<Vector3> corners)
+    {
+        const float leastWide = 0.009f, mostWide = 0.05f, leastLong = 0.018f, mostLong = 0.1f;
+        // a box has too few places to be round
+        if (corners.Count < 3 * 12) return null;
+        var mean = corners.Aggregate(Vector3.Add) / corners.Count;
+        // the way it reaches furthest
+        var axis = Vector3.Normalize(new Vector3(0.5f, 0.3f, 0.8f));
+        for (int n = 0; n < 40; n++)
+        {
+            var to = corners.Aggregate(Vector3.Zero, (sum, c) => sum + (c - mean) * Vector3.Dot(c - mean, axis));
+            if (to.LengthSquared() < 1e-20f) return null;
+            axis = Vector3.Normalize(to);
+        }
+        var x = Vector3.Normalize(Vector3.Cross(axis, MathF.Abs(axis.Y) < 0.8f ? Vector3.UnitY : Vector3.UnitX));
+        var y = Vector3.Cross(axis, x);
+        var at = corners.Select(c => new Vector3(Vector3.Dot(c, x), Vector3.Dot(c, y), Vector3.Dot(c, axis))).ToList();
+        var (min, max) = (at.Aggregate(Vector3.Min), at.Aggregate(Vector3.Max));
+        var size = max - min;
+        var middle = (min + max) / 2;
+        float wide = (size.X + size.Y) / 2;
+        if (wide is < leastWide or > mostWide || size.Z is < leastLong or > mostLong || size.Z < 1.2f * wide || size.Z > 5 * wide || MathF.Max(size.X, size.Y) > 1.2f * MathF.Min(size.X, size.Y)) return null;
+        // all round, in both of its halves: a bracket isn't
+        var sides = new bool[2, 8];
+        foreach (var c in at)
+        {
+            var (u, v) = (c.X - middle.X, c.Y - middle.Y);
+            float far = MathF.Sqrt(u * u + v * v) / wide * 2;
+            if (far > 1.12f) return null;
+            if (far > 0.4f) sides[c.Z < middle.Z ? 0 : 1, (int)((MathF.Atan2(v, u) / MathF.Tau + 1) * 8) % 8] = true;
+        }
+        return sides.Cast<bool>().All(s => s) ? (x * middle.X + y * middle.Y + axis * middle.Z, size.Z, wide) : null;
     }
 
     /// <summary>The line through the middle of a piece that is long and thin, however it bends, or null.</summary>
@@ -182,7 +258,7 @@ public static class LampShapes
         return length >= LeastStrip && width is >= LeastSeen and <= WidestStrip && length >= Slim * width ? (smooth, length, width) : null;
     }
 
-    /// <summary>Three and more small things alike beside each other.</summary>
+    /// <summary>Three and more small things alike beside each other: in a row, a circle or a block.</summary>
     private static IEnumerable<LampShape> Rows(List<(Loose Of, Vector3 Middle, float Size)> small)
     {
         if (small.Count > 3000) yield break;
@@ -203,9 +279,20 @@ public static class LampShapes
             var places = new List<Vector3>();
             foreach (var o in row) if (places.All(p => Vector3.Distance(p, o.Middle) > o.Size / 2)) places.Add(o.Middle);
             if (places.Count < 3) continue;
-            var end = places.MaxBy(p => Vector3.Distance(p, places[0]));
-            var path = new List<Vector3> { end };
-            places.Remove(end);
+            float size = row.Average(o => o.Size);
+            LampShape Made(LampShapeKind kind, IReadOnlyList<Vector3> path, float length) => new(kind, path, length, size, row.Select(o => (o.Of.Part, o.Of.Piece)).ToList(), row[0].Of.Lamp);
+            if (InCircle(places) is { } circle)
+            {
+                if (LampShape.Walk(circle) is >= 0.05f and var round) yield return Made(LampShapeKind.Ring, circle, round);
+                continue;
+            }
+            var next1 = places.Select((p, i) => places.Where((_, j) => j != i).Min(o => Vector3.Distance(o, p))).ToList();
+            float apart = next1.Order().ElementAt(next1.Count / 2);
+            // in a row each has two beside it, in a block more
+            bool block = places.Count >= 4 && places.Average(p => places.Count(o => Vector3.Distance(o, p) < 1.5f * apart) - 1) >= 2.5f;
+            float across = places.Max(p => places.Max(o => Vector3.Distance(o, p)));
+            var path = new List<Vector3> { places.MaxBy(p => Vector3.Distance(p, places[0])) };
+            places.Remove(path[0]);
             while (places.Count > 0)
             {
                 var next = places.MinBy(p => Vector3.Distance(p, path[^1]));
@@ -213,10 +300,42 @@ public static class LampShapes
                 places.Remove(next);
             }
             float length = LampShape.Walk(path);
-            // a heap of bolts is no row
-            if (length >= 0.05f && length < 2.5f * path.Max(p => Vector3.Distance(p, path[0])))
-                yield return new(LampShapeKind.Row, path, length, row.Average(o => o.Size), row.Select(o => (o.Of.Part, o.Of.Piece)).ToList(), row[0].Of.Lamp);
+            if (length < 0.05f) continue;
+            // a heap of bolts is no row, and no block: those aren't as far from each other
+            if (block)
+            {
+                if (next1.Count(d => MathF.Abs(d - apart) < 0.25f * apart) >= 0.9f * next1.Count) yield return Made(LampShapeKind.Block, path, across);
+            }
+            else if (length < 2.5f * path.Max(p => Vector3.Distance(p, path[0]))) yield return Made(LampShapeKind.Row, path, length);
         }
+    }
+
+    /// <summary>The way round when these lie on more than half a circle, as seen from ahead; it ends where it began when that is whole. Or null.</summary>
+    private static List<Vector3>? InCircle(List<Vector3> places)
+    {
+        if (places.Count < 6) return null;
+        // the circle nearest to them all (x² + y² = a x + b y + c)
+        var mean = places.Aggregate(Vector3.Add) / places.Count;
+        double xx = 0, xy = 0, yy = 0, xs = 0, ys = 0;
+        foreach (var p in places)
+        {
+            double x = p.X - mean.X, y = p.Y - mean.Y, s = x * x + y * y;
+            xx += x * x; xy += x * y; yy += y * y; xs += x * s; ys += y * s;
+        }
+        double det = xx * yy - xy * xy;
+        if (det < 1e-4 * (xx + yy) * (xx + yy)) return null;
+        var middle = new Vector2(mean.X + (float)((xs * yy - ys * xy) / det / 2), mean.Y + (float)((ys * xx - xs * xy) / det / 2));
+        var far = places.Select(p => Vector2.Distance(new(p.X, p.Y), middle)).ToList();
+        float radius = far.Average();
+        if (far.Any(f => MathF.Abs(f - radius) > 0.12f * radius)) return null;
+        var round = places.Select(p => (Place: p, Angle: MathF.Atan2(p.Y - middle.Y, p.X - middle.X))).OrderBy(p => p.Angle).ToList();
+        var gaps = round.Select((p, i) => i + 1 < round.Count ? round[i + 1].Angle - p.Angle : round[0].Angle + MathF.Tau - p.Angle).ToList();
+        float widest = gaps.Max(), usual = gaps.Order().ElementAt(gaps.Count / 2);
+        if (widest > 0.45f * MathF.Tau) return null;
+        int first = gaps.IndexOf(widest) + 1;
+        var path = Enumerable.Range(0, round.Count).Select(i => round[(first + i) % round.Count].Place).ToList();
+        if (widest < 1.8f * usual) path.Add(path[0]);
+        return path;
     }
 
     /// <summary>A strip's cover and what lies in it are one, and so are a projector's rings and its lens.</summary>
@@ -225,13 +344,13 @@ public static class LampShapes
         // side by side from ahead: a strip has layers one behind the other
         static float Seen(Vector3 v) => new Vector2(v.X, v.Y).Length();
         var made = new List<LampShape>();
-        foreach (var s in found.OrderByDescending(s => s.Kind == LampShapeKind.Round ? -s.Width : s.Length))
+        foreach (var s in found.OrderByDescending(s => s.IsLong ? s.Length : -s.Width))
         {
-            int same = made.FindIndex(m => m.IsLong == s.IsLong && m.Lamp == s.Lamp && m.Front == s.Front && (s.IsLong
+            int same = made.FindIndex(m => m.IsLong == s.IsLong && (s.IsLong || m.Kind == s.Kind) && m.Lamp == s.Lamp && m.Front == s.Front && (s.IsLong
                 ? s.Length > 0.5f * m.Length && s.Path.Average(p => Seen(m.Nearest(p) - p)) < 0.01f && s.Path.Average(m.DistanceTo) < 0.05f
                 : Seen(m.Middle - s.Middle) < 0.02f && MathF.Abs(m.Middle.Z - s.Middle.Z) < 0.1f));
             if (same < 0) made.Add(s);
-            else made[same] = made[same] with { Of = made[same].Of.Concat(s.Of).ToList(), Width = s.IsLong ? made[same].Width : MathF.Max(made[same].Width, s.Width) };
+            else made[same] = made[same] with { Of = made[same].Of.Concat(s.Of).ToList(), Width = s.Kind != LampShapeKind.Round ? made[same].Width : MathF.Max(made[same].Width, s.Width) };
         }
         return made;
     }
@@ -249,19 +368,26 @@ public static class LampShapes
     {
         bool beam = !TakesStrips(bone);
         return all.Where(s => s.Front == home.Z < 0 && (MathF.Abs(home.X) < 0.1f || MathF.Abs(s.Middle.X) < 0.1f || s.Middle.X < 0 == home.X < 0))
-            .OrderBy(s => s.IsLong == beam ? 2 : s.Lamp?.Equals(bone, StringComparison.OrdinalIgnoreCase) == true ? 0 : 1).ThenByDescending(s => s.IsLong ? s.Length / s.Width : s.Width).Take(6).ToList();
+            .OrderBy(Rank).ThenByDescending(s => s.IsLong ? s.Length / s.Width : s.Width).Take(8).ToList();
+        // a beam comes from a projector or a bulb; the others are strips and LEDs first, and then a bulb
+        int Rank(LampShape s) => beam ? s.Kind switch { LampShapeKind.Round => 0, LampShapeKind.Bulb => 1, _ => 2 }
+            : s.IsLong ? s.Lamp?.Equals(bone, StringComparison.OrdinalIgnoreCase) == true ? 0 : 1 : s.Kind == LampShapeKind.Bulb ? 2 : 3;
     }
 
     /// <summary>The one across from it, or null.</summary>
     public static LampShape? Across(LampShape s, IEnumerable<LampShape> all) => all.Where(o => o.IsLong == s.IsLong && o != s)
-        .Select(o => (Of: o, Off: Vector3.Distance(o.Middle, s.Middle * new Vector3(-1, 1, 1)))).Where(o => o.Off < 0.05f).OrderBy(o => o.Off).Select(o => o.Of).FirstOrDefault();
+        .Select(o => (Of: o, Off: Vector3.Distance(o.Centre, s.Centre * new Vector3(-1, 1, 1)))).Where(o => o.Off < 0.05f).OrderBy(o => o.Off).Select(o => o.Of).FirstOrDefault();
 
     public static string NameOf(LampShape s, IReadOnlyList<LampShape> among)
     {
         var name = s.Kind switch
         {
             LampShapeKind.Strip => $"Strip, {s.Length * 100:0} cm",
-            LampShapeKind.Row => $"Row of {s.Path.Count}, {s.Length * 100:0} cm",
+            LampShapeKind.Row => $"Row of {s.Places}, {s.Length * 100:0} cm",
+            LampShapeKind.Ring when s.Of.Count >= 6 => $"Circle of {s.Places}, {s.Length * 100:0} cm",
+            LampShapeKind.Ring => $"Ring, {s.Length / MathF.PI * 100:0} cm",
+            LampShapeKind.Block => $"Block of {s.Places}, {s.Length * 100:0} cm",
+            LampShapeKind.Bulb => $"Bulb, {s.Width * 100:0.#} × {s.Length * 100:0.#} cm",
             _ => $"Round, {s.Width * 100:0} cm"
         };
         var others = among.Where(o => o != s && o.IsLong == s.IsLong).ToList();

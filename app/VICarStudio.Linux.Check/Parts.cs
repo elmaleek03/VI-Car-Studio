@@ -337,6 +337,7 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
     /// <summary>The spots a new headlight has for the lamps, and a lamp that is dragged to one.</summary>
     private async Task Spots()
     {
+        LampShapeCheck.Run(check);
         PartState Lamp(string kind) => D.Project.Parts.First(p => p.Light && VehicleLamps.KindOf(p.Bone).Id == kind && p.Fit.M43 < 0 && p.Fit.M41 < -0.2f && D.OtherLamp(p) != null);
         Vector3 At3(PartState p) => D.Bench.Pivot(p) + p.Pose.Move;
         var home = D.Bench.Pivot(Lamp("headlight"));

@@ -546,6 +546,9 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   The game's cars have a third material there, 03b27476 (`BULB`, parts/glow.rs): on 251 of 252 cars (not `neon`), in the most detailed level of `_hi` and `_mid` only. `glow.rs` takes the
   donor's own, scaled to the room behind the glass, with all its streams (24, 25, 26, 28 to 31: `Piece.more`). The emitter is the way out only when no stock bulb is found.
 - **A strip as a lamp's own shape (`LampShapes.cs`, `LampSpots.cs`, 2026-12-31, [offline])**: makers model projector, strips and housing as one headlight, and all of that went onto `headlight_l_glass`. A loose piece is a strip by its length along itself (it may bend back) against how wide it is seen from ahead or the side: many are centimetres deep behind the glass. Cut out and hung on `indicator_lf_glass` or `drlight_lf_glass` as lamp glass, `glow.rs` gives it an emitter of its own (GT86: 45 cm line, 33 cm hook; a part of the hook is a piece of its own).
+- **How dense the points of light are (2026-12-31, [offline], all class lists)**: of 1,036 stock lamps with three and more, 594 are straight rows, 383 bent ones or groups, 20 whole circles (48 in a ring of 15 cm).
+  12 is the middle, 199 the most, 429 have over 24; typically 1.0 to 2.8 cm apart, 1.2 in the middle. `along` (parts/glow.rs) has them every 1.2 cm on what is slim, `leds` one an LED, `MOST_POINTS` is 99.
+  LEDs less than about 1 cm apart run together in `along`, so `leds` comes first. `LampShapes.cs` tells rings, blocks and bulbs apart; `LampShapeCheck.cs` has the forms it must and mustn't find.
 - **An emitter that is off is black at night and hides what is behind it [game, 2026-12-27].** The brake light's copy of the tail light lay 1.5 mm in front of it: the
   GT3 RS had no tail lights until it braked. A round rear indicator was a black ball in the tail lights of the RX-7 and the SVJ. Lamps that share a glass now
   each have every second 4 mm line of it: brake and tail in level lines, the indicator in upright ones 12 cm wide (`bands`, parts/glow.rs).
@@ -1049,6 +1052,12 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
   tyre/tire/rubber/tread/sidewall, else the outer ring (reaching >= 0.97R, inner radius 0.55..0.88R); brake parts left
   out; each material's paint from the nearest stock vertex (majority). A Forza car .zip goes through `Forza.ToGlb`
   with mesh `WheelLF` **[offline]**.
+- **An imported rim that was streaked, crumpled and black (2026-12-31, bl03 on the growler [game]; the causes [offline])**, three things:
+  - 101 of 102 rims share the sheets 40e4aeb879b8c300 (shade and masks), 1e55853c852acacd (small bumps) and 9ef91b5062457048: bolt heads, chevrons, grooves. UV 28 picks from all three. Two fifths of the
+    stock rim paint lies at about (0.0105, 0.963), which is plain (92 of 99 rims). An import had its maker's UVs there. Now all of it is at that place (`PLAIN`), unless its material is vicerpf's `drawableN_shaderN`.
+  - Streams 24 to 26, 30 and 31 came from the nearest old point: another rim's wear. Plain stock paint has (0, 0, 0, id), (191, 128, 128, 63), (255, 0, 61, 61) and (0, 1) twice (`unmarked`).
+  - `_mid`, which the driving camera sees, had twice the old rim's triangles (stock: median 5,041, most 9,762) and was thinned by shape alone: slabs between spokes. `LEAST`, `lighten_shaded` and `joined` (the seams of its own UVs gone).
+  - Growler's first recipe has the finish Metal (6C59D549, material FC845582), 19 of 28 Metallic, and near-black paints. A paint took the first recipe's finish, so white came out as a mirror (`FinishToPaint`). That this is all of the black is inferred.
 - FH6 wheels (2026-12-19): the aftermarket rims are `media/Cars/_library/scene/wheels/*.zip` (527 zips; 197 tyre zips
   in `.../scene/tires`), each holding `<name>_WheelLF.modelbin` and an AO swatch, no .carbin; a car's zip has its own
   `Scene/_library/scene/Wheels/<car>_WheelLF.modelbin`. The models are one unit wide along the axle at any size,

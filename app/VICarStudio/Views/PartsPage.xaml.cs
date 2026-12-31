@@ -290,11 +290,7 @@ public sealed partial class PartsPage : Page
                 return false;
             }
             var (_, _, colours) = await wheels.ImportAsync(wheel, slot, false, t => BusyText.Text = t, Path.Combine(App.Settings.WorkFolder, "parts", "rims", vehicle.Name));
-            var look = wheels.LookOf(vehicle.Name) with { Rim = slot.Part };
-            for (int l = 0; l < colours.Length; l++)
-                if (colours[l] is { } colour && catalog.Near(l, colour) is { } near)
-                    look = look.WithPaint(l, near.Part, (wheels.FinishOf(vehicle.Name, l) ?? catalog.Finishes[0]).Parts[l]);
-            wheels.Set(vehicle.Name, look);
+            wheels.Set(vehicle.Name, wheels.InColours(vehicle.Name, wheels.LookOf(vehicle.Name) with { Rim = slot.Part }, colours, keep: false));
             return true;
         }
         catch (Exception ex)

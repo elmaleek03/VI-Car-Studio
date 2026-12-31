@@ -199,7 +199,7 @@ public sealed partial class PartsPage : PageBase
         _strip.Click += async (_, _) => { if (_desk is { SpotLamp: { } p } d) await d.SpotAsync(() => d.Spots.ShineAsync(p, _strip.IsChecked == true)); Sync(); };
         _snap.Click += (_, _) => { if (_desk is { } d) d.Spots.Snap = _snap.IsChecked == true; };
         var spotTitle = Ui.Text("Put it on", 12);
-        ToolTip.SetTip(spotTitle, "The strips, bulbs and rows of LEDs found in this car's lamps, those that suit this one first. They are drawn on the car.");
+        ToolTip.SetTip(spotTitle, "The strips, rings, projectors and bulbs, and the rows, circles and blocks of LEDs found in this car's lamps, those that suit this one first. They are drawn on the car.");
         _spotPanel = Ui.Column(4, spotTitle, _spotButtons, _strip, _snap);
         _lampPanel = Ui.Column(8, Ui.Wrap(_same, _both), _spotPanel, _lampText, _tunePanel);
 

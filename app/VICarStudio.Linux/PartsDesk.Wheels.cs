@@ -58,7 +58,7 @@ public sealed partial class PartsDesk
     }
 
     // the finish is said with a paint, so that all versions of the vehicle get the same
-    public void PaintWheel(int layer, uint paint) => ChangeWheels(l => l.WithPaint(layer, paint, (Wheels!.FinishOf(OnVehicle, layer) ?? Wheels.Catalog.Finishes[0]).Parts[layer]));
+    public void PaintWheel(int layer, uint paint) => ChangeWheels(l => l.WithPaint(layer, paint, Wheels!.FinishToPaint(OnVehicle, layer)));
     public void FinishWheel(int layer, WheelFinish finish) => ChangeWheels(l => l.WithPaint(layer, l.Paints[layer], finish.Parts[layer]));
     public void UnpaintWheel(int layer) => ChangeWheels(l => l.WithPaint(layer, 0, 0));
 
@@ -92,8 +92,11 @@ public sealed partial class PartsDesk
 
     public async Task<ImportedWheel> ImportWheelAsync(string file, WheelModel slot, bool flip, Action<string> say)
     {
-        var (wheel, _, _) = await Bench.ImportWheelAsync(file, slot, flip, say);
-        if (WheelNow?.Model != slot.Model) PutWheel(slot); else Edited();
+        var (wheel, _, colours) = await Bench.ImportWheelAsync(file, slot, flip, say);
+        int was = Wheels!.Version;
+        if (slot.Tyre) PutWheel(slot);
+        else ChangeWheels(l => Wheels.InColours(OnVehicle, l with { Rim = slot.Part == StockWheel?.Part ? null : slot.Part }, colours, keep: true));
+        if (Wheels.Version == was) Edited();
         return wheel;
     }
 }

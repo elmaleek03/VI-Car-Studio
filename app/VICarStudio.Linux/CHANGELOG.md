@@ -1,5 +1,14 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.8-linux.1 (2026-12-31)
+
+- **Imported rims look in the game as they do in VICS**, also a converted car's own: spokes are no longer crumpled from the driving camera, the dark streaks are gone, and a colour goes on gloss where the car's own rims are bare metal (a white rim on the Growler was a dark mirror).
+- A rim you import by hand takes the colours of its model, silver where it has none.
+- **Strips glow evenly**: points of light every 1.2 cm along a strip or ring as on the game's cars, not 6 cm, and up to 99 a lamp.
+- **Circles and blocks of LEDs, and bulbs, are found too** under **Put it on**; each LED has a light of its own. Headlights are offered projectors and bulbs first, the others strips, rings and LEDs.
+- **Import the rim again** (or convert the car again), save and install to get the new rims. For the lights, saving and installing is enough.
+- Not tried in the running game yet.
+
 ## 0.3.7-linux.1 (2026-12-31)
 
 - **Lamps snap to the car's own lamp shapes**: the Lights tab finds the strips, projectors, bulbs and rows of LEDs in a converted car's lamps, draws them and lists them under **Put it on**. Click one, or drag the lamp near it (Ctrl: freely).

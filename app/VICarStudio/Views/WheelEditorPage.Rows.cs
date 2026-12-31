@@ -136,8 +136,8 @@ public sealed partial class WheelEditorPage
     /// <summary>Gives a colour of the rim another paint. The finish is said with it, so that all versions of the vehicle get the same.</summary>
     private void Paint(int layer, uint paint)
     {
-        var finish = _mod!.FinishOf(_at!.Info.Name, layer) ?? _mod.Catalog.Finishes[0];
-        Change(x => x.WithPaint(layer, paint, finish.Parts[layer]));
+        uint finish = _mod!.FinishToPaint(_at!.Info.Name, layer);
+        Change(x => x.WithPaint(layer, paint, finish));
     }
 
     private void FillPaints(int layer)

@@ -1,3 +1,18 @@
+## VICS 0.3.8 - 2026-12-31
+
+- **Imported rims look in the game as they do in VICS**, also a converted car's own:
+  - **Their shape**: from the driving camera thin spokes were crumpled into slabs, as that model was cut down to twice the triangles of the game's rim. It has up to 24,000 now, and is made lighter by its shading too
+  - **Their surface**: dark streaks like wood grain are gone. A rim took grooves, bolt heads and wear from the sheet all of the game's rims share. It is plain paint now
+  - **Their colour**: a colour you choose goes on gloss where the car's own rims are bare metal or chrome, as on the Growler. A white rim was a dark mirror there. You can still choose Metal or Chrome yourself
+- A rim you import by hand takes the colours of its model, silver where it has none, as a converted car's own does. A colour you chose before stays
+- **Strips glow evenly**: a lamp's points of light stand 1.2 cm apart along a strip, a ring or a hook, as on the game's own cars, and no longer 6 cm. A lamp gets up to 99, not 24. The 45 cm line of a GT86 has 39 instead of 7
+- **Circles and blocks of LEDs, and bulbs, are found too** under **Put it on** in the Lights tab: whole circles and three quarters of one, rings that glow, blocks, and bulbs from 1 to 5 cm wide lying any way. Each LED of a row, circle or block has a light of its own
+- **Better order**: headlights and fog lights are offered projectors and bulbs first; daytime lights, tail lights, brake lights and indicators strips, rings and LEDs first
+- **Save and install a car again** to get the new lights
+- **Import the rim again** (or convert the car again), save and install to get the new rims. Rims of mods made before stay as they are
+
+Tested outside the game, not in the running game yet.
+
 ## VICS 0.3.7 - 2026-12-31
 
 - **Lamps snap to the car's own lamp shapes**: the Lights tab finds the strips, projectors, bulbs and rows of LEDs in a converted car's lamps, draws them on the car and lists them under **Put it on**, the best for the selected lamp first. Click one, or drag the lamp near it. Ctrl places it freely

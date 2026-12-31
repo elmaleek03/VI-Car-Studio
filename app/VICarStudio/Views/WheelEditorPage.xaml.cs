@@ -469,13 +469,13 @@ public sealed partial class WheelEditorPage : Page
         WheelsBusy.IsActive = true;
         try
         {
-            var (w, notes, _) = await _mod.ImportAsync(file, slot, flip, text => Mod.Show(InfoBarSeverity.Informational, text, ""));
+            var (w, notes, colours) = await _mod.ImportAsync(file, slot, flip, text => Mod.Show(InfoBarSeverity.Informational, text, ""));
             await PictureAsync(w);
             // it goes on the vehicle it was picked for
             if (_at != at) await ShowAsync(at);
             FillModels();
             var part = slot.Part == StockModel?.Part ? (uint?)null : slot.Part;
-            Change(l => tyre ? l with { Tyre = part } : l with { Rim = part });
+            Change(l => tyre ? l with { Tyre = part } : _mod.InColours(_at.Info.Name, l with { Rim = part }, colours, keep: true));
             MarkModel();
             ShowWheels();
             Mod.Show(InfoBarSeverity.Success, tyre ? "Your tyre is on" : "Your rim is on",

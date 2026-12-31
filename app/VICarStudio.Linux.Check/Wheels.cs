@@ -94,6 +94,10 @@ internal sealed class WheelsCheck(string output, string what, Action<string, boo
         await page.ImportWheelAsync(own, _ => Task.FromResult(true)); await Settled();
         var slot = D().WheelNow!;
         check("a rim of one's own goes on", page.Result.Title == "Your rim is on" && D().Wheels!.ImportOf(slot.Model) != null && page.WheelTitle.StartsWith("Your rim"), $"{page.Result.Title} {page.Result.Message}");
+        var (put, metal) = (D().WheelsNow, w.Catalog.Finishes.Where(f => f.Name is "Metal" or "Chrome").ToList());
+        check("it has all three colours, and none on bare metal", put.Paints.All(p => p != 0) && Enumerable.Range(0, 3).All(l => put.Finishes[l] != 0 && metal.All(f => f.Parts[l] != put.Finishes[l])), $"{string.Join(",", put.Paints.Select(p => $"{p:X8}"))} {string.Join(",", put.Finishes.Select(p => $"{p:X8}"))}");
+        check("a colour chosen before stays", put.Paints[0] == red.Part, "");
+        check("the growler's bare metal isn't kept under a paint", w.Catalog.Finishes[0].Name == "Gloss" && w.FinishToPaint("growler", 0) == w.Catalog.Finishes[0].Parts[0], $"{w.FinishOf("growler", 0)?.Name}");
         check("it is first in the list, with a picture", page.WheelList.ItemsSource!.OfType<ListBoxItem>().First() is { Tag: WheelModel first, Content: StackPanel tile } && first == slot && tile.Children[0] is Image { Source: not null }, "");
         var mine = Keep("own", page.View);
         string File0(string d) => Path.Combine(WheelMod.ModelsIn(folder), slot.Model + d + ".zdr");

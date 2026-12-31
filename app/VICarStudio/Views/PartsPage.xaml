@@ -335,7 +335,7 @@
                             <HyperlinkButton x:Name="SameKind" HorizontalAlignment="Right" Click="SameKind_Click"/>
                         </Grid>
                         <StackPanel x:Name="SpotPanel" Spacing="6" Visibility="Collapsed">
-                            <TextBlock Text="Put it on" ToolTipService.ToolTip="The strips, bulbs and rows of LEDs found in this car's lamps, those that suit this one first. They are drawn on the car."/>
+                            <TextBlock Text="Put it on" ToolTipService.ToolTip="The strips, rings, projectors and bulbs, and the rows, circles and blocks of LEDs found in this car's lamps, those that suit this one first. They are drawn on the car."/>
                             <StackPanel x:Name="SpotButtons" Spacing="4"/>
                             <CheckBox x:Name="StripCheck" Content="All of this shape shines" Click="Strip_Click"
                                       ToolTipService.ToolTip="In the game the whole strip lights up with this lamp, and no longer with the headlight or tail light it was part of"/>
