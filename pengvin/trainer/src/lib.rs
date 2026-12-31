@@ -2,7 +2,7 @@
 //! which there is none of here.
 //!
 //! What the menu does is the same code as on Windows, gamelink/vcs_gamelink.dll, carried in this library and linked to the game
-//! by it (`dll`). PengVIn gives the rest: the hooks, the keys and controllers (`keys`), and what the menu is drawn with (`menu`).
+//! by it (`dll`). PengVIn gives the rest: a turn in the game's scripts each frame, the keys and controllers (`keys`), and what the menu is drawn with (`menu`).
 //! A mod of its own beside the loader of the car mods: it can be switched off, and can't stop them from loading.
 
 mod dll;
@@ -32,6 +32,8 @@ use menu::View;
 const STUDIO: &str = "vice-city-studio";
 /// Without a tick for so long (a pause, a loading screen) the menu can't answer: it isn't drawn, and the keys are the game's.
 const ALIVE_MS: u64 = 500;
+/// So long PengVIn's own tick may find no script before the scripts' command is hooked.
+const NO_SCRIPT_MS: u64 = 3000;
 
 /// The game's own code behind the hooked command.
 static COMMAND: AtomicUsize = AtomicUsize::new(0);
@@ -61,24 +63,22 @@ extern "win64" fn command(call: *mut c_void, caller: usize) {
     }
 }
 
+/// The way in when PengVIn's tick is outside of any script: the command its scripts call all the time.
 fn hook(host: &Host, dll: &Dll) -> Result<(), String> {
     let api = &host.raw().detours;
-    let install = |what: &str, target: usize, detour: usize, out_original: *mut usize| {
-        let desc = DetourDesc { size: size_of::<DetourDesc>() as u32, flags: 0, target, expected: std::ptr::null(), expected_len: 0, detour, out_original };
-        let mut handle = 0;
-        // SAFETY: the host's table; the places for the originals stay for good.
-        match unsafe { (api.install)(api.ctx, &desc, &mut handle) } {
-            HOOK_OK => Ok(handle),
-            why => Err(format!("{what} can't be hooked ({why})")),
-        }
+    let desc = DetourDesc {
+        size: size_of::<DetourDesc>() as u32, flags: 0, target: dll.command, expected: std::ptr::null(), expected_len: 0,
+        detour: on_command as *const () as usize, out_original: COMMAND.as_ptr(),
     };
-    let input = install("the game's input function", dll.input, dll.input_hook, dll.resume)?;
-    install("the scripts' command", dll.command, on_command as *const () as usize, COMMAND.as_ptr()).inspect_err(|_| {
-        // SAFETY: as above.
-        unsafe { (api.remove)(api.ctx, input) };
-    })?;
-    SCRIPT_TICK.store(dll.script_tick as *const () as usize, Ordering::Release);
-    Ok(())
+    let mut handle = 0;
+    // SAFETY: the host's table; the place for the original stays for good.
+    match unsafe { (api.install)(api.ctx, &desc, &mut handle) } {
+        HOOK_OK => {
+            SCRIPT_TICK.store(dll.script_tick as *const () as usize, Ordering::Release);
+            Ok(())
+        }
+        why => Err(format!("the scripts' command can't be hooked ({why})")),
+    }
 }
 
 /// The game's executable, from its folder; with `is` (its timestamp and size in memory) the one that runs.
@@ -131,8 +131,14 @@ struct Shown {
 struct Trainer {
     host: Host,
     dll: Option<Dll>,
-    /// Set while the hooks aren't in: PengVIn may refuse them before the game runs.
-    unhooked: AtomicBool,
+    started: AtomicBool,
+    /// Something in the game's side went wrong: it holds its locks for ever, so it is never called again.
+    broken: AtomicBool,
+    /// When PengVIn's tick first found no script (0: it finds one), and whether the command was hooked for that.
+    alone: AtomicU64,
+    hooked: AtomicBool,
+    ran: AtomicBool,
+    was_ready: AtomicBool,
     keys: Mutex<Keys>,
     shown: Mutex<Shown>,
     open: AtomicBool,
@@ -148,6 +154,64 @@ struct Trainer {
 impl Trainer {
     fn answers(&self) -> bool {
         self.open.load(Ordering::Acquire) && now() < self.ticked.load(Ordering::Acquire) + ALIVE_MS
+    }
+
+    /// The game's side of the menu, a frame's turn.
+    fn run(&self, dll: &Dll, now: u64) {
+        if !self.started.swap(true, Ordering::AcqRel) {
+            dll.start();
+        }
+        match dll.tick() {
+            dll::RAN => {
+                self.alone.store(0, Ordering::Release);
+                if !self.ran.swap(true, Ordering::AcqRel) {
+                    self.host.log(LogLevel::Info, "the car trainer runs in PengVIn's tick");
+                }
+            }
+            dll::NO_SCRIPT => {
+                let since = match self.alone.load(Ordering::Acquire) {
+                    0 => {
+                        self.alone.store(now, Ordering::Release);
+                        now
+                    }
+                    since => since,
+                };
+                if now.saturating_sub(since) >= NO_SCRIPT_MS && !self.hooked.swap(true, Ordering::AcqRel) {
+                    match hook(&self.host, dll) {
+                        Ok(()) => self.host.log(LogLevel::Info, "no script runs in PengVIn's tick: the car trainer runs from the scripts' command"),
+                        Err(why) => self.off(&why),
+                    }
+                }
+            }
+            _ => {}
+        }
+        if dll.ready() && !self.was_ready.swap(true, Ordering::AcqRel) {
+            self.host.log(LogLevel::Info, "the player is in the game: the menu can open");
+        }
+    }
+
+    fn waits_for(&self) -> &'static str {
+        if self.was_ready.load(Ordering::Acquire) {
+            "the menu didn't open, try again"
+        } else if self.ran.load(Ordering::Acquire) {
+            "it opens when you are in the game"
+        } else if self.hooked.load(Ordering::Acquire) {
+            "the game's scripts can't be reached, see its log"
+        } else {
+            "the game's scripts don't run yet"
+        }
+    }
+
+    /// Where an error was, as this library's log can say it.
+    fn place(&self, dll: &Dll, at: usize) -> String {
+        let game = self.host.title_base();
+        if (game..game + self.host.title_image_size() as usize).contains(&at) {
+            format!("game + {:#x}", at - game)
+        } else if (dll.base..dll.base + (4 << 20)).contains(&at) {
+            format!("DLL + {:#x}", at - dll.base)
+        } else {
+            format!("{at:#x}")
+        }
     }
 
     fn off(&self, why: &str) {
@@ -182,7 +246,12 @@ impl NativeMod for Trainer {
         let trainer = Self {
             host,
             dll: None,
-            unhooked: AtomicBool::new(false),
+            started: AtomicBool::new(false),
+            broken: AtomicBool::new(false),
+            alone: AtomicU64::new(0),
+            hooked: AtomicBool::new(false),
+            ran: AtomicBool::new(false),
+            was_ready: AtomicBool::new(false),
             keys: Mutex::default(),
             shown: Mutex::default(),
             open: AtomicBool::new(false),
@@ -194,13 +263,7 @@ impl NativeMod for Trainer {
             ticked: AtomicU64::new(0),
         };
         match dll {
-            Ok(dll) => {
-                if let Err(why) = hook(&host, &dll) {
-                    host.log(LogLevel::Info, &format!("{why}: tried again when the game runs"));
-                    trainer.unhooked.store(true, Ordering::Release);
-                }
-                Ok(Self { dll: Some(dll), ..trainer })
-            }
+            Ok(dll) => Ok(Self { dll: Some(dll), ..trainer }),
             Err(why) => {
                 trainer.off(&why);
                 Ok(trainer)
@@ -221,16 +284,29 @@ impl NativeMod for Trainer {
             }
             return;
         };
-        if self.unhooked.swap(false, Ordering::AcqRel) && let Err(why) = hook(&self.host, dll) {
-            self.off(&why);
+        if self.broken.load(Ordering::Acquire) {
+            if self.toggle.swap(false, Ordering::AcqRel) {
+                self.host.toast("VICS car trainer: it stopped after an error, see its log", 6_000);
+            }
+            return;
         }
         let now = now();
+        // SAFETY of the game: a fault in there comes back here, with where it was
+        if let Err((signal, at)) = self.host.memory_ext().run_guarded(|| self.run(dll, now)) {
+            self.broken.store(true, Ordering::Release);
+            SCRIPT_TICK.store(0, Ordering::Release);
+            self.open.store(false, Ordering::Release);
+            self.off(&format!("error {signal:#x} at {}", self.place(dll, at)));
+            return;
+        }
         self.ticked.store(now, Ordering::Release);
         if self.toggle.swap(false, Ordering::AcqRel) {
             let was = self.open.load(Ordering::Acquire);
             let open = dll.toggle();
             if !open && !was {
-                self.host.toast("VICS car trainer: it opens when you are in the game", 4_000);
+                let why = self.waits_for();
+                self.host.log(LogLevel::Info, &format!("the menu can't open yet: {why}"));
+                self.host.toast(&format!("VICS car trainer {}: {why}", env!("CARGO_PKG_VERSION")), 5_000);
             }
         }
         let pressed = lock(&self.keys).take(self.open.load(Ordering::Acquire), now);

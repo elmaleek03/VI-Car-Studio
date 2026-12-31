@@ -1,5 +1,10 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.6-linux.1 (2026-12-31)
+
+- **F2 in PengVIn**: the car trainer said it opens when you are in the game, although you were. It now runs in the turn PengVIn gives every mod, so other mods can't cut it off. If it still can't open, it says why. Press **Install mod loader** in Game Setup and restart the game to get it.
+- Not tried in the running game yet.
+
 ## 0.3.5-linux.1 (2026-12-31)
 
 - **A spawned car is one you drive**: the car trainer unlocks it, has the game itself put you behind the wheel, and starts the engine. The car you had goes only once you sit in the new one. Press **Install mod loader** in Game Setup to get it.

@@ -13,9 +13,6 @@ use crate::pe::{self, Library};
 /// Built from this repository's gamelink before this library (pengvin/build.sh).
 static GAMELINK: &[u8] = include_bytes!("../../../gamelink/target/x86_64-pc-windows-msvc/release/vcs_gamelink.dll");
 
-/// The small function around the handler of cheat codes, which the game runs each time it reads input.
-const INPUT: [u8; 25] = [0x48, 0x83, 0xEC, 0x28, 0xE8, 0x07, 0, 0, 0, 0xB0, 0x01, 0x48, 0x83, 0xC4, 0x28, 0xC3, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x8B, 0x35];
-
 // the link block (third_party/zrox/crates/zrox-layout/src/lib.rs)
 const LINKED: usize = 12;
 const BASE: usize = 16;
@@ -24,11 +21,16 @@ const TIMESTAMP: usize = 40;
 const MODS: usize = 44;
 const SLOTS: usize = 48;
 
+// what a tick did (script_tick::host in third_party/zrox)
+pub const NO_SCRIPT: u32 = 0;
+pub const RAN: u32 = 1;
+
 pub struct Dll {
     /// Where the DLL is.
-    #[cfg_attr(not(test), allow(dead_code))]
-    base: usize,
+    pub base: usize,
     toggle: extern "win64" fn() -> u32,
+    ready: extern "win64" fn() -> u32,
+    host_tick: extern "win64" fn() -> u32,
     key: extern "win64" fn(u32, u32),
     pad: extern "win64" fn(u32),
     version: extern "win64" fn() -> u32,
@@ -37,10 +39,8 @@ pub struct Dll {
     pub script_tick: extern "win64" fn(),
     /// Where the game has the command its scripts call all the time.
     pub command: usize,
-    /// Where it reads input, the code to run there, and where that finds the game's own.
-    pub input: usize,
-    pub input_hook: usize,
-    pub resume: *mut usize,
+    /// Starts the DLL the first time it runs. On Windows the game's input function leads there.
+    start: extern "win64" fn() -> usize,
 }
 // SAFETY: addresses that stay as they are. The menu has a lock of its own, and the mod calls it from one thread.
 unsafe impl Send for Dll {}
@@ -80,25 +80,39 @@ impl Dll {
             std::ptr::copy_nonoverlapping(config.as_ptr(), (link + SLOTS + 8 * slots.len()) as *mut u8, config.len());
             std::mem::transmute::<usize, extern "win64" fn(*const u8, usize)>(get("vcs_set_spawner")?)(list.as_ptr(), list.len());
             std::mem::transmute::<usize, extern "win64" fn()>(get("vcs_ui_on")?)();
+            // it goes on there after its own work: to the game's function on Windows, to nothing here
+            ((link + RESUME) as *mut usize).write(nothing as *const () as usize);
             ((link + LINKED) as *mut u32).write(1);
             Ok(Self {
                 base: dll.base,
                 toggle: std::mem::transmute(get("vcs_ui_toggle")?),
+                ready: std::mem::transmute(get("vcs_ui_ready")?),
+                host_tick: std::mem::transmute(get("vcs_host_tick")?),
                 key: std::mem::transmute(get("vcs_ui_key")?),
                 pad: std::mem::transmute(get("vcs_ui_pad")?),
                 version: std::mem::transmute(get("vcs_ui_version")?),
                 view: std::mem::transmute(get("vcs_ui_view")?),
                 script_tick: std::mem::transmute(get("vcs_script_tick")?),
                 command: base + std::mem::transmute::<usize, extern "win64" fn() -> u32>(get("vcs_script_command")?)() as usize,
-                input: base + pe::find_code(image, &INPUT).ok_or("the game's input function wasn't found")?,
-                input_hook: get("zrox_input_hook")?,
-                resume: (link + RESUME) as *mut usize,
+                start: std::mem::transmute(get("zrox_input_hook")?),
             })
         }
     }
 
     // The rest runs on the script thread: the menu keeps its text with the game's malloc.
 
+    /// Starts what the DLL runs. Once, before the first tick.
+    pub fn start(&self) {
+        (self.start)();
+    }
+    /// A tick inside the script that runs now: what came of it, one of [`NO_SCRIPT`], [`RAN`] and others.
+    pub fn tick(&self) -> u32 {
+        (self.host_tick)()
+    }
+    /// Whether the menu can open: a tick found the player in the game.
+    pub fn ready(&self) -> bool {
+        (self.ready)() != 0
+    }
     /// Opens or closes the menu; whether it is open.
     pub fn toggle(&self) -> bool {
         (self.toggle)() != 0
@@ -272,11 +286,6 @@ mod tests {
         }
     }
 
-    static RESUMED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    extern "win64" fn resumed() -> u32 {
-        RESUMED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    }
-
     /// With the real game's file: the DLL links, starts and runs its ticks, as it does before a player is there. The game itself
     /// doesn't run, its memory is what its file has.
     #[test]
@@ -302,8 +311,10 @@ mod tests {
             memory[slot..slot + 8].copy_from_slice(&to.to_le_bytes());
         }
         assert_eq!(head.size, memory.len());
-        // the one function of the game that is called without a player: which script runs. "None": xor eax,eax; ret
+        // the one function of the game that is called without a player: which script runs. "None": xor eax,eax; ret.
+        // Later number 5: mov dword [rcx],5; mov eax,5; ret
         const CURRENT_SCRIPT: usize = 0x04F6_1F00;
+        const SCRIPT_5: [u8; 12] = [0xC7, 0x01, 5, 0, 0, 0, 0xB8, 5, 0, 0, 0, 0xC3];
         memory[CURRENT_SCRIPT..CURRENT_SCRIPT + 3].copy_from_slice(&[0x31, 0xC0, 0xC3]);
         // SAFETY: its page, in our own memory.
         assert_eq!(unsafe { mprotect(((base + CURRENT_SCRIPT) & !4095) as *mut c_void, 4096, 7) }, 0);
@@ -312,17 +323,20 @@ mod tests {
 
         let dll = Dll::link(&image, base, "trainer\nsetup\televy\t0BADCAFE\tStreet\n").unwrap();
         tell_crashes(base, dll.base);
-        assert!(dll.input > base && dll.command > base && dll.input < base + memory.len());
         assert_eq!(dll.command - base, 0x0450_4480);
-        // SAFETY: the DLL's field; then its hook, as the game would come to it.
-        unsafe { dll.resume.write(resumed as *const () as usize) };
-        let hook: extern "win64" fn() -> u32 = unsafe { std::mem::transmute(dll.input_hook) };
+        assert!(![NO_SCRIPT, RAN].contains(&dll.tick()), "not started");
+        dll.start();
         for _ in 0..50 {
-            hook();
+            assert_eq!(dll.tick(), NO_SCRIPT);
             (dll.script_tick)();
         }
-        assert_eq!(RESUMED.load(std::sync::atomic::Ordering::Relaxed), 50, "the game's own function follows each time");
+        // SAFETY: our own memory, made writable above.
+        unsafe { std::ptr::copy_nonoverlapping(SCRIPT_5.as_ptr(), (base + CURRENT_SCRIPT) as *mut u8, SCRIPT_5.len()) };
+        for _ in 0..50 {
+            assert_eq!(dll.tick(), RAN);
+        }
         // no player: no menu
+        assert!(!dll.ready());
         assert!(!dll.toggle() && dll.view().is_empty());
         dll.key(0x28, false);
         dll.pad(true);

@@ -1,3 +1,12 @@
+## VICS 0.3.6 - 2026-12-31
+
+- **F2 in PengVIn on Linux**: the car trainer said "it opens when you are in the game" although you were in it. It now runs in the turn PengVIn gives every mod each frame, so another mod's hook can't cut it off
+- If it still can't open, the message says why, and an error is written to PengVIn's log with its place
+- Linux: press **Install mod loader** in Game Setup and restart the game. PengVIn's Mods page then shows **VICS - Car trainer 0.1.3**
+- Nothing else changed for Windows
+
+Tested outside the game, not in the running game yet.
+
 ## VICS 0.3.5 - 2026-12-31
 
 - **A spawned car is one you drive**: the car trainer unlocks the new car, has the game itself put you behind the wheel, and starts the engine. Before, you could end up in a car you didn't drive, and stuck. The car you had goes only once you sit in the new one

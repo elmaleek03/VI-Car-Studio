@@ -1379,7 +1379,9 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   PengVIn's Windows build runs through Proton (its own guide; its native bundle has no menu). `vcs_gamelink.dll` has no imports and no entry point: the `.so` carries it, maps and relocates it by hand and links it
   as `linkGame` does. What Z-ROX looked for through the PEB (`gs:[60h]`) comes from the host (`vcs_host`), and PengVIn hooks the input function and PLAYER_PED_ID (`vcs_script_tick`; only for calls from the
   game's code). All `vcs_ui_*` calls are made in PengVIn's tick, keys are queued for it. Test with the game's file: `VCS_GAME=<folder> cargo test --release` **[offline]**; the first game function it calls is
-  the current script's (0x04F61F00). Not run in PengVIn yet.
+  the current script's (0x04F61F00). **0.3.5 in PengVIn (owner): F2 only said "it opens when you are in the game"**, so no tick had come through. Not proven why; likely: detour chains run the newest
+  first, so with another hook on PLAYER_PED_ID the caller is a mod's code and `is_title_code` turned every call away; a refused hook gave the same text. Since trainer 0.1.3 there are no hooks: PengVIn's `tick` is on a script's
+  thread, so it starts the DLL itself (its input hook, once, leading to nothing) and runs `vcs_host_tick`. PLAYER_PED_ID is hooked only if no script is found there for 3 s. It runs under `run_guarded`: a fault is logged with its place. **[offline]**
 - **How sharp a picture is loaded** (0.3.5, from a patch for VCS 0.7.4): a drawable's +0xB0 leads to a table with a list of floats, four a mesh, one a set of UVs: the square metres one square of UV covers (0: no such set). Checked on 8
   vehicles against their second set: futo 33.5 / 33.6, sovereign107 11.4 / 11.4 (`what_the_numbers_are`). A converted car kept the donor's; `raise_density` raises them to the livery's own, never lowers. **[offline]**
 - **Liveries held in memory** (`modloader/pins.cpp`, same patch, method from Czft's loader): 0x528F2E0 `(u32 entry, u32 kind, float in xmm2)` asks for an entry's textures; 0x2EAEB0 requests a list of names, 0x528F760 says how much is wanted

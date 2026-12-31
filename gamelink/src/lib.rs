@@ -699,6 +699,12 @@ pub extern "C" fn vcs_script_tick() {
     zrox::__private::rt::script_tick::maybe_tick();
 }
 
+/// That host's own turn inside a script, once a frame: what came of it (`script_tick::host`).
+#[no_mangle]
+pub extern "C" fn vcs_host_tick() -> u32 {
+    zrox::__private::rt::script_tick::host_tick()
+}
+
 /// The name of the game's import number `i` that the link block wants (NUL-terminated); null after the last.
 #[no_mangle]
 pub extern "C" fn vcs_import(i: usize) -> *const u8 {

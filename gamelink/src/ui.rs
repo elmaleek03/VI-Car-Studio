@@ -228,6 +228,12 @@ pub extern "C" fn vcs_ui_on() {
     OUTSIDE.store(true, Ordering::Release);
 }
 
+/// Whether the menu can open: the player is in the game.
+#[no_mangle]
+pub extern "C" fn vcs_ui_ready() -> u32 {
+    READY.load(Ordering::Acquire).into()
+}
+
 /// Opens or closes the menu; whether it is open now. It stays closed until the player is in the game.
 #[no_mangle]
 pub extern "C" fn vcs_ui_toggle() -> u32 {

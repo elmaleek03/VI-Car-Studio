@@ -116,22 +116,6 @@ pub fn import_slot(image: &[u8], name: &[u8]) -> Option<usize> {
     imports(image, |n, _| n == name)
 }
 
-/// The one place in the image's code with these bytes.
-pub fn find_code(image: &[u8], bytes: &[u8]) -> Option<usize> {
-    let mut found = None;
-    for s in Headers::of(image)?.sections.iter().filter(|s| s.code) {
-        let part = image.get(s.rva..s.rva + s.size)?;
-        let mut from = 0;
-        while let Some(i) = part[from..].windows(4).position(|w| w == &bytes[..4]) {
-            if part[from + i..].starts_with(bytes) && found.replace(s.rva + from + i).is_some() {
-                return None;
-            }
-            from += i + 1;
-        }
-    }
-    found
-}
-
 /// A DLL that is in memory for good.
 pub struct Library {
     image: &'static [u8],

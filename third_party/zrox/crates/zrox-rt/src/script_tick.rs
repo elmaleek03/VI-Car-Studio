@@ -139,6 +139,40 @@ pub fn maybe_tick() {
     INSIDE.store(0, Ordering::Release);
 }
 
+/// What [`host_tick`] did.
+pub mod host {
+    /// No script runs here.
+    pub const NO_SCRIPT: u32 = 0;
+    pub const RAN: u32 = 1;
+    /// A tick is under way, or one never came back.
+    pub const BUSY: u32 = 2;
+    /// The runtime hasn't started.
+    pub const NOT_STARTED: u32 = 3;
+}
+
+/// The tick for a host that has a turn of its own inside a script each frame, whichever script that is: none is waited for.
+pub fn host_tick() -> u32 {
+    let tick = TICK.load(Ordering::Acquire);
+    if tick == 0 {
+        return host::NOT_STARTED;
+    }
+    // SAFETY: the runtime started, so this is a verified game.
+    let Some(id) = (unsafe { crate::script::current() }) else { return host::NO_SCRIPT };
+    let me = sys::thread_id();
+    if me == 0 || INSIDE.compare_exchange(0, me, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return host::BUSY;
+    }
+    let now = sys::now_ms();
+    ANCHOR.store(id, Ordering::Release);
+    ANCHOR_SEEN.store(now, Ordering::Release);
+    LAST_TICK.store(now, Ordering::Release);
+    // SAFETY: only `install` stores here, an `fn()`.
+    let f: fn() = unsafe { core::mem::transmute(tick) };
+    f();
+    INSIDE.store(0, Ordering::Release);
+    host::RAN
+}
+
 extern "C" fn hooked(ctx: *mut Ctx) {
     // SAFETY: the game passes its command context.
     if !ctx.is_null() && unsafe { (*ctx).argc } >= 0 {
