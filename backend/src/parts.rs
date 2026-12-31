@@ -17,6 +17,7 @@
 mod dials;
 mod glow;
 mod held;
+mod hitbox;
 mod rain;
 mod shell;
 pub(crate) use dials::Kind as Gauge;
@@ -1218,6 +1219,9 @@ struct EntryDone {
     held: usize,
     /// how many of them stay with a body that doesn't bend
     still: usize,
+    /// how the collision fits a whole new body (hitbox.rs)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hitbox: Option<hitbox::Fit>,
     /// the triangles printed with the livery picture
     livery: usize,
     /// the points of light of its new lamps, by their bones (glow.rs), for the vehicle's class list
@@ -2136,6 +2140,9 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
             let mut meshes: HashMap<usize, Mesh> = HashMap::new();
             let mut changed: HashSet<usize> = HashSet::new();
             let mut stickers: HashMap<usize, (usize, usize)> = HashMap::new();
+            // what was drawn and what is, where a whole new body wants the collision reshaped
+            let reshaped = main && m.edits.iter().flat_map(|e| &e.add).any(|a| a.whole);
+            let mut bodies: Option<(Vec<_>, Vec<_>)> = None;
             let (skins, plain) = (x.skins(), x.plain_places(game));
             let paint = x.paint_places(&skins);
             let whites = x.whites(game, &skins, &plain);
@@ -2151,6 +2158,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 }
                 let all: usize = geoms.iter().map(|g| meshes[&g.0].idx.len() / 3).sum();
                 let used = used_bones(&x, &geoms, &meshes);
+                let was = (reshaped && level == 0).then(|| hitbox::surface(&x, &geoms, &meshes));
                 let wear = Wear::of(&geoms, &meshes);
                 let dials = if level == 0 && has_gauges { dials::of(&geoms, &meshes, &skins) } else { None };
                 let mut work = Level { skins: &skins, whites: &whites, wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(&x, level), dressed: HashMap::new(), plain: &plain, paint: &paint, idle: near.used.difference(&used).cloned().collect(), only: used.difference(&near.used).cloned().collect(), left: (all as f32 / near.all as f32).min(1.0), x: &x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level, nearest: ei == 0 && level == 0, casts: level > 0 || ei > 1, wear: &wear, rain, dials: dials.as_ref(), ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: plan.clean };
@@ -2228,6 +2236,9 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 if work.ease < 1.0 {
                     r.notes.push(format!("level {level}: made lighter to fit, {:.0} %", work.ease * 100.0));
                 }
+                if let Some(was) = was {
+                    bodies = Some((was, hitbox::surface(&x, &geoms, &meshes)));
+                }
             }
             for (level, b) in emitters {
                 glow::repoint(&mut x, level, b, emitter.as_ref().unwrap().0).with_context(|| entry.to_owned())?;
@@ -2303,6 +2314,9 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                     crate::livery::point(&mut x.d, x.virt, si, hash).with_context(|| format!("{entry}: shader {si}"))?;
                 }
             }
+            if let Some((was, is)) = &bodies {
+                r.hitbox = hitbox::fit(&mut x, was, is).with_context(|| entry.to_owned())?;
+            }
             r.held = held::follow(&mut x, &moved).with_context(|| entry.to_owned())?;
             let mut tied: HashMap<usize, (usize, usize)> = HashMap::new();
             for m in meshes.values().filter(|m| m.bends()) {
@@ -2353,6 +2367,45 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
     }
     ensure!(!done.is_empty() || plan.data, "nothing to change");
     Ok(json!({ "entries": done }))
+}
+
+/// The collision of a vehicle as it is with a plan's edits, or as the game has it without one: its edges to draw over the car, in the axes of a
+/// glTF, and how it fits. Only the farthest model is made, in `folder`: it is the one the game holds a car by.
+pub fn hitbox_of(reader: &Reader, game: &Path, entry: &str, plan: Option<Plan>, folder: &Path) -> Result<Value> {
+    let plan = plan.and_then(|mut p| {
+        p.models.truncate(1);
+        let m = p.models.first_mut()?;
+        m.entries = vec![entry.to_owned()];
+        m.details = false;
+        let mut adds = m.edits.iter_mut().flat_map(|e| &mut e.add).peekable();
+        adds.peek()?;
+        let mut whole = false;
+        for a in adds {
+            whole |= a.whole;
+            // the picture is of no use here
+            if a.look.as_deref() == Some(LIVERY) {
+                a.look = Some("#00".into());
+            }
+        }
+        (p.empty, p.livery, p.data, p.leave_out) = (Vec::new(), None, false, true);
+        whole.then_some(p)
+    });
+    let (d, virt, fit) = match plan {
+        None => {
+            let x = Model::open(reader, game, entry)?;
+            let fit = hitbox::own(&x)?;
+            (x.d, x.virt, fit)
+        }
+        Some(p) => {
+            let told = build(reader, game, &p, folder)?;
+            let file = told["entries"][0]["out"].as_str().context("no model was made")?;
+            let stock = Model::open(reader, game, entry)?.virt;
+            let (d, virt) = ms::open(std::fs::read(file).with_context(|| format!("reading {file}"))?);
+            (d, virt.unwrap_or(stock), serde_json::from_value(told["entries"][0]["hitbox"].clone())?)
+        }
+    };
+    let lines: Vec<f32> = hitbox::edges(&d, virt).into_iter().flatten().flat_map(cc::to_gltf).collect();
+    Ok(json!({ "lines": lines, "fit": fit }))
 }
 
 /// Corners a converted car leaves free in each mesh of paint: a livery doubles those where two of its views meet (livery.rs `lay_views`),

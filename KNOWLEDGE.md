@@ -452,6 +452,19 @@ Tested 2026-12-29 in a container with Xvfb: a good update, one that doesn't star
 - **What has a cell hangs only on what has one, or on `chassis`** (232 of 232 stock vehicles). The game works out a bone's place on its parent from where the cage put the parent, and passes over a parent without a cell. linux.16
   wrote `interior` so: the seats (0x407) on it went up by its height, 0.42 m on lasso, and the driver's head came through the roof after a hit **[game]**. The cabin keeps its cells now, and `keeps_the_rules` looks for it.
 - **The damage cage**: three lists of (address, u16 count, u16 room, u32): corners (12 bytes), one a cell, cells (32 bytes, eight u16 corners first, the first axis the slowest).
+- **How a car's collision is built** (2026-12-31, all 327 vehicles read, code read too): fragment +0x10 -> +0x20 is a composite (type byte +0x10 = 6; pieces +0x70, matrices +0x78, flags +0x88 of 16 bytes, tree +0xA0,
+  count +0x98), the children at +0x28 (80 bytes) point to the same pieces. Of 18,242 pieces 14,748 are type 4 (points and triangles, median 16 points, most 736), 2,154 type 8 (wheels, brakes), 858 type 3 (boxes), 482 type 5.
+  Type 4: points i16 +0xB0 (count +0xD0), the same moved in by the margin +0x78 (count +0x84), step +0x90, middle +0xA0, margin +0x2C, triangles +0x88 (count +0xD4; 16 bytes: 4 unknown, 3 points u16 (15 bits), 3 neighbours u16: right in all).
+  +0xC0 counts and +0xC8 lists (u32) of the outermost *inset* points for each of the 8 directions (bit 0 x, 1 y, 2 z negative): exact in all 4,335 checked; 1,360 pieces (byte +0x11 = 0x41) have none.
+  Code: 0x50A8040 gives the outermost point in a direction from those lists, 0x29C7E0 brings two pieces together and adds their margins. So there a piece counts as the convex hull of its points, dents and all. New points need new inset points, lists, boxes, trees.
+  Triangles: 16 bytes: how far each of its three edges stands out (a byte each: angle / pi * 255, rounded down, 0 for flat or inward, 255 for an open edge), 0, 3 points, 3 neighbours.
+  17 % of the pieces are open, many are dented. A dented one (40 %) has at +0xF8 `{n, n, points, n, n, inset points, ptr, ptr to the piece, u32, f32}`: points of its own and, at +0x20, two meshes of 0x60 bytes
+  (box +0x10/+0x20, corners u32 +0x30, triangles +0x40, count +0x48). At +0xD0 behind them can be pairs of u16 with a float: not known what of. The composite's box is that of its pieces' boxes, to 1e-6; its tree is
+  i16 boxes in it, each branch before its two (index = how many nodes with them; leaf: the piece). Not known: what tells the three chassis pieces apart, type 5.
+  The game's own fit: median 3 to 14 cm between body and collision on 8 cars (rays from five sides).
+- **A hitbox for a new body** (`hitbox.rs`, 2026-12-31, **[offline]**): the old body's box onto the new one's, then what each side still differs by, evened out over 12 cm. On game cars with one another's bodies: 4 to 6 cm
+  (15 cm with the donor's own). Following the body more closely than that made it worse (8 cm) and folded thin pieces. Not lower than the donor's. A GT86 on growler: 9.2 to 4.0 cm. The add-on models emptied for a new body keep
+  their own small pieces (elegy's kits have one each).
 - **The parts' matrices**: 64 bytes a part of the physics (groups at +0x20, 0x70 each; children at +0x28, 0x50 each), each its bone's place in the vehicle.
 - **Stream 33 of a vehicle's vertices** says what each follows when the car is dented: a bone (0x8000 | bone, its place there in 1/8192 m) or a cell. Moved or new vertices
   need it written anew (`mesh_store.rs` `rebind`), or they go to their old place.
@@ -532,6 +545,7 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
 - **The bulb of a headlight [game, 2026-12-27].** The emitter is plain white while the lamp is off, so a round of it behind clear glass was a white dot by day (converted cars up to 0.7.1).
   The game's cars have a third material there, 03b27476 (`BULB`, parts/glow.rs): on 251 of 252 cars (not `neon`), in the most detailed level of `_hi` and `_mid` only. `glow.rs` takes the
   donor's own, scaled to the room behind the glass, with all its streams (24, 25, 26, 28 to 31: `Piece.more`). The emitter is the way out only when no stock bulb is found.
+- **A strip as a lamp's own shape (`LampShapes.cs`, `LampSpots.cs`, 2026-12-31, [offline])**: makers model projector, strips and housing as one headlight, and all of that went onto `headlight_l_glass`. A loose piece is a strip by its length along itself (it may bend back) against how wide it is seen from ahead or the side: many are centimetres deep behind the glass. Cut out and hung on `indicator_lf_glass` or `drlight_lf_glass` as lamp glass, `glow.rs` gives it an emitter of its own (GT86: 45 cm line, 33 cm hook; a part of the hook is a piece of its own).
 - **An emitter that is off is black at night and hides what is behind it [game, 2026-12-27].** The brake light's copy of the tail light lay 1.5 mm in front of it: the
   GT3 RS had no tail lights until it braked. A round rear indicator was a black ball in the tail lights of the RX-7 and the SVJ. Lamps that share a glass now
   each have every second 4 mm line of it: brake and tail in level lines, the indicator in upright ones 12 cm wide (`bands`, parts/glow.rs).

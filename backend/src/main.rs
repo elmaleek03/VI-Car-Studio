@@ -827,6 +827,17 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             parts::build(&reader, &game, &plan, &args.path("out")?)?
         }
 
+        // The collision of a car as lines to look at: as the game has it, or as a plan makes it.
+        "part-hitbox" => {
+            let game = args.path("game")?;
+            let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
+            let plan = match args.opts.get("plan") {
+                Some(p) => Some(serde_json::from_slice(&std::fs::read(p).with_context(|| format!("reading {p}"))?).context("--plan")?),
+                None => None,
+            };
+            parts::hitbox_of(&reader, &game, args.opt("entry")?, plan, &args.path("out")?)?
+        }
+
         "name-hash" => json!({ "hashes": args.words.iter().map(|w| parts::name_hash(w)).collect::<Vec<_>>() }),
 
         // The Sound Editor's (sounds.rs).

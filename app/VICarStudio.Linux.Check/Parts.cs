@@ -1,5 +1,7 @@
 using System.Numerics;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -84,6 +86,17 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         await Press(Key.Escape, PhysicalKey.Escape);
         check("Esc lets go", D.Selection.Count == 0 && _page.NothingText.Length > 0, "");
 
+        // ---- what it is hit by ----
+        ToggleButton Box() => _page.GetVisualDescendants().OfType<ToggleButton>().First(b => b.Content is "Hitbox");
+        void Push() => Box().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Push(); await Settled();
+        check("the hitbox is shown, and how it fits", D.Hitbox is { Count: > 500 } && _page.Result.Title == "Hitbox" && _page.Result.Message.Contains("cm from the body"), $"{D.Hitbox?.Count / 2} lines. {_page.Result.Title}: {_page.Result.Message}");
+        var boxed = Keep("hitbox");
+        check("it is over the car", Apart(plain, boxed) > 1, $"{Apart(plain, boxed):0.0} %");
+        await shot("parts-hitbox");
+        Push(); await Settled();
+        check("and gone again", D.Hitbox == null && Box().IsChecked != true, "");
+
         // ---- moving a door, with what hangs on it ----
         var door = Part("door_dside_f");
         D.Select(door.Id);
@@ -102,7 +115,9 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         check("Ctrl+Z takes it back, with all that went along", !D.Project.IsChanged && Near(Middle(D.BoxOf(new[] { Part("door_dside_f") })), was), "");
         await Press(Key.Y, PhysicalKey.Y, true);
         check("Ctrl+Y does it again", D.Project.IsChanged, "");
+        D.Hitbox = new[] { Vector3.Zero, Vector3.One };
         D.Undo();
+        check("a change takes the old hitbox away", D.Hitbox == null, "");
 
         // ---- the handles, with the mouse ----
         D.Select(door.Id); D.Gizmo.Mode = GizmoMode.Move;
@@ -120,7 +135,9 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
             check($"{mode}: there is a handle", handle != null, "");
             if (handle is not { } from) continue;
             var yaw = _page.View.Camera.Yaw;
-            var to = from + Vector2.Normalize(from - centre) * 40 + new Vector2(14, 9);
+            // away from the middle; a ring is turned along it
+            var out_ = Vector2.Normalize(from - centre);
+            var to = from + (mode == GizmoMode.Turn ? new Vector2(-out_.Y, out_.X) * 40 : out_ * 40 + new Vector2(14, 9));
             App.MainWindow.MouseMove(At(from)); App.MainWindow.MouseDown(At(from), MouseButton.Left);
             for (int i = 1; i <= 8; i++) { App.MainWindow.MouseMove(At(Vector2.Lerp(from, to, i / 8f)), RawInputModifiers.LeftMouseButton); await Task.Delay(15); }
             App.MainWindow.MouseUp(At(to), MouseButton.Left); await Task.Delay(60);
@@ -232,6 +249,7 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         Keep("lamp"); await shot("parts-lamp");
         await ClickAt(_page.View.Eyes.Project(D.Bench.Place(D.Project[other.Id]!).Translation)!.Value);
         check("a click selects a lamp", D.Primary?.Light == true, D.Primary?.Label ?? "none");
+        await Spots();
 
         // ---- plates ----
         D.Go(PartTab.Plates); await D.ReadPlatesAsync(); await Settled();
@@ -291,6 +309,78 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         p.WaitForExit();
         return (p.ExitCode == 0, (said + err.Result).Trim().Split('\n').Last());
     });
+
+    /// <summary>A headlight as makers model it, all in one: a housing, a round projector and a strip that bends round it, on both sides.</summary>
+    private static string Headlight(Vector3 at)
+    {
+        var points = new List<Vector3>();
+        var faces = new List<int[]>();
+        void Face(params Vector3[] c) { faces.Add(Enumerable.Range(points.Count + 1, c.Length).ToArray()); points.AddRange(c); }
+        foreach (int side in new[] { -1, 1 })
+        {
+            Vector3 On(float x, float y, float z) => new(side * (MathF.Abs(at.X) + x), at.Y + y, at.Z + z);
+            // the strip: a quarter of a ring 1.5 cm high and 2 cm deep
+            Vector3 Arc(int i, float r, float z) => On(r * MathF.Cos(i * MathF.PI / 40), r * MathF.Sin(i * MathF.PI / 40), z);
+            for (int i = 0; i < 20; i++)
+            {
+                Face(Arc(i, 0.12f, 0), Arc(i + 1, 0.12f, 0), Arc(i + 1, 0.135f, 0), Arc(i, 0.135f, 0));
+                Face(Arc(i, 0.12f, 0), Arc(i + 1, 0.12f, 0), Arc(i + 1, 0.12f, 0.02f), Arc(i, 0.12f, 0.02f));
+            }
+            for (int i = 0; i < 24; i++)
+                Face(On(0, 0, -0.01f), On(0.04f * MathF.Cos(i * MathF.PI / 12), 0.04f * MathF.Sin(i * MathF.PI / 12), 0.01f), On(0.04f * MathF.Cos((i + 1) * MathF.PI / 12), 0.04f * MathF.Sin((i + 1) * MathF.PI / 12), 0.01f));
+            Face(On(-0.15f, -0.1f, 0.05f), On(0.15f, -0.1f, 0.05f), On(0.15f, 0.15f, 0.05f), On(-0.15f, 0.15f, 0.05f));
+        }
+        FormattableString Line(Vector3 v) => $"v {v.X} {v.Y} {v.Z}";
+        return string.Join("\n", points.Select(p => FormattableString.Invariant(Line(p))).Concat(faces.Select(f => "f " + string.Join(" ", f)))) + "\n";
+    }
+
+    /// <summary>The spots a new headlight has for the lamps, and a lamp that is dragged to one.</summary>
+    private async Task Spots()
+    {
+        PartState Lamp(string kind) => D.Project.Parts.First(p => p.Light && VehicleLamps.KindOf(p.Bone).Id == kind && p.Fit.M43 < 0 && p.Fit.M41 < -0.2f && D.OtherLamp(p) != null);
+        Vector3 At3(PartState p) => D.Bench.Pivot(p) + p.Pose.Move;
+        var home = D.Bench.Pivot(Lamp("headlight"));
+        var file = Path.Combine(output, "headlight.obj");
+        File.WriteAllText(file, Headlight(home));
+        D.Select(0);
+        int before = D.Project.Parts.Count(p => !p.IsStock);
+        await D.AddFileAsync(file, false); await Settled();
+        var light = D.Primary!;
+        D.Project.Change(new[] { light.Id }, p => p with { Finish = "lamp:clear", Bone = Lamp("headlight").Bone });
+        D.Select(Lamp("indicator").Id);
+        await D.FindSpotsAsync(); await Settled();
+        var found = D.Spots.For(D.Primary);
+        check("the strip and the bulb of a headlight are found", found.Count(s => s.Kind == LampShapeKind.Strip) == 1 && found.Count(s => s.Kind == LampShapeKind.Round) == 1 && found[0].IsLong, string.Join("; ", found.Select(s => LampShapes.NameOf(s, found))));
+        if (found.Count == 0) return;
+        check("a headlight is offered the bulb first", D.Spots.For(Lamp("headlight"))[0].Kind == LampShapeKind.Round, "");
+        var strip = found[0];
+        _page.View.Camera.Yaw = MathF.PI + 0.25f; _page.View.Redraw(); await Settled();
+        await shot("parts-spots");
+        var eyes = _page.View.Eyes;
+        _page.View.Paint!(new Overlay(eyes));
+        var (from, to) = (eyes.Project(At3(D.Primary!))!.Value, eyes.Project(strip.Middle)!.Value + new Vector2(5, -4));
+        App.MainWindow.MouseMove(At(from)); App.MainWindow.MouseDown(At(from), MouseButton.Left);
+        for (int i = 1; i <= 8; i++) { App.MainWindow.MouseMove(At(Vector2.Lerp(from, to, i / 8f)), RawInputModifiers.LeftMouseButton); await Task.Delay(15); }
+        bool held = D.Spots.Held != null;
+        App.MainWindow.MouseUp(At(to), MouseButton.Left);
+        await D.Dropping; await Settled();
+        var (lamp, other) = (Lamp("indicator"), D.OtherLamp(Lamp("indicator"))!);
+        check("a lamp dragged near the strip is drawn to it", held && strip.DistanceTo(At3(lamp)) < 0.015f, $"{strip.DistanceTo(At3(lamp)) * 100:0.0} cm from it");
+        var own = D.Project.Parts.Where(p => p.Strip != null).ToList();
+        check("the strips are the indicators' own on both sides", own.Count == 2 && D.Spots.Shines(lamp) && D.Spots.Shines(other) && own.All(p => D.Bench.ShapeOf(p)?.Triangles == 80), string.Join(", ", own.Select(p => $"{p.Bone} {D.Bench.ShapeOf(p)?.Triangles}")));
+        await shot("parts-strip");
+        D.Undo(); await Settled();
+        check("one undo takes the strip and the drag back", D.Project.Parts.All(p => p.Strip == null) && D.Bench.Pivot(lamp) + Lamp("indicator").Pose.Move is var back && Near(back, D.Bench.Pivot(lamp)), "");
+        await D.FindSpotsAsync();
+        await D.Spots.PutAsync(Lamp("indicator"), D.Spots.For(Lamp("indicator"))[0]);
+        await D.FindSpotsAsync();
+        await D.Spots.ShineAsync(Lamp("indicator"), false);
+        check("a strip can be given back", D.Project.Parts.All(p => p.Strip == null) && D.Project.Parts.Count(p => !p.IsStock) == before + 3, $"{D.Project.Parts.Count(p => !p.IsStock) - before} parts");
+        while (D.CanUndo && D.Project[light.Id] != null) D.Undo();
+        D.Go(PartTab.Lights); D.Select(0);
+        _page.View.Reset();
+        await Settled();
+    }
 
     private async Task Pieces(VehicleInfo akane, IReadOnlyList<VehicleInfo> all)
     {

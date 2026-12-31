@@ -95,7 +95,7 @@ public sealed partial class PartsPage : Page
     private string? SavedAs
     {
         get => _savedTo;
-        set { _savedTo = value; if (value == null) _edits++; }
+        set { _savedTo = value; if (value == null) { _edits++; HideHitbox(); } }
     }
     private string? _savedTo;
     /// <summary>Counts the changes, so that one made while the mod is saved isn't taken as saved.</summary>
@@ -433,12 +433,15 @@ public sealed partial class PartsPage : Page
         var viewport = _viewport;
         _viewport = null;
         _grid = null;
+        HideHitbox();
         ForgetNight();
         _orbit.Attach(null);
         ViewportHost.Children.Remove(viewport);
         SceneViewport.Release(viewport);
         _materials.Clear();
         _beams.Clear();
+        _spotViews.Clear();
+        _spotsShown = "";
         _platesShown.Clear();
         foreach (var d in _drawn.Values) d.Skin = "";
     }
@@ -932,11 +935,13 @@ public sealed partial class PartsPage : Page
         if (_fitted.Count > 0) ReadFitted();
         TellPlates();
         ShowPieces();
+        SyncSpots();
     }
 
     private void UpdateGizmo()
     {
         var p = Primary;
+        _gizmo.Free = p is { Light: true };
         _gizmo.Update(p == null || p.Hidden || OnAnims || p.Light && _gizmo.Mode == GizmoMode.Size ? null : Pivot(p) + p.Pose.Move, _orbit);
     }
 
@@ -950,8 +955,9 @@ public sealed partial class PartsPage : Page
             : OnUpgrades ? !_project!.IsConverted && _project.Parts.Any(p => p.Option != null && p.IsChanged) : _project!.IsChanged);
         SaveButton.IsEnabled = InstallButton.IsEnabled = ExportButton.IsEnabled = ready && (_project!.HasWork || AddOnName != null) && ModInstaller.IsValidName(NameBox.Text.Trim())
             && (AddOnName is not { } addOn || Vehicles.AddOnProblem(addOn, _project.Vehicle) == null);
+        HitboxButton.IsEnabled = !_busy && !_working;
         ModeBar.Visibility = _project != null && !OnPlates && !OnAnims ? Visibility.Visible : Visibility.Collapsed;
-        HintText.Text = _project == null ? "" : OnPlates ? "Drag: look around  ·  Shift+drag: pan" : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: pan  ·  Ctrl while dragging an arrow: snap";
+        HintText.Text = _project == null ? "" : OnPlates ? "Drag: look around  ·  Shift+drag: pan" : OnLights ? "Drag a selected lamp or its arrows: move it, it snaps to the car's strips and bulbs  ·  Ctrl: don't snap  ·  Drag: look around  ·  Shift+drag: pan" : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: pan  ·  Ctrl while dragging an arrow: snap";
     }
 
     // ---------- list ----------
@@ -1167,20 +1173,33 @@ public sealed partial class PartsPage : Page
         if (Primary is not { Hidden: false } p || Held || !_gizmo.Begin(at, _orbit, p.Pose)) return false;
         _dragStart = Moved().Select(id => _project![id]!).ToDictionary(x => x.Id);
         _project!.Seal();
+        (_grabbed, _dragged) = (at, false);
+        Spots.Begin(p);
         return true;
     }
 
     private void Drag(Vector2 at, bool snap)
     {
         if (!_gizmo.Dragging || Primary is not { } p || !_dragStart.TryGetValue(p.Id, out var start)) return;
-        SetPose(start, _gizmo.Drag(at, _orbit, snap), _dragStart, "drag");
+        _dragged = true;
+        var pose = _gizmo.Drag(at, _orbit, snap);
+        if (p.Light && _gizmo.Mode == GizmoMode.Move) pose = Spots.Drag(p, pose, _orbit, free: snap);
+        SetPose(start, pose, _dragStart, "drag");
     }
 
     private void EndDrag()
     {
         _gizmo.End();
+        if (_dragged && OnLights && _gizmo.Mode == GizmoMode.Move && Primary is { Light: true })
+        {
+            DropLamp();
+            Sync();
+            return;
+        }
         _project?.Seal();
         Sync();
+        // a click on the bulb that is selected goes on to the next one there
+        if (!_dragged && OnLights) Viewport_Clicked(_grabbed, false);
     }
 
     /// <summary>Gives <paramref name="lead"/> a pose and takes the others of <paramref name="from"/> along.</summary>

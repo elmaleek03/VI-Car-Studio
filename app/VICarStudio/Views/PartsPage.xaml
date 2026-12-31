@@ -203,6 +203,8 @@
                         <AppBarSeparator/>
                         <Button Content="Frame" Style="{StaticResource GhostAccentButtonStyle}" Click="Frame_Click" ToolTipService.ToolTip="F"/>
                         <ToggleButton x:Name="PanelsButton" Content="Panels" IsChecked="True" Style="{StaticResource ModeStyle}" Click="Panels_Click" ToolTipService.ToolTip="Show or hide the panels over the car (H)"/>
+                        <ToggleButton x:Name="HitboxButton" Content="Hitbox" Style="{StaticResource ModeStyle}" Click="Hitbox_Click"
+                                      ToolTipService.ToolTip="What other cars and walls hit, as lines over the car. A converted car's is fitted to its new body when you save."/>
                         <ToggleButton x:Name="LightsButton" Content="Generate lights" Style="{StaticResource ModeStyle}" Click="Lights_Click" Visibility="Collapsed"
                                       ToolTipService.ToolTip="The car at night with its lamps on, as the game lights them"/>
                     </StackPanel>
@@ -332,6 +334,13 @@
                             <CheckBox x:Name="BothSides" Content="Both sides" IsChecked="True" ToolTipService.ToolTip="What you change on a lamp or an exhaust changes on the one across from it too"/>
                             <HyperlinkButton x:Name="SameKind" HorizontalAlignment="Right" Click="SameKind_Click"/>
                         </Grid>
+                        <StackPanel x:Name="SpotPanel" Spacing="6" Visibility="Collapsed">
+                            <TextBlock Text="Put it on" ToolTipService.ToolTip="The strips, bulbs and rows of LEDs found in this car's lamps, those that suit this one first. They are drawn on the car."/>
+                            <StackPanel x:Name="SpotButtons" Spacing="4"/>
+                            <CheckBox x:Name="StripCheck" Content="All of this shape shines" Click="Strip_Click"
+                                      ToolTipService.ToolTip="In the game the whole strip lights up with this lamp, and no longer with the headlight or tail light it was part of"/>
+                            <CheckBox x:Name="SnapCheck" Content="Snap to shapes while dragging" IsChecked="True" Click="Snap_Click" ToolTipService.ToolTip="Hold Ctrl to place it freely"/>
+                        </StackPanel>
                         <Grid ColumnSpacing="8" RowSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>

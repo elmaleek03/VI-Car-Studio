@@ -1,5 +1,13 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.7-linux.1 (2026-12-31)
+
+- **Lamps snap to the car's own lamp shapes**: the Lights tab finds the strips, projectors, bulbs and rows of LEDs in a converted car's lamps, draws them and lists them under **Put it on**. Click one, or drag the lamp near it (Ctrl: freely).
+- **Thin strips light up as a whole** with the daytime light, indicator, tail, brake or reversing light that is put on them, on both sides.
+- **A converted car's hitbox follows its new body**: it kept the game car's until now. Save a car you converted before once more to get it.
+- **Hitbox**, a new button in the Part Editor, draws it as lines over the car and says how far it typically is from the body.
+- Not tried in the running game yet.
+
 ## 0.3.6-linux.1 (2026-12-31)
 
 - **F2 in PengVIn**: the car trainer said it opens when you are in the game, although you were. It now runs in the turn PengVIn gives every mod, so other mods can't cut it off. If it still can't open, it says why. Press **Install mod loader** in Game Setup and restart the game to get it.

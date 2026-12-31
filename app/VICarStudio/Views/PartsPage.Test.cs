@@ -201,6 +201,32 @@ public sealed partial class PartsPage
                 return $"{PieceTitle.Text} | {PieceDetail.Text.Replace("\n", " ")} | {PiecePanel.Visibility} | mode {_pieces} | selected {string.Join(", ", Selected.Select(p => p.Label))} | {_project!.Parts.Count(p => !p.IsStock)} own parts, "
                     + $"{_project.Parts.Where(p => !p.IsStock).Sum(p => ShapeOf(p)?.Triangles ?? 0)} triangles";
             }
+            // spots | lamp, then list, put (number), drag (number, pixels beside it) or strip (on or off)
+            case "spots":
+            {
+                Select(_project!.Parts.First(p => p.Light && p.Bone == a[1]).Id);
+                for (int i = 0; i < 100 && Spots.All.Count == 0; i++) await Task.Delay(100);
+                var spots = Spots.For(Primary);
+                if (a[2] == "put") await Spots.PutAsync(Primary!, spots[int.Parse(a[3])]);
+                else if (a[2] == "strip") await Spots.ShineAsync(Primary!, a[3] == "on");
+                else if (a[2] == "drag")
+                {
+                    if (_orbit.Project(Pivot(Primary!) + Primary!.Pose.Move) is not { } from || _orbit.Project(spots[int.Parse(a[3])].Middle) is not { } to || !BeginDrag(from)) return "not grabbed";
+                    to += new Vector2(float.Parse(a[4]), 0);
+                    for (int i = 1; i <= 10; i++) Drag(Vector2.Lerp(from, to, i / 10f), false);
+                    EndDrag();
+                    await Task.Delay(1500);
+                }
+                await Spots.FindAsync();
+                ShowSpots();
+                var lamp = Primary!;
+                return $"{lamp.Bone} at {Pivot(lamp) + lamp.Pose.Move:0.000} shines {Spots.Shines(lamp)}; own: {string.Join(", ", _project.Parts.Where(p => p.Strip != null).Select(p => $"{p.Bone} {ShapeOf(p)?.Triangles}"))}; undo {_project.CanUndo}\n    "
+                    + string.Join("\n    ", Spots.For(lamp).Select(s => $"{LampShapes.NameOf(s, Spots.For(lamp))} on {s.Lamp} at {s.Middle:0.000}"));
+            }
+            case "hitbox":   // hitbox | on or off
+                HitboxButton.IsChecked = a[1] == "on"; Hitbox_Click(this, null!);
+                for (int i = 0; i < 1200 && (_working || i < 2); i++) await Task.Delay(100);
+                return $"{(_hitbox?.Geometry?.Indices?.Count ?? 0) / 2} lines, button {HitboxButton.IsChecked}; {ResultBar.Title}: {ResultBar.Message}";
             case "undo": Undo_Click(this, null!); return State();
             case "redo": Redo_Click(this, null!); return State();
             case "box":

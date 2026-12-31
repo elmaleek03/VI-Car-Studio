@@ -34,7 +34,7 @@ const BENDS: u16 = 0x400;
 const OUTSIDE: f32 = 0.003;
 
 /// The corners of a vehicle's damage cage and its cells: corner `i + 2j + 4l` is where a place in the cell is `(i, j, l)`.
-struct Cage {
+pub(super) struct Cage {
     corners: Vec<[f32; 3]>,
     cells: Vec<[usize; 8]>,
     /// for each cell, the first corner of the cells that hang together with it
@@ -49,7 +49,7 @@ fn weights(t: [f32; 3]) -> [f32; 8] {
 impl Cage {
     /// Its header is three lists, each an address, its length and its room (16 bits): the corners, one a cell, and the cells
     /// (32 bytes, their corners first). The largest such in the model.
-    fn find(d: &[u8], virt: usize) -> Option<Cage> {
+    pub(super) fn find(d: &[u8], virt: usize) -> Option<Cage> {
         let r = Res(d, virt);
         let list = |o: usize| {
             let (at, n) = (r.ptr(o)?, r.u32(o + 8)?);
@@ -94,6 +94,13 @@ impl Cage {
     fn place(&self, cell: usize, t: [f32; 3]) -> [f32; 3] {
         let w = weights(t);
         std::array::from_fn(|a| (0..8).map(|k| w[k] * self.corners[self.cells[cell][k]][a]).sum())
+    }
+
+    /// The cell nearest `p` of those that hang together with `cell`, and where in it.
+    pub(super) fn around(&self, cell: usize, p: [f32; 3]) -> Option<(usize, [f32; 3])> {
+        let own = *self.piece.get(cell)?;
+        let all = (0..self.cells.len()).filter(|&c| self.piece[c] == own).map(|c| (c, self.nearest(c, p)));
+        all.min_by(|a, b| a.1.1.total_cmp(&b.1.1)).map(|(c, t)| (c, t.0))
     }
 
     /// Where in `cell` the place nearest `p` is, and how far off.

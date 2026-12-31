@@ -304,7 +304,9 @@ public sealed partial class PartsPage
             : p.Hidden ? "Off: the game finds no lamp here."
             : _lamps == null ? "Reading the game's lights…"
             : light == null ? "The game hangs no light on this one, unless a tuning part does."
+            : _lamps.Also.Count > 6 ? $"Colour and beam also change on {_lamps.Also.Count} other vehicles that have the same light: {string.Join(", ", _lamps.Also.Take(4))}…"
             : _lamps.Also.Count > 0 ? $"Colour and beam also change on: {string.Join(", ", _lamps.Also)}" : "";
+        ToolTipService.SetToolTip(LampText, !kind.IsPlace && _lamps?.Also is { Count: > 6 } also ? string.Join(", ", also) : null);
         LampText.Visibility = LampText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

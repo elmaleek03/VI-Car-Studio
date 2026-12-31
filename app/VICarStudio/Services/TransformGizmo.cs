@@ -43,7 +43,7 @@ public sealed class TransformGizmo
 
     // the drag under way
     private GizmoHandle _drag;
-    private Vector3 _startPoint;
+    private Vector3 _startPoint, _startPivot;
     private Vector2 _startPixel;
     private float _startAngle;
     private PartPose _startPose = PartPose.None;
@@ -52,6 +52,9 @@ public sealed class TransformGizmo
 
     /// <summary>Where it is drawn instead of <see cref="Root"/>: the map has a renderer of its own.</summary>
     public World.GizmoPaint? Paint { get; init; }
+
+    /// <summary>What is moved can be taken hold of itself too, and goes with the pointer across the view.</summary>
+    public bool Free { get; set; }
 
     public bool Dragging => _drag != GizmoHandle.None;
 
@@ -84,7 +87,7 @@ public sealed class TransformGizmo
     public GizmoHandle HandleAt(Vector2 pixel, IViewCamera camera)
     {
         if (Root.Visibility != Visibility.Visible || _mode == GizmoMode.None) return GizmoHandle.None;
-        if (_mode == GizmoMode.Size && camera.Project(_pivot) is { } centre && Vector2.Distance(centre, pixel) < GrabPixels) return GizmoHandle.All;
+        if ((_mode == GizmoMode.Size || _mode == GizmoMode.Move && Free) && camera.Project(_pivot) is { } centre && Vector2.Distance(centre, pixel) < GrabPixels) return GizmoHandle.All;
         if (_mode == GizmoMode.Move)
             foreach (var (h, a, b) in new[] { (GizmoHandle.XY, Vector3.UnitX, Vector3.UnitY), (GizmoHandle.XZ, Vector3.UnitX, Vector3.UnitZ), (GizmoHandle.YZ, Vector3.UnitY, Vector3.UnitZ) })
                 if (OnPlane(camera.Ray(pixel), _pivot, Vector3.Cross(a, b)) is { } hit)
@@ -121,6 +124,7 @@ public sealed class TransformGizmo
         if (h == GizmoHandle.None) return false;
         _drag = _hot = h;
         _startPose = pose;
+        _startPivot = _pivot;
         _startPixel = pixel;
         _startPoint = PointFor(h, camera.Ray(pixel), camera) ?? _pivot;
         _startAngle = AngleAt(h, pixel, camera);
@@ -177,13 +181,16 @@ public sealed class TransformGizmo
     /// <summary>The point of the dragged axis or plane under the pointer.</summary>
     private Vector3? PointFor(GizmoHandle h, ViewRay ray, IViewCamera camera)
     {
-        if (h is GizmoHandle.XY or GizmoHandle.XZ or GizmoHandle.YZ) return OnPlane(ray, _pivot, Normal(h));
+        // from where it was taken hold of: what is drawn to a spot meanwhile leaves the handle's line
+        var pivot = Dragging ? _startPivot : _pivot;
+        if (h == GizmoHandle.All && _mode == GizmoMode.Move) return OnPlane(ray, pivot, camera.Forward);
+        if (h is GizmoHandle.XY or GizmoHandle.XZ or GizmoHandle.YZ) return OnPlane(ray, pivot, Normal(h));
         var axis = Axis(h);
         if (axis == Vector3.Zero) return null;
         // the plane through the axis that faces the camera most
-        var side = Vector3.Cross(axis, Vector3.Normalize(_pivot - camera.Position));
+        var side = Vector3.Cross(axis, Vector3.Normalize(pivot - camera.Position));
         if (side.LengthSquared() < 1e-6f) return null;
-        return OnPlane(ray, _pivot, Vector3.Normalize(Vector3.Cross(axis, side))) is { } hit ? _pivot + axis * Vector3.Dot(hit - _pivot, axis) : null;
+        return OnPlane(ray, pivot, Vector3.Normalize(Vector3.Cross(axis, side))) is { } hit ? pivot + axis * Vector3.Dot(hit - pivot, axis) : null;
     }
 
     private static Vector3? OnPlane(ViewRay ray, Vector3 at, Vector3 normal)

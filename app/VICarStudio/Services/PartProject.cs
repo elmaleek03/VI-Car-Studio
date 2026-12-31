@@ -132,6 +132,8 @@ public sealed record PartState
     public int? Joined { get; init; }
     /// <summary>The bone it was on before it was combined; null: it leads, the others came to it.</summary>
     public string? JoinedFrom { get; init; }
+    /// <summary>A piece that a lamp took as its own shape (<see cref="LampSpots"/>): what it was before. Null: none of that.</summary>
+    public StripHome? Strip { get; init; }
     /// <summary>One of the vehicle's own pieces, in a combined part: the piece itself (<see cref="Replaces"/>) is hidden for it.</summary>
     public bool Twin { get; init; }
 
@@ -258,6 +260,10 @@ public sealed partial class PartProject
         Set(Without(now, cuts.Where(c => c.Value.Left == null).Select(c => c.Key).ToList()), "");
         return made;
     }
+
+    /// <summary>Has others in the place of some parts, the first with the part's own number, and changes the rest, in one step.</summary>
+    public void Into(IReadOnlyDictionary<int, IReadOnlyList<PartState>> others, Func<PartState, PartState> change, string key) =>
+        Set(Parts.SelectMany(p => others.TryGetValue(p.Id, out var o) ? o.Select((n, i) => n with { Id = i == 0 ? p.Id : _nextId++ }).ToArray() : new[] { change(p) }).ToArray(), key);
 
     private static PartState[] Without(PartState[] parts, IReadOnlyCollection<int> ids)
     {

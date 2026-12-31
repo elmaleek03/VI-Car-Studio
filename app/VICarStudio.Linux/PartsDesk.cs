@@ -62,6 +62,7 @@ public sealed partial class PartsDesk
     private void Edited()
     {
         Saved = false;
+        Hitbox = null;
         Tell();
     }
 
@@ -282,26 +283,39 @@ public sealed partial class PartsDesk
         if (Primary is not { Hidden: false } p || !Gizmo.Begin(at, eyes, p.Pose)) return false;
         _from = Moved().Select(id => Project[id]!).ToDictionary(x => x.Id);
         Project.Seal();
+        (_grabbed, _dragged) = (at, false);
+        Spots.Begin(p);
         return true;
     }
 
     public void Drag(Vector2 at, bool steps, ViewCamera eyes)
     {
         if (!Gizmo.Dragging || Primary is not { } p || !_from.TryGetValue(p.Id, out var start)) return;
-        SetPose(start, Gizmo.Drag(at, eyes, steps), _from, "drag");
+        _dragged = true;
+        var pose = Gizmo.Drag(at, eyes, steps);
+        if (p.Light && Gizmo.Mode == GizmoMode.Move) pose = Spots.Drag(p, pose, eyes, free: steps);
+        SetPose(start, pose, _from, "drag");
     }
 
-    public void Drop()
+    public void Drop(ViewCamera? eyes = null)
     {
         Gizmo.End();
+        if (_dragged && Tab == PartTab.Lights && Gizmo.Mode == GizmoMode.Move && Primary is { Light: true })
+        {
+            Dropping = DropLampAsync();
+            return;
+        }
         Project.Seal();
         Tell();
+        // a click on the bulb that is selected goes on to the next one there
+        if (!_dragged && Tab == PartTab.Lights && eyes != null) Click(_grabbed, false, eyes);
     }
 
     /// <summary>The handles where they are now, for the view to draw.</summary>
     private Services.World.GizmoPaint Handles(ViewCamera eyes)
     {
         var p = Primary;
+        Gizmo.Free = p is { Light: true };
         Gizmo.Update(p == null || p.Hidden || Tab == PartTab.Animations || p.Light && Gizmo.Mode == GizmoMode.Size ? null : Bench.Pivot(p) + p.Pose.Move, eyes);
         return _paint;
     }

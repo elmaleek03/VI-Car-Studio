@@ -82,7 +82,11 @@ public sealed partial class PartsDesk
 
     private static readonly Vector4 SelectedLamp = new(0.25f, 0.75f, 1, 1);
 
-    /// <summary>Draws the lamps with their beams, and the handles.</summary>
+    private static readonly Vector4 HitboxInk = new(0.25f, 0.88f, 1, 0.8f);
+    /// <summary>What the car is hit by, two places a line; null when it isn't shown. Gone at the next change: it is as the car was.</summary>
+    public IReadOnlyList<Vector3>? Hitbox { get; set; }
+
+    /// <summary>Draws the lamps with their beams, the hitbox and the handles.</summary>
     public void Paint(Overlay over)
     {
         if (Tab == PartTab.Lights)
@@ -111,6 +115,9 @@ public sealed partial class PartsDesk
                 over.Dot(over.Above, place.Translation, 0.033f, new(0, 0, 0, 0.8f));
                 over.Dot(over.Above, place.Translation, 0.028f, ink);
             }
+        PaintSpots(over);
+        if (Hitbox is { } box)
+            for (int i = 0; i + 1 < box.Count; i += 2) over.Line(over.Above, box[i], box[i + 1], HitboxInk, 1.2f);
         over.Add(Handles(over.Camera));
     }
 

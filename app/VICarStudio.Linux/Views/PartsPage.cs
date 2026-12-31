@@ -59,14 +59,14 @@ public sealed partial class PartsPage : PageBase
     private readonly Button _add;
     private readonly Control _listCard;
     // ---- over the view ----
-    private readonly ToggleButton _select, _pieces, _move, _turn, _size, _beams, _night;
+    private readonly ToggleButton _select, _pieces, _move, _turn, _size, _beams, _night, _hitbox;
     private readonly WrapPanel _modes, _nightBar = new() { IsVisible = false };
     private readonly TextBlock _hint = Ui.Text(size: 11, muted: true);
     // ---- right ----
     private readonly TextBlock _nothing = Ui.Text(muted: true), _title = Ui.Text("", 17, bold: true), _detail = Ui.Text(size: 12, muted: true);
-    private readonly StackPanel _partPanel, _posePanel, _lampPanel, _tunePanel, _newPanel, _upgradePanel, _piecePanel, _pieceButtons, _platePanel, _animPanel = Ui.Column(8), _sizeRow;
+    private readonly StackPanel _partPanel, _posePanel, _lampPanel, _tunePanel, _spotPanel, _spotButtons = Ui.Column(4), _newPanel, _upgradePanel, _piecePanel, _pieceButtons, _platePanel, _animPanel = Ui.Column(8), _sizeRow;
     private readonly NumericUpDown[] _numbers = new NumericUpDown[9];
-    private readonly CheckBox _keepShape = new() { Content = "Keep proportions", IsChecked = true }, _along = new() { IsChecked = true }, _both = new() { Content = "Both sides", IsChecked = true }, _finer = new() { Content = "Smaller pieces" };
+    private readonly CheckBox _keepShape = new() { Content = "Keep proportions", IsChecked = true }, _along = new() { IsChecked = true }, _both = new() { Content = "Both sides", IsChecked = true }, _strip = new() { Content = "All of this shape shines" }, _snap = new() { Content = "Snap to shapes while dragging", IsChecked = true }, _finer = new() { Content = "Smaller pieces" };
     private readonly Button _other, _flip, _copy, _remove, _reset, _replace, _putInto, _swap, _hides, _same, _pickPieces, _rename, _attach, _join, _apart;
     private readonly ComboBox _finish = new() { HorizontalAlignment = HorizontalAlignment.Stretch }, _bone = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _lampText = Ui.Text(size: 12, muted: true), _colourText = Ui.Text(size: 12), _hidesText = Ui.Text(size: 12, muted: true), _pieceTitle = Ui.Text("", 17, bold: true), _pieceDetail = Ui.Text(size: 12, muted: true);
@@ -136,7 +136,8 @@ public sealed partial class PartsPage : PageBase
         _size = Toggle("Scale", () => SetMode(GizmoMode.Size), "S");
         _beams = Toggle("All beams", () => Desk(d => d.AllBeams = !d.AllBeams));
         _night = Toggle("Generate lights", () => Desk(d => d.Night = !d.Night), "The car at night with its lamps on");
-        _modes = Ui.Wrap(_select, _pieces, _move, _turn, _size, _beams, Ui.Button("Frame", Frame).With(b => ToolTip.SetTip(b, "F: comes near what is selected")), _night);
+        _hitbox = Toggle("Hitbox", HitboxAsync, "What other cars and walls hit, as lines over the car. A converted car's is fitted to its new body when you save.");
+        _modes = Ui.Wrap(_select, _pieces, _move, _turn, _size, _beams, Ui.Button("Frame", Frame).With(b => ToolTip.SetTip(b, "F: comes near what is selected")), _hitbox, _night);
         foreach (var (kind, name) in PartsDesk.Switches)
             _nightBar.Children.Add(Toggle(name, () => Desk(d => { if (!d.Switched.Remove(kind)) d.Switched.Add(kind); })).With(t => { t.Tag = kind; t.Margin = new Thickness(0, 0, 8, 8); }));
 
@@ -193,7 +194,14 @@ public sealed partial class PartsPage : PageBase
             ToolTip.SetTip(_tuneBacks[i], "As the game has it");
             _tunePanel.Children.Add(Ui.Column(0, Ui.Columns("*,Auto", _tuneTexts[i], _tuneBacks[i]), slider));
         }
-        _lampPanel = Ui.Column(8, Ui.Wrap(_same, _both), _lampText, _tunePanel);
+        ToolTip.SetTip(_strip, "In the game the whole strip lights up with this lamp, and no longer with the headlight or tail light it was part of");
+        ToolTip.SetTip(_snap, "Hold Ctrl to place it freely");
+        _strip.Click += async (_, _) => { if (_desk is { SpotLamp: { } p } d) await d.SpotAsync(() => d.Spots.ShineAsync(p, _strip.IsChecked == true)); Sync(); };
+        _snap.Click += (_, _) => { if (_desk is { } d) d.Spots.Snap = _snap.IsChecked == true; };
+        var spotTitle = Ui.Text("Put it on", 12);
+        ToolTip.SetTip(spotTitle, "The strips, bulbs and rows of LEDs found in this car's lamps, those that suit this one first. They are drawn on the car.");
+        _spotPanel = Ui.Column(4, spotTitle, _spotButtons, _strip, _snap);
+        _lampPanel = Ui.Column(8, Ui.Wrap(_same, _both), _spotPanel, _lampText, _tunePanel);
 
         // an upgrade
         _putInto = Ui.Button("Put into a tuning option…", PutIntoAsync);
@@ -263,7 +271,7 @@ public sealed partial class PartsPage : PageBase
 
         View.Grab = at => _desk is { } d && !_busy && d.Grab(at, View.Eyes);
         View.Dragged = (at, steps) => _desk?.Drag(at, steps, View.Eyes);
-        View.Dropped = () => _desk?.Drop();
+        View.Dropped = () => _desk?.Drop(View.Eyes);
         View.Pressed = () => Focus();
         View.Clicked = (at, more) => { if (!_busy) _desk?.Click(at, more, View.Eyes); };
         View.Hovered = at => { if (_desk is { } d && d.Primary != null) { d.Gizmo.Hover(at, View.Eyes); View.Redraw(); } };
@@ -362,6 +370,21 @@ public sealed partial class PartsPage : PageBase
         }
     }
 
+    private async void HitboxAsync()
+    {
+        if (_desk is not { } d) return;
+        if (d.Hitbox != null) { d.Hitbox = null; View.Redraw(); return; }
+        await WhileAsync(d.Project.IsConverted ? "Fitting the hitbox to the new body…" : "Reading the hitbox…", "The hitbox can't be shown", async () =>
+        {
+            var plan = d.Project.IsConverted ? d.Project.Plan(d.Bench.Pivot, d.Bench.Vehicle.Parts.Concat(d.Bench.Vehicle.Loose), d.Bench.Options) : null;
+            var seen = await Vehicles.HitboxAsync(d.Bench.Vehicle, plan);
+            if (_desk != d) return;
+            d.Hitbox = seen.Lines;
+            View.Redraw();
+            _result.Show(Severity.Info, "Hitbox", seen.Fit);
+        });
+    }
+
     private void Say(string? text) => Ui.Post(() => (_busyText.Text, _busyText.IsVisible) = (text ?? "", text != null));
 
     private async Task<bool> MayLeaveAsync() => _desk is not { Saved: false } d || await App.ConfirmAsync("Leave without saving?", $"The changes to the {d.Bench.Vehicle.Title} are not saved.", "Leave", careful: true);
@@ -415,6 +438,7 @@ public sealed partial class PartsPage : PageBase
         _desk = new PartsDesk(bench) { Saved = saved };
         _desk.Gizmo.Mode = GizmoMode.Move;
         _desk.Changed += Changed;
+        _desk.SpotFailed += ex => _result.Show(Severity.Error, "The lamp could not take this shape", ex.Message);
         (_engine, _groupsOf, _upgradesOf, _choicesOf) = (null, "", "", "");
         _syncing = true;
         (_name.Text, _addOn.IsChecked, _addOnName.Text, _gameTitle.Text, _clean.IsChecked) = (name, bench.AddOn != null, bench.AddOn ?? "", bench.Project.Title ?? "", bench.Project.Clean);
@@ -513,9 +537,10 @@ public sealed partial class PartsPage : PageBase
         _pieces.IsVisible = d?.CanPick == true;
         (_beams.IsVisible, _beams.IsChecked, _beams.IsEnabled) = (tab == PartTab.Lights, d?.AllBeams == true, d?.Night != true);
         (_night.IsVisible, _night.IsChecked, _night.Content) = (tab == PartTab.Lights, d?.Night == true, d?.Night == true ? "Back to editing" : "Generate lights");
+        _hitbox.IsChecked = d?.Hitbox != null;
         _nightBar.IsVisible = d?.Night == true;
         if (d != null) foreach (var b in _nightBar.Children.OfType<ToggleButton>()) (b.IsVisible, b.IsChecked) = (d.Has((string)b.Tag!), d.Switched.Contains((string)b.Tag!));
-        _hint.Text = d == null ? "" : pieces ? "Click: pick a piece  ·  Click again: the one behind it  ·  Ctrl+click: pick more  ·  Delete: remove"
+        _hint.Text = d == null ? "" : tab == PartTab.Lights ? "Drag a selected lamp or its arrows: move it, it snaps to the car's strips and bulbs  ·  Ctrl: don't snap  ·  Drag: look around  ·  Shift+drag: pan" : pieces ? "Click: pick a piece  ·  Click again: the one behind it  ·  Ctrl+click: pick more  ·  Delete: remove"
             : tab is PartTab.Plates or PartTab.Animations or PartTab.Wheels ? "Drag: look around  ·  Shift+drag: move sideways  ·  Wheel: come closer"
             : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: move sideways  ·  Ctrl while dragging a handle: in steps";
         FillList();
@@ -787,6 +812,7 @@ public sealed partial class PartsPage : PageBase
         _lampText.Text = d.About(p);
         _lampText.IsVisible = _lampText.Text.Length > 0;
         ToolTip.SetTip(_lampText, !CarBench.IsPlace(p) && d.Bench.Lamps?.Also is { Count: > 6 } also ? string.Join(", ", also) : null);
+        ShowSpots(d);
         var light = p.Hidden ? null : d.Bench.Lamps?.Of(p.Bone)?.Light;
         _tunePanel.IsVisible = light != null;
         if (light == null) return;
@@ -802,6 +828,32 @@ public sealed partial class PartsPage : PageBase
             _tuneTexts[i].Text = $"{t.Name}: {f * t.Game(light):0.##} {t.Unit}";
             _tuneBacks[i].IsVisible = f != 1;
             if (Math.Abs(_tuneSliders[i].Value - at * 100) > 1.5) _tuneSliders[i].Value = at * 100;
+        }
+    }
+
+    private string _spotsListed = "";
+
+    private void ShowSpots(PartsDesk d)
+    {
+        _ = d.FindSpotsAsync();
+        var spots = d.Spots.For(d.SpotLamp);
+        _spotPanel.IsVisible = spots.Count > 0;
+        if (d.SpotLamp is not { } lamp || spots.Count == 0) return;
+        (_strip.IsVisible, _strip.IsChecked, _snap.IsChecked) = (d.Spots.CanShine(lamp), d.Spots.Shines(lamp), d.Spots.Snap);
+        var on = d.Spots.Held ?? d.Spots.Under(lamp);
+        var listed = $"{lamp.Id} {string.Join("|", spots.Select(s => $"{s.Middle} {s.Length} {s == on}"))}";
+        if (listed == _spotsListed) return;
+        _spotsListed = listed;
+        _spotButtons.Children.Clear();
+        d.Pointed = null;
+        foreach (var s in spots)
+        {
+            var button = Ui.Button((s == on ? "● " : "") + LampShapes.NameOf(s, spots), async () => { if (_desk == d && d.SpotLamp is { } p) await d.SpotAsync(() => d.Spots.PutAsync(p, s)); });
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            // it is shown on the car before it is chosen
+            button.PointerEntered += (_, _) => { d.Pointed = s; View.Redraw(); };
+            button.PointerExited += (_, _) => { d.Pointed = null; View.Redraw(); };
+            _spotButtons.Children.Add(button);
         }
     }
 

@@ -344,6 +344,31 @@ public static class Vehicles
         return new PartsBuilt(notes, points);
     }
 
+    /// <summary>What a car is hit by: its edges to draw over it, two places each, and what is to be said of how it fits.</summary>
+    public sealed record HitboxView(IReadOnlyList<System.Numerics.Vector3> Lines, string Fit);
+
+    /// <summary>The hitbox of a vehicle: the game's own, or, for a converted car, as saving it with <paramref name="plan"/> makes it.</summary>
+    public static async Task<HitboxView> HitboxAsync(VehicleInfo vehicle, JsonObject? plan)
+    {
+        var folder = Path.Combine(S.WorkFolder, "parts", "hitbox");
+        Directory.CreateDirectory(folder);
+        var args = new List<string> { "part-hitbox", "--game", S.GameFolder, "--entry", vehicle.Models[^1], "--out", folder };
+        if (plan != null)
+        {
+            var file = Path.Combine(folder, "plan.json");
+            await File.WriteAllTextAsync(file, plan.ToJsonString());
+            args.AddRange(new[] { "--plan", file });
+        }
+        var node = ToolRunner.ParseJson(await ToolRunner.RunAsync(Core, args), "Reading the hitbox");
+        var at = (node["lines"] as JsonArray ?? new()).Select(v => v!.GetValue<float>()).ToArray();
+        var lines = Enumerable.Range(0, at.Length / 3).Select(i => new System.Numerics.Vector3(at[3 * i], at[3 * i + 1], at[3 * i + 2])).ToList();
+        string Cm(string name) => node["fit"]?[name] is JsonValue v ? (100 * v.GetValue<double>()).ToString("0.#") + " cm" : "?";
+        var said = node["fit"] == null ? "How far it is from the body could not be measured."
+            : plan == null ? $"This car's own. It is typically {Cm("now")} from the body."
+            : $"Fitted to the new body: typically {Cm("now")} from it. The game car's own hitbox would be {Cm("was")} off, and on its own body it is {Cm("stock")}.";
+        return new HitboxView(lines, said);
+    }
+
     /// <summary>What a failed build says of the one part that can't be read or put on, or null when something else is wrong. With
     /// <c>leaveOut</c> in the plan that part is left out and told of in the notes.</summary>
     public static string? FailedPart(Exception ex) => ex is ToolException && ex.Message.IndexOf("This part can't be built", StringComparison.Ordinal) is >= 0 and var at ? ex.Message[at..] : null;
