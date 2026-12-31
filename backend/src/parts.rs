@@ -18,6 +18,8 @@ mod dials;
 mod glow;
 mod held;
 mod hitbox;
+mod pictures;
+pub use pictures::{Lay, with_picture};
 mod rain;
 mod shell;
 pub(crate) use dials::Kind as Gauge;
@@ -867,7 +869,7 @@ fn source(reader: &Reader, game: &Path, from: &str, bones: &[String]) -> Result<
             "fbx" | "blend" | "stl" | "dae" | "max" | "3ds" => bail!("a .{ext} file can't be read: export it as .glb or .obj first (Blender: File > Export > glTF 2.0)"),
             _ => bail!("{}: a .glb, .gltf or .obj file is needed", path.display()),
         };
-        let v: Vec<Piece> = parts.into_iter().filter(|p| !p.idx.is_empty()).map(|p| Piece { name: p.name, pos: p.pos, nrm: p.nrm, uv: p.uv, idx: p.idx, shader: None, colours: None, picture: p.picture, more: None }).collect();
+        let v: Vec<Piece> = parts.into_iter().filter(|p| !p.idx.is_empty()).map(|p| Piece { name: p.name, pos: p.pos, nrm: p.nrm, uv: p.uv, idx: p.idx, shader: None, colours: None, picture: p.picture.or_else(|| p.drawn.filter(|_| p.material.starts_with(pictures::MATERIAL)).map(|d| d.0)), more: None }).collect();
         ensure!(!v.is_empty(), "{from} has no triangles");
         return Ok(v);
     }
@@ -1192,7 +1194,7 @@ pub struct Add {
     pub bone: Option<String>,
     /// the piece whose finish it takes, or `#` and surfaces' numbers in hex with commas between (the first that a
     /// detail level has), or `livery` (its own picture, by its
-    /// UVs: the plan's `livery`), or `gauges` (the vehicle's working dials, where its UVs say: dials.rs)
+    /// UVs: the plan's `livery`), or `picture` and `screen` (a picture of its own, by its UVs, the second lit: pictures.rs), or `gauges` (the vehicle's working dials, where its UVs say: dials.rs)
     /// (none: the piece it replaces)
     #[serde(default)]
     pub look: Option<String>,
@@ -1224,6 +1226,8 @@ struct EntryDone {
     hitbox: Option<hitbox::Fit>,
     /// the triangles printed with the livery picture
     livery: usize,
+    /// the triangles drawn with pictures of their own (pictures.rs)
+    pictures: usize,
     /// the points of light of its new lamps, by their bones (glow.rs), for the vehicle's class list
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     points: BTreeMap<String, Vec<[f32; 3]>>,
@@ -1990,7 +1994,7 @@ impl Near {
         let (mut changed, mut stickers, wear) = (HashSet::new(), HashMap::new(), Wear::default());
         let used = used_bones(x, &geoms, &meshes);
         let all = geoms.iter().map(|g| meshes[&g.0].idx.len() / 3).sum::<usize>().max(1);
-        let work = Level { skins: &x.skins(), whites: &HashSet::new(), wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(x, 0), dressed: HashMap::new(), plain: &HashMap::new(), paint: &HashMap::new(), idle: HashSet::new(), only: HashSet::new(), left: 1.0, x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level: 0, nearest: true, casts: false, wear: &wear, rain: &rain::Rain::default(), dials: None, ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: false };
+        let work = Level { skins: &x.skins(), whites: &HashSet::new(), wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(x, 0), dressed: HashMap::new(), plain: &HashMap::new(), paint: &HashMap::new(), idle: HashSet::new(), only: HashSet::new(), left: 1.0, x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level: 0, nearest: true, casts: false, wear: &wear, rain: &rain::Rain::default(), dials: None, ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: false, prints: &pictures::Prints::default(), shown: Vec::new() };
         let counts = edits.iter().map(|e| work.known(e).count).collect();
         Ok(Near { all, used, counts })
     }
@@ -2085,6 +2089,8 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
         picture.save(&t.texture_out).with_context(|| format!("writing {}", t.texture_out.display()))?;
         livery = Some((hash, spot));
     }
+    let prints = pictures::prepare(plan, &sources, out)?;
+    let patterns = pictures::Patterns::read(reader, game, &prints)?;
     let mut empty = Vec::new();
     for path in &plan.empty {
         let there: Vec<String> = crate::vehicle::details(path).into_iter().filter(|e| toc::has(reader, game, e)).collect();
@@ -2151,6 +2157,8 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
             let whites = x.whites(game, &skins, &plain);
             // the geometries that get another material, by their level: whose
             let mut dressed: Vec<(usize, usize, usize)> = Vec::new();
+            // what is drawn with pictures of its own, by level
+            let mut shown: Vec<pictures::Shown> = Vec::new();
             let has_gauges = m.edits.iter().flat_map(|e| &e.add).any(|a| a.look.as_deref() == Some(dials::GAUGES));
             for level in 0..4 {
                 let geoms = x.level(level);
@@ -2164,7 +2172,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 let was = (reshaped && level == 0).then(|| hitbox::surface(&x, &geoms, &meshes));
                 let wear = Wear::of(&geoms, &meshes);
                 let dials = if level == 0 && has_gauges { dials::of(&geoms, &meshes, &skins) } else { None };
-                let mut work = Level { skins: &skins, whites: &whites, wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(&x, level), dressed: HashMap::new(), plain: &plain, paint: &paint, idle: near.used.difference(&used).cloned().collect(), only: used.difference(&near.used).cloned().collect(), left: (all as f32 / near.all as f32).min(1.0), x: &x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level, nearest: ei == 0 && level == 0, casts: level > 0 || ei > 1, wear: &wear, rain, dials: dials.as_ref(), ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: plan.clean };
+                let mut work = Level { skins: &skins, whites: &whites, wanted: HashSet::new(), cabins: cabins(&geoms, &meshes), sides: sides(&x, level), dressed: HashMap::new(), plain: &plain, paint: &paint, idle: near.used.difference(&used).cloned().collect(), only: used.difference(&near.used).cloned().collect(), left: (all as f32 / near.all as f32).min(1.0), x: &x, geoms: &geoms, meshes: &mut meshes, changed: &mut changed, stickers: &mut stickers, level, nearest: ei == 0 && level == 0, casts: level > 0 || ei > 1, wear: &wear, rain, dials: dials.as_ref(), ready: false, fit: 1.0, ease: 1.0, asked: 0, short: 0, stray: 0, kept: 0, clean: plan.clean, prints: &prints, shown: Vec::new() };
                 // the finishes and the pieces' sizes, read before any edit takes a piece away
                 let mut known: Vec<Known> = m.edits.iter().map(|e| work.known(e)).collect();
                 // what goes or moves first: its room is the new parts'
@@ -2191,7 +2199,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 }
                 // a converted car can have more corners than all the meshes hold, and they don't go down as fast as its triangles:
                 // when it doesn't fit it is all made lighter and put on once more, rather than leaving out what comes last
-                let before = m.edits.iter().flat_map(|e| &e.add).any(|a| a.whole).then(|| (work.meshes.clone(), work.changed.clone(), work.stickers.clone(), r.added, r.livery, r.notes.len()));
+                let before = m.edits.iter().flat_map(|e| &e.add).any(|a| a.whole).then(|| (work.meshes.clone(), work.changed.clone(), work.stickers.clone(), r.added, r.livery, r.notes.len(), r.pictures));
                 work.kept = if before.is_some() { LIVERY_ROOM } else { 0 };
                 let skins = if level == 0 && ei > 0 && all < shell::FAR { work.one_skin(&m.edits, &known, &sources)? } else { None };
                 loop {
@@ -2208,10 +2216,10 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                                 None => parts,
                             };
                             // what was put on of a part that then failed goes off again
-                            let was = plan.leave_out.then(|| (work.meshes.clone(), work.changed.clone(), work.stickers.clone(), r.added, r.livery));
+                            let was = plan.leave_out.then(|| (work.meshes.clone(), work.changed.clone(), work.stickers.clone(), r.added, r.livery, r.pictures, work.shown.clone()));
                             if let Err(e) = work.add(e, a, *look, *lens, parts, near.counts.get(k).copied(), known.count, &mut r).with_context(|| part_failed(a)) {
                                 let Some(was) = was else { return Err(e.context(entry.to_owned())) };
-                                (*work.meshes, *work.changed, *work.stickers, r.added, r.livery) = was;
+                                (*work.meshes, *work.changed, *work.stickers, r.added, r.livery, r.pictures, work.shown) = was;
                                 r.notes.push(format!("left out: {e:#}"));
                             }
                         }
@@ -2227,14 +2235,16 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                     for (a, parts) in home.iter().flat_map(|_| bulbs.into_iter().flatten()) {
                         work.add(&Edit::default(), a, home, (None, 0), parts, None, 0, &mut r).with_context(|| entry.to_owned())?;
                     }
-                    let Some((meshes, changed, stickers, added, livery, notes)) = before.as_ref().filter(|_| work.short > 0 && work.ease > 0.05 || work.stray > 0 && work.ease > 0.5) else { break };
+                    let Some((meshes, changed, stickers, added, livery, notes, pictures)) = before.as_ref().filter(|_| work.short > 0 && work.ease > 0.05 || work.stray > 0 && work.ease > 0.5) else { break };
                     (*work.meshes, *work.changed, *work.stickers) = (meshes.clone(), changed.clone(), stickers.clone());
                     work.dressed.clear();
-                    (r.added, r.livery) = (*added, *livery);
+                    work.shown.clear();
+                    (r.added, r.livery, r.pictures) = (*added, *livery, *pictures);
                     r.notes.truncate(*notes);
                     let held = 1.0 - (work.short + work.stray) as f32 / work.asked.max(1) as f32;
                     (work.ease, work.asked, work.short, work.stray) = (work.ease * (0.95 * held).clamp(0.3, 0.9), 0, 0, 0);
                 }
+                shown.append(&mut work.shown);
                 dressed.extend(work.dressed.iter().map(|(&g, &of)| (level, g, of)));
                 if work.ease < 1.0 {
                     r.notes.push(format!("level {level}: made lighter to fit, {:.0} %", work.ease * 100.0));
@@ -2251,6 +2261,15 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
                 let own = |level: usize, of: usize| x.l.models.iter().filter(|(l, m)| *l == level && m.drawable == 0).find_map(|(_, m)| m.geoms.iter().position(|&o| o == of).map(|k| m.shaders[k]));
                 let list = dressed.iter().map(|&(level, g, of)| Ok((level, g, own(level, of).context("no such material")?))).collect::<Result<Vec<_>>>()?;
                 glow::dress(&mut x, &list).with_context(|| entry.to_owned())?;
+            }
+            let mut print_uses = Vec::new();
+            let mut sets = sets;
+            if !shown.is_empty() {
+                let (uses, to) = pictures::put(&mut x, &patterns, shown, &mut meshes, &mut changed, &mut r.notes).with_context(|| entry.to_owned())?;
+                print_uses = uses;
+                stickers = stickers.into_iter().map(|(g, s)| (to[&g], s)).collect();
+                // the lists' tables of bones are elsewhere now
+                sets = ge::bone_sets(&x.d, x.virt, &x.l);
             }
             let moved = x.moved(&lights)?;
             // a number plate's place is asked for in every model, and only the car's own have one
@@ -2342,6 +2361,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
             r.grown = x.d.len() - before;
             let mut bytes = ms::finish(x.d, x.virt, before);
             let mut uses = emitter.map_or_else(Vec::new, |e| e.1);
+            uses.extend(print_uses);
             uses.extend(livery.filter(|_| !livery_shaders.is_empty()).map(|l| l.0));
             if !uses.is_empty() {
                 // the textures the model now uses, for the mod's install (as livery.rs)
@@ -2386,7 +2406,7 @@ pub fn hitbox_of(reader: &Reader, game: &Path, entry: &str, plan: Option<Plan>, 
         for a in adds {
             whole |= a.whole;
             // the picture is of no use here
-            if a.look.as_deref() == Some(LIVERY) {
+            if a.look.as_deref() == Some(LIVERY) || pictures::is(a.look.as_deref()) {
                 a.look = Some("#00".into());
             }
         }
@@ -2474,6 +2494,9 @@ struct Level<'a> {
     stickers: &'a mut HashMap<usize, (usize, usize)>,
     /// the new parts take no wear, and their paint panels the body's paint (`Plan::clean`)
     clean: bool,
+    /// the pictures of the new parts, and what of them is shown here
+    prints: &'a pictures::Prints,
+    shown: Vec<pictures::Shown>,
 }
 
 impl Level<'_> {
@@ -2497,6 +2520,9 @@ impl Level<'_> {
         }
 
         let look = |a: &Add| -> Option<Look> {
+            if pictures::is(a.look.as_deref()) {
+                return None;
+            }
             if a.look.as_deref().and_then(lens_tint).is_some() {
                 let on = x.numbers(std::slice::from_ref(a.bone.as_ref().or(e.bones.first())?));
                 return self.lens(|b| b.is_some_and(|b| on.contains(&b)));
@@ -2783,6 +2809,9 @@ impl Level<'_> {
         }
         if a.look.as_deref() == Some(LIVERY) {
             return self.print(e, a, parts, budget, total, r);
+        }
+        if pictures::is(a.look.as_deref()) {
+            return self.picture(e, a, parts, budget, total, r);
         }
         let tint = a.look.as_deref().and_then(lens_tint);
         if tint.is_some() && look.is_none() {

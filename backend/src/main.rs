@@ -29,6 +29,8 @@
 //!   part-scene      --game G <finished .glb> --entry levels.rpf/.../<name>_hi.zft [--vehicle <name>] --out file.glb
 //!                   (the vehicle with a node a piece; the pieces, and where each add-on part hangs)
 //!   part-source     --game G <model file | entry> [--bones a,b] --out file.glb   (a part to look at)
+//!   part-picture    --game G [model file | entry] [--bones a,b] --picture p.png [--flat] [--turn 0..3] [--mirror] [--lit] [--matrix m] [--width metres]
+//!                   --out file.glb   (a part with a picture of one's own on it, or a flat panel with it: parts/pictures.rs)
 //!   part-build      --game G --plan plan.json --out <mod folder>   (parts moved, taken off, replaced: parts.rs, Plan)
 //!   model-uv        <in> --virt N --before <glb> --gltf <glb> --out <file>   (the model with the UVs of a changed glTF)
 //!   model-uv-read   <in> --virt N --before <glb> --out <glb>           (the UVs of a changed model, in its glTF)
@@ -122,7 +124,7 @@ struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "lamps-shut", "anyway", "cutout", "joined", "collision", "new-car", "original", "windows"];
+const FLAGS: &[&str] = &["no-hair", "root-motion", "match-scan", "clear", "keep-unmatched", "own-uv", "tyre", "flip", "keep-side", "lamps-shut", "anyway", "cutout", "joined", "collision", "new-car", "original", "windows", "flat", "mirror", "lit"];
 
 impl Args {
     fn parse(raw: &[String]) -> Result<Self> {
@@ -733,6 +735,20 @@ fn run(raw: &[String]) -> Result<serde_json::Value> {
             let game = args.path("game")?;
             let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
             let (done, report) = parts::source_glb(&reader, &game, args.word(0, "file or entry")?, &args.list("bones"))?;
+            write_out(&args.path("out")?, &done)?;
+            report
+        }
+
+        // a part with a picture of one's own on it, or a flat panel in the picture's shape
+        "part-picture" => {
+            let game = args.path("game")?;
+            let reader = toc::Reader::new(&game, args.opts.get("names").map(PathBuf::from))?;
+            let bones = args.list("bones");
+            let number = |key: &str, or: f32| args.opts.get(key).map_or(Ok(or), |v| v.parse::<f32>()).with_context(|| format!("--{key}: a number"));
+            let matrix = args.opts.get("matrix").map(|m| m.split(',').map(|v| v.trim().parse::<f32>()).collect::<std::result::Result<Vec<_>, _>>()).transpose().context("--matrix: 16 numbers")?;
+            let how = parts::Lay { flat: args.flag("flat"), turn: number("turn", 0.0)? as u8, mirror: args.flag("mirror"), lit: args.flag("lit"), matrix, width: number("width", 0.18)?.clamp(0.005, 10.0) };
+            let from = args.words.first().map(|f| (f.as_str(), &bones[..]));
+            let (done, report) = parts::with_picture(&reader, &game, from, &args.path("picture")?, &how)?;
             write_out(&args.path("out")?, &done)?;
             report
         }

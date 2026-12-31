@@ -214,6 +214,11 @@ public sealed partial class PartsDesk
     public void Click(Vector2 at, bool more, ViewCamera eyes)
     {
         Hint = null;
+        if (Placing != null && Tab == PartTab.Parts)
+        {
+            if (Under(eyes.Ray(at)) is { } spot) Placed?.Invoke(spot, more);
+            return;
+        }
         if (Tab is PartTab.Plates or PartTab.Animations or PartTab.Wheels) return;
         var ray = eyes.Ray(at);
         if (Pieces && ClickPiece(ray, more)) return;
@@ -539,6 +544,7 @@ public sealed partial class PartsDesk
             .OrderBy(p => p.Label).Select(p => ($"Like {char.ToLowerInvariant(p.Label[0])}{p.Label[1..]}", (string?)p.Bone)));
         // a converted car's own: only for cars that have one
         if (Project.Parts.Any(p => p.Finish == CarBench.LiveryFinish)) all.Insert(1, ("The car's livery picture", CarBench.LiveryFinish));
+        all.Insert(1, ("A picture of your own…", PartPictures.Look));
         if (Project.Parts.Any(p => p.Finish == CarBench.GaugesFinish)) all.Add(("Working gauges", CarBench.GaugesFinish));
         return all;
     }

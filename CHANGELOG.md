@@ -2,6 +2,7 @@
 
 What Vice City Studio 0.7.4 and 0.7.5 have for cars. Their Map Editor stays with them.
 
+- **Pictures of your own on a car**: a new screen for the head unit, a badge, a print. In the Part Editor choose **Add part > A picture**, then click a screen of the dashboard: the picture takes its place and shines like it. Anywhere else it goes on flat. A part you added can have one too, under **Finish**. See [Pictures of your own](docs/06-parts.md#pictures-of-your-own). Not seen in the running game yet
 - **Converted cars keep their textures**: the pictures a model is drawn with come along, such as rust, seats, dashboards and stickers. **Keep its textures**, in the converter's **Materials** step, turns it off. **Convert the car again** to get them. See [Its textures](docs/07-cars.md#its-textures)
 - A livery shares the car's picture with them now, and keeps the most room of all. It may also repeat over the car, which left it plain before
 - **Render car** (Windows): a button in the 3D Viewer, the Part Editor, the Livery Editor and the Car Converter shows the car in a workshop at night, with glossy paint, a mirroring floor and soft shadows. See [Render car](docs/03-viewer.md#render-car). The Car Tuning Shop's dyno stands in the same workshop

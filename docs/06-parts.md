@@ -48,6 +48,29 @@ Undo brings pieces back. This works on cars you converted before too: open them 
 - A part can come from any other vehicle of the game, or from a 3D model of yours (`.glb`, `.gltf`, `.obj`, `.zip`).
 - **Finish** is what it is made of: metal, body paint, glass, rubber and so on. **Working gauges** is for the dials of a converted car: the game draws its own dials and needles on them.
 
+## Pictures of your own
+
+Put a picture on the car: a screen for the head unit, a badge, a print on the dashboard.
+
+1. Choose **Add part > A picture (a screen, a badge)** and pick a PNG, JPEG, TGA, BMP or DDS file.
+2. Click where it goes. Windows don't get in the way: look at the cabin through them.
+
+On a screen the car already has, the picture takes that screen's shape. Anywhere else it is a flat part 18 cm along its longer side. Hold **Ctrl** as you
+click to get that on a screen too. Move, turn and size it like any part.
+
+A part you added can have a picture as well, also one of a converted car: choose **Finish > A picture of your own**. For a single thing on it, cut that out first under [Single pieces](#single-pieces).
+
+| Setting | What it does |
+|---|---|
+| **It shines, like a screen** | Lit at night. On from the start in the cabin |
+| **All of it flat across the part** | Off: it lies as the model's own texture did |
+| **Turn it 90°**, **Mirror it** | If it lies the wrong way |
+
+- See-through places of a PNG stay see-through.
+- On a screen or a part the picture is stretched to fill it, so make it in that shape. A flat part has the picture's own proportions.
+- The game gets it up to 2048 pixels wide.
+- One of the game car's own parts has to be duplicated before it can have one.
+
 ## Upgrades
 
 The **Upgrades** tab has the parts the game's tuning shops can fit to this car: bumpers, hoods, spoilers, skirts, exhausts and more, by kind.
@@ -149,7 +172,7 @@ To reshape a part, or the whole car, see [Cars in Blender](07-editing-cars.md).
 
 ## What to know
 
-- The textures of an imported model aren't carried over. It takes the material you choose.
+- The textures of an imported model aren't carried over. It takes the material you choose, or [a picture of your own](#pictures-of-your-own).
 - What you bump into keeps its old shape. Keep big changes near the car's outline.
 - A vehicle has room for a certain amount of detail. A heavy model is made lighter to fit.
 - Some cars get their wheels and bumpers from a tuning kit when the game spawns them. A bare test spawn shows them without.

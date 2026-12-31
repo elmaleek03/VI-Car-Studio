@@ -66,6 +66,18 @@ public sealed class ViewScene
 
 public static class SceneBuilder
 {
+    /// <summary>The box around a mesh's points. The mesh's own (<c>Bound</c>) is 10 cm too large on every side where the mesh is flat.</summary>
+    public static SDX.BoundingBox BoxOf(HelixToolkit.SharpDX.Core.MeshGeometry3D mesh)
+    {
+        var (min, max) = (new System.Numerics.Vector3(float.MaxValue), new System.Numerics.Vector3(float.MinValue));
+        foreach (var p in mesh.Positions!)
+        {
+            var at = new System.Numerics.Vector3(p.X, p.Y, p.Z);
+            (min, max) = (System.Numerics.Vector3.Min(min, at), System.Numerics.Vector3.Max(max, at));
+        }
+        return new(new SDX.Vector3(min.X, min.Y, min.Z), new SDX.Vector3(max.X, max.Y, max.Z));
+    }
+
     /// <summary>Reads every triangle primitive of the default scene. Runs off the UI thread.</summary>
     public static ViewScene Build(GltfDocument doc)
     {

@@ -106,7 +106,7 @@ public sealed class LampSpots
         // what lies within a lamp may have come as chrome or plastic
         lamps.RemoveAll(b => (b.Max - b.Min).Length() is < 0.08f or > 1.2f);
         var room = new Vector3(0.005f);
-        foreach (var p in parts.Where(p => !IsLamp(p.Part) && p.Part.Finish is not ("#00" or "livery" or "gauges")))
+        foreach (var p in parts.Where(p => !IsLamp(p.Part) && p.Part.Finish is not ("#00" or "livery" or "gauges" or PartPictures.Look or PartPictures.Shines)))
             Add(p, (min, max) => lamps.Any(b => Vector3.Min(b.Min - room, min) == b.Min - room && Vector3.Max(b.Max + room, max) == b.Max + room));
         return LampShapes.Find(pieces);
     }

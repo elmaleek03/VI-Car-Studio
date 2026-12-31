@@ -240,8 +240,8 @@ public sealed partial class PartsPage
                     var centre = Vector3.Transform((shape.Min + shape.Max) / 2, p.Fit);
                     return p with { Pose = p.Pose with { Move = Vector3.Transform(centre, p.Pose.Matrix(Pivot(j.Part))) - centre } };
                 }
-                var rest = await Posed(j.Part with { Source = With(j.Part.Source!, f.Left) });
-                var taken = f.Taken == null ? null : await Posed(j.Part with { Source = With(j.Part.Source!, f.Taken), Label = j.Part.Label.EndsWith(" (piece)") ? j.Part.Label : $"{j.Part.Label} (piece)", Replaces = Array.Empty<string>() });
+                var rest = await Posed(j.Part with { Source = With(j.Part.Source!, f.Left), Picture = PartPictures.Cut(j.Part.Picture, With(j.Part.Source!, f.Left)) });
+                var taken = f.Taken == null ? null : await Posed(j.Part with { Source = With(j.Part.Source!, f.Taken), Picture = PartPictures.Cut(j.Part.Picture, With(j.Part.Source!, f.Taken)), Label = j.Part.Label.EndsWith(" (piece)") ? j.Part.Label : $"{j.Part.Label} (piece)", Replaces = Array.Empty<string>() });
                 cuts[j.Part.Id] = (rest, taken);
             }
             if (_project != project) return;

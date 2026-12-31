@@ -720,6 +720,24 @@ of `game_scarlett_master.exe`, build 1.0.2.1.
 - A part turns and scales about the centre of its box. A cut part has another centre, so its Move is corrected for it: the picture before and after is the same to the pixel.
 - The view keeps drawn parts by id: when a part's file changes under the same id its models must be made anew (`Sync`).
 
+### Pictures of one's own on a part (`parts/pictures.rs`, `PartPictures.cs`), 2027-01-01, all **[offline]**
+
+From the game's files (143 cars, 429 models); the streaming table was found with the help of Vehicle Forge Studio's `streaming_rows`.
+
+- **Lit screens and head units**: shader 5a693bbe, flags `[0,0,168,1,1,255,0,0]`, bone `interior`, one sheet as colour (c8e8c282) and glow (8e0d63ee), emissiveMultiplier 5eebed48 = 1, streams 24 and 25 `ffffffff`.
+  The clear variant of the same shader is the needles', multiplier 30. All 320 lit ones of the `_hi` models are in the level's third list. Labels: 412da645, clear `[0,3,80,1,8..]` or solid `[0,0,80,1,1..]` (gauntlet5).
+- **Neutral pictures**: c9490fac736ffb5a for the overlays 7485dafb and cc155f4b, ad54f974b44dd962 for the bump 1e77bf4c.
+- **Lists**: a level of `_hi` and `_mid` has three (1 the outside, 2 the cabin), the far model one. The game draws only the first mesh of a list that has a material twice, so each picture has a material and a mesh of its own in each list.
+- **A new mesh** (first time the app adds one; elsewhere it fills the car's own): geometry 0x50, vertex buffer 0x50 with view 0x20 and declaration 0x140, object 0x10 to the meshlets' buffer 0x50 with view 0x20. Geometry +0x30 is a mark that no two meshes share. The list
+  counts at +0x10, +0x12, +0x36 and has meshes at +8, boxes +0x18 (32 bytes, the whole list's first; one mesh has only one), materials +0x20, bone sets +0x28 (144 bytes).
+- **Drawable +0xB0, the streaming table** (form 3 at +0xB8): five rows of (pointer, u16 count, u16 room): four floats a mesh (m² per UV² of the sets 28 to 31), level to lists, list to meshes, mesh to boxes, boxes of 80 bytes. A mesh without a line there would be read past the end.
+- **How the app does it**: `part-picture` lays the picture on the part and writes both as one glTF (material `VICS picture`), which becomes the part's source, so the editor shows what is built. Looks `picture` and `screen`. `PartPicture` keeps the picture, what the part was before and how it lies;
+  all of it is saved in `vcs-sources`. A click on a small flat textured piece copies its shape 2 mm in front of it (`ScreenAt`).
+- Textures are `<store>/<key>.new.png`, key `564353` and a hash of the pixels.
+- Tests with the game: `a_picture_in_every_list` (every list of all 429 models; only bison's far model has no mesh to copy from, and goes without), `what_a_built_model_shows` (VCS_BUILT).
+- HelixToolkit's `Bound` of a perfectly flat mesh is 10 cm too large on every side: `SceneBuilder.BoxOf`.
+- To see in the game: that the added mesh is drawn, how bright it is at night, and that the picture is sharp.
+
 ### Gauges (0.6.1, `parts/dials.rs`, `forza/gauges.rs`), 2026-12-20
 
 - A vehicle's `vehicleinfo.zmt` names its instruments' movie in `_0x13B8309F` (joaat; zion2 3B6FB1D1 = `vit_decades_90s_10s_set_1`):

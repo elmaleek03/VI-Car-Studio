@@ -100,6 +100,8 @@ public sealed record PartState
     public Matrix4x4 Fit { get; init; } = Matrix4x4.Identity;
     /// <summary>A surface (#00), a piece's name, or null: the finish of the piece on the same bone (or its own).</summary>
     public string? Finish { get; init; }
+    /// <summary>The user's own picture on it (<see cref="PartPictures"/>), which <see cref="Source"/> then has in it, or null.</summary>
+    public PartPicture? Picture { get; init; }
     /// <summary>Part of a whole new body: it stays in the far models as the vehicle does.</summary>
     public bool Whole { get; init; }
     /// <summary>Not a piece but the place the lamp <see cref="Bone"/> shines from: it can be moved and turned.</summary>
@@ -493,6 +495,7 @@ public sealed partial class PartProject
     /// <summary>A finish for an option's model. That has no glass or lamps of its own, nor the livery's picture.</summary>
     private static string? OptionFinish(PartState p)
     {
+        if (PartPictures.Is(p.Finish)) return p.Finish;
         if (p.Finish == null) return p.Source!.FromGame ? null : PartFinishes.Named("paint").Value;
         if (PartFinishes.Of(p.Finish) is { } known) return known.Value;
         return p.Finish == "lamp:clear" ? PartFinishes.Named("chrome").Value
@@ -617,16 +620,24 @@ public sealed partial class PartProject
     public void Save(string path, string? paint, string? addOn = null, string? replaces = null)
     {
         static bool IsKept(PartState p) => p is { Source.FromGame: false } && (p.Whole || LoosePieces.IsOwn(p.Source.From));
+        // with a picture on it: what the picture is laid on again from when something about it is changed
+        static bool IsKeptUnder(PartState p) => p.Picture?.Of is { FromGame: false } of && (p.Whole || LoosePieces.IsOwn(of.From));
+        static IEnumerable<string> FilesOf(PartState p)
+        {
+            if (IsKept(p)) yield return p.Source!.From;
+            if (p.Picture is { } picture) yield return picture.File;
+            if (IsKeptUnder(p)) yield return p.Picture!.Of!.From;
+        }
         var kept = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var old = replaces == null ? null : Path.GetFullPath(Path.Combine(replaces, "vcs-sources"));
-        var stay = Parts.Concat(_undo.SelectMany(u => u.Parts)).Concat(_redo.SelectMany(r => r)).Where(IsKept).Select(p => p.Source!.From)
+        var stay = Parts.Concat(_undo.SelectMany(u => u.Parts)).Concat(_redo.SelectMany(r => r)).SelectMany(FilesOf)
             .Where(f => old != null && old.Equals(Path.GetDirectoryName(Path.GetFullPath(f)), StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var names = stay.Select(f => Path.GetFileName(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int next = 0;
         string KeepFile(string from, string? name = null)
         {
             while (name == null)
-                if (names.Add($"{next++:D4}.glb")) name = $"{next - 1:D4}.glb";
+                if ($"{next++:D4}{Path.GetExtension(from).ToLowerInvariant()}" is var n && names.Add(n)) name = n;
             var to = Path.Combine(Path.GetDirectoryName(path)!, "vcs-sources", name);
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(from, to);
@@ -634,8 +645,13 @@ public sealed partial class PartProject
         }
         // one that only undo has may be gone already: that is no reason not to save
         foreach (var f in stay.Where(File.Exists)) KeepFile(f, Path.GetFileName(f));
-        PartState Keep(PartState part) => !IsKept(part) ? part
-            : part with { Source = part.Source! with { From = kept.GetValueOrDefault(part.Source.From) ?? KeepFile(part.Source.From) } };
+        string Kept(string from) => kept.GetValueOrDefault(from) ?? KeepFile(from);
+        PartState Keep(PartState part)
+        {
+            if (part.Picture is { } picture)
+                part = part with { Picture = picture with { File = File.Exists(picture.File) ? Kept(picture.File) : picture.File, Of = IsKeptUnder(part) && File.Exists(picture.Of!.From) ? picture.Of with { From = Kept(picture.Of.From) } : picture.Of } };
+            return !IsKept(part) ? part : part with { Source = part.Source! with { From = Kept(part.Source.From) } };
+        }
         var forza = Forza?.DeepClone();
         foreach (var u in forza?["upgrades"]?.AsArray() ?? new())
             if (u?["n"]?.ToString() is { } n) u["fitted"] = Parts.FirstOrDefault(p => p.Set == n) is { } p ? p.IsSpare ? null : p.Option ?? "on the car" : null;
@@ -648,12 +664,19 @@ public sealed partial class PartProject
         var s = JsonSerializer.Deserialize<Saved>(File.ReadAllText(path), Options) ?? throw new InvalidDataException("It is empty.");
         for (int i = 0; i < s.Parts.Length; i++)
         {
+            string Kept(string from, params string[] types)
+            {
+                if (!from.StartsWith("vcs-sources/", StringComparison.Ordinal)) return from;
+                string file = from["vcs-sources/".Length..];
+                if (file != Path.GetFileName(file) || !types.Contains(Path.GetExtension(file).ToLowerInvariant()))
+                    throw new InvalidDataException($"Invalid saved part path: {from}");
+                return Path.Combine(Path.GetDirectoryName(path)!, "vcs-sources", file);
+            }
             var part = s.Parts[i];
-            if (part.Source is not { FromGame: false } source || !source.From.StartsWith("vcs-sources/", StringComparison.Ordinal)) continue;
-            string file = source.From["vcs-sources/".Length..];
-            if (file != Path.GetFileName(file) || !file.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Invalid saved part path: {source.From}");
-            s.Parts[i] = part with { Source = source with { From = Path.Combine(Path.GetDirectoryName(path)!, "vcs-sources", file) } };
+            if (part.Source is { FromGame: false } source) part = part with { Source = source with { From = Kept(source.From, ".glb") } };
+            if (part.Picture is { } picture)
+                part = part with { Picture = picture with { File = Kept(picture.File, PartPictures.Types), Of = picture.Of is { FromGame: false } of ? of with { From = Kept(of.From, ".glb") } : picture.Of } };
+            s.Parts[i] = part;
         }
         // until 0.6.9 a wing or a lip that is only put on top was saved as if the trunk or the bumper went for it
         var onTop = (s.Forza?["upgrades"]?.AsArray() ?? new()).Where(u => u?["takes"]?.AsArray().Count == 0 && u["original"]?.GetValue<bool>() != true).Select(u => u!["n"]?.ToString()).OfType<string>().ToHashSet();

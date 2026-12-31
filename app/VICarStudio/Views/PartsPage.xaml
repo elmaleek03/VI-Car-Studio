@@ -59,6 +59,7 @@
                             <MenuFlyoutItem Text="From a vehicle…" Click="AddVehicle_Click">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC47;"/></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="A picture (a screen, a badge)…" Icon="Pictures" Click="AddPicture_Click"/>
                         </MenuFlyout>
                     </AppBarButton.Flyout>
                 </AppBarButton>
@@ -452,6 +453,20 @@
                         <StackPanel x:Name="NewPartPanel" Spacing="12">
                             <Button x:Name="PickPiecesButton" Content="Pick single pieces of it" HorizontalAlignment="Stretch" Click="PickPieces_Click"/>
                             <ComboBox x:Name="FinishBox" Header="Finish" HorizontalAlignment="Stretch" SelectionChanged="FinishBox_SelectionChanged"/>
+                            <StackPanel x:Name="PicturePanel" Spacing="8" Visibility="Collapsed">
+                                <TextBlock x:Name="PictureText" Style="{StaticResource MutedTextStyle}" TextTrimming="CharacterEllipsis"/>
+                                <CheckBox x:Name="PictureLit" Content="It shines, like a screen" Click="PictureLit_Click"/>
+                                <CheckBox x:Name="PictureFlat" Content="All of it flat across the part" Click="PictureFlat_Click" ToolTipService.ToolTip="Off: it lies as the model's own texture did"/>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="PictureTurn" Content="Turn it 90°" HorizontalAlignment="Stretch" Click="PictureTurn_Click"/>
+                                    <Button x:Name="PictureMirror" Grid.Column="1" Content="Mirror it" HorizontalAlignment="Stretch" Click="PictureMirror_Click"/>
+                                </Grid>
+                                <Button Content="Another picture…" HorizontalAlignment="Stretch" Click="OtherPicture_Click"/>
+                            </StackPanel>
                             <ComboBox x:Name="BoneBox" Header="Moves with" HorizontalAlignment="Stretch" ToolTipService.ToolTip="The part of the car it goes with: on the hood or a door, it opens and comes off with that. To make one part of two, select both and combine them." SelectionChanged="BoneBox_SelectionChanged"/>
                         </StackPanel>
                     </StackPanel>

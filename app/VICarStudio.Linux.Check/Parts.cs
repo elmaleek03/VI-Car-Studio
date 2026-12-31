@@ -383,8 +383,51 @@ internal sealed class PartsCheck(string output, string what, Action<string, bool
         await Settled();
     }
 
+    /// <summary>A picture of one's own on the car: placed by a click, laid otherwise, taken off a part again.</summary>
+    private async Task Pictures()
+    {
+        var file = Path.Combine(output, "head unit.png");
+        using (var b = new SKBitmap(800, 480))
+        {
+            b.Erase(SKColors.Magenta);
+            using var data = b.Encode(SKEncodedImageFormat.Png, 90);
+            File.WriteAllBytes(file, data.ToArray());
+        }
+        int before = D.Project.Parts.Count(p => !p.IsStock);
+        bool Pink(string name)
+        {
+            using var map = SKBitmap.Decode(Keep(name));
+            return map.Pixels.Count(c => c.Red > 120 && c.Blue > 120 && c.Green < c.Red / 2) > 20;
+        }
+        var bonnet = D.BoxOf(new[] { D.Project.Parts.First(p => p.IsStock && p.Bone.StartsWith("bonnet")) });
+        _page.View.Camera.GoTo(bonnet.Min, bonnet.Max);
+        await _page.PlacePictureAsync(file); await Settled();
+        check("a picture waits for a click", D.Placing != null, _page.Result.Message ?? "");
+        await ClickAt(new Vector2((float)_page.View.Bounds.Width / 2, (float)_page.View.Bounds.Height / 2));
+        for (int i = 0; i < 100 && D.Project.Parts.Count(p => !p.IsStock) == before; i++) await Task.Delay(50);
+        await Settled();
+        var made = D.Primary;
+        check("a click puts it on the car", made is { IsStock: false, Picture: not null } && D.Placing == null, $"{made?.Label} on {made?.Bone}, {made?.Finish} {_page.Result.Message}");
+        if (made?.Picture == null) return;
+        D.Select(0); await Settled();
+        check("it is seen there", Pink("picture"), "");
+        D.Select(made.Id);
+        await _page.LayAsync(p => p with { Lit = true }); await Settled();
+        check("it can shine", D.Primary is { Finish: PartPictures.Shines, Picture.Lit: true }, D.Primary?.Finish ?? "");
+        // on a part of one's own, and off it
+        D.Select(D.Project.Parts.First(p => p.IsStock && p.Bone.StartsWith("bonnet")).Id); D.Duplicate(); await Settled();
+        var was = D.Primary!;
+        await _page.PutPictureAsync(file); await Settled();
+        check("a part can have it", D.Primary is { Finish: PartPictures.Look, Picture.Of: not null } on && D.Bench.ShapeOf(on) != null, D.Primary?.Finish ?? "");
+        await D.TakePictureOffAsync(null); await Settled();
+        check("and be as it was", D.Primary?.Source == was.Source && D.Primary?.Picture == null, "");
+        while (D.CanUndo && D.Project.Parts.Count(p => !p.IsStock) > before) D.Undo();
+        D.Select(0); await Settled();
+    }
+
     private async Task Pieces(VehicleInfo akane, IReadOnlyList<VehicleInfo> all)
     {
+        await Pictures();
         // ---- a model of one's own ----
         var source = all.First(v => v.Title.Contains("'95") && v.Title.Contains("Cheetah") || v.Title == "Cheetah Classic");
         var model = Path.Combine(output, "own-part.glb");

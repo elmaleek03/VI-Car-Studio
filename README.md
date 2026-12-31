@@ -139,7 +139,7 @@ For Linux, with PengVIn, see [the Linux app](app/VICarStudio.Linux/README.md).
 - **Story mode only.** The mod loader turns off the game's check of archive signatures, in memory and only while the game runs. Don't take mods online.
 - **The game's archives are never changed.** Mods lie in a folder of their own and can be removed in the Mod Manager. The loader adds one file, `winmm.dll`, to the game folder.
 - **Scripts and programs of others.** A mod can bring scripts, and mods made with VCS also buttons that start a program. The app tells you before it installs one. Only install what you trust.
-- In the Part Editor, the textures of an imported model aren't carried over; the part takes a material of the game. The Car Converter keeps them.
+- In the Part Editor, the textures of an imported model aren't carried over; the part takes a material of the game, or a picture you choose. The Car Converter keeps them.
 
 This is an early version.
 

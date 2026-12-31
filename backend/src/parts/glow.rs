@@ -123,7 +123,7 @@ pub(super) fn dress(x: &mut Model, geometries: &[(usize, usize, usize)]) -> Resu
 }
 
 /// Copies the material `i` of `from` into `x`.
-fn graft(x: &mut Model, from: &Model, i: usize) -> Result<usize> {
+pub(super) fn graft(x: &mut Model, from: &Model, i: usize) -> Result<usize> {
     let (s, v) = (&from.d, from.virt);
     let (_, all, _) = list(from).context("no list of materials")?;
     let at = |o: usize| ptr(s, v, o).context("a material of another form");

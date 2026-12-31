@@ -101,7 +101,7 @@ public sealed partial class CarBench
         var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         foreach (var m in list)
         {
-            var b = m.Geometry.Bound;
+            var b = SceneBuilder.BoxOf(m.Geometry);
             (min, max) = (Vector3.Min(min, At(b.Minimum)), Vector3.Max(max, At(b.Maximum)));
         }
         return new Shape(scene, list, min, max, list.Sum(m => m.Triangles));

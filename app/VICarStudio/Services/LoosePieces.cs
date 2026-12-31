@@ -92,7 +92,8 @@ public sealed class LoosePieces
         && (Path.GetFileName(of) == "vcs-sources" || of.Equals(Folder, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Writes some of a part's triangles as a file of their own, with its materials. The same ones give the same file.</summary>
-    public static string Write(ViewScene scene, IReadOnlyList<ViewMesh> meshes, IReadOnlyList<List<int>> triangles)
+    /// <param name="bare">without them: only the shape</param>
+    public static string Write(ViewScene scene, IReadOnlyList<ViewMesh> meshes, IReadOnlyList<List<int>> triangles, bool bare = false)
     {
         var from = GltfDocument.Load(scene.SourcePath);
         var bin = new MemoryStream();
@@ -141,7 +142,7 @@ public sealed class LoosePieces
             };
             if (g.TextureCoordinates is { } uv && uv.Count == g.Positions!.Count) attributes["TEXCOORD_0"] = Accessor(points.Select(v => uv[v]).ToArray(), pos.Length, 5126, "VEC2");
             var primitive = new JsonObject { ["attributes"] = attributes, ["indices"] = Accessor(idx, idx.Length, 5125, "SCALAR") };
-            if (from.Array("materials").Count > 0) primitive["material"] = meshes[m].MaterialIndex;
+            if (!bare && from.Array("materials").Count > 0) primitive["material"] = meshes[m].MaterialIndex;
             newMeshes.Add(new JsonObject { ["name"] = meshes[m].Piece, ["primitives"] = new JsonArray(primitive) });
             nodes.Add(new JsonObject { ["mesh"] = newMeshes.Count - 1, ["name"] = meshes[m].Piece });
         }
@@ -153,9 +154,9 @@ public sealed class LoosePieces
             ["scenes"] = new JsonArray(new JsonObject { ["nodes"] = new JsonArray(Enumerable.Range(0, nodes.Count).Select(i => (JsonNode)i).ToArray()) }),
             ["nodes"] = nodes, ["meshes"] = newMeshes
         };
-        foreach (var key in new[] { "materials", "textures", "samplers", "extensionsUsed" })
+        if (!bare) foreach (var key in new[] { "materials", "textures", "samplers", "extensionsUsed" })
             if (from.Json[key] is { } own) json[key] = own.DeepClone();
-        if (from.Array("images").Count > 0)
+        if (!bare && from.Array("images").Count > 0)
             json["images"] = new JsonArray(from.Array("images").Select((image, i) => (JsonNode)new JsonObject
             {
                 ["bufferView"] = View(from.ImageBytes(i) ?? throw new InvalidDataException("A picture of the part could not be read.")),

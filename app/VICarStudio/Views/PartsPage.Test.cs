@@ -153,6 +153,23 @@ public sealed partial class PartsPage
             }
             case "bone": BoneBox.SelectedItem = ((List<Choice>)BoneBox.ItemsSource).First(c => c.Value == a[1]); return $"on {Primary!.Bone}";   // bone | <what it is attached to>
             case "finish": FinishBox.SelectedIndex = int.TryParse(a[1], out int nth) ? nth : ((List<Choice>)FinishBox.ItemsSource).FindIndex(c => c.ToString() == a[1]); return Primary!.Finish ?? "auto";
+            // picture | on|<file>, place|<file>|<x>,<y>, lit, flat, turn or mirror
+            case "picture":
+                switch (a[1])
+                {
+                    case "on": await PutPictureAsync(a[2]); break;
+                    case "place":
+                        await PlaceAsync(a[2]);
+                        // or "middle"
+                        var spot = a[3] == "middle" ? new[] { (float)_viewport!.ActualWidth / 2, (float)_viewport.ActualHeight / 2 } : a[3].Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+                        await PlaceAtAsync(new(spot[0], spot[1]));
+                        break;
+                    case "lit": await LayAsync(p => p with { Lit = !p.Lit }); break;
+                    case "flat": await LayAsync(p => p with { Flat = !p.Flat }); break;
+                    case "turn": await LayAsync(p => p with { Turn = (p.Turn + 1) % 4 }); break;
+                    case "mirror": await LayAsync(p => p with { Mirror = !p.Mirror }); break;
+                }
+                return Primary is { } its ? $"{its.Label}@{its.Bone} {its.Finish} {its.Picture} | {PartDetail.Text} | {FinishBox.SelectedItem}, panel {PicturePanel.Visibility}" : "nothing selected";
             case "group": GroupBox.SelectedItem = a[1]; return $"{_rows.Count} listed: {string.Join(", ", _rows.Select(r => r.Label))}";
             case "lights": return string.Join("; ", _project!.Parts.Where(p => p.Light).Select(p => $"{p.Bone} {Pivot(p) + p.Pose.Move:0.00} from {Pivot(p):0.00}"));
             case "plates": return await ((PartsPage)ShellPage.Current.TestPage).TestPlatesAsync(a);

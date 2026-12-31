@@ -133,7 +133,7 @@ public static class Assembled
         /// <summary>What a part is made of; null: as its own model has it.</summary>
         public (string, Func<Material3D, Material3D>)? Of(PartState p)
         {
-            if (p.IsStock || p.Finish == null && p.Source!.FromGame || p.Finish == CarBench.LiveryFinish) return null;
+            if (p.IsStock || p.Finish == null && p.Source!.FromGame || p.Finish == CarBench.LiveryFinish || PartPictures.Is(p.Finish)) return null;
             if (p.Finish == CarBench.GaugesFinish) return null;
             // without a finish it is what the game makes of it: the paint in an upgrade, else like what it stands for
             var finish = p.Option != null && p.Finish is null ? CarBench.PaintFinish : p.Finish ?? p.Replaces.FirstOrDefault() ?? p.Bone;

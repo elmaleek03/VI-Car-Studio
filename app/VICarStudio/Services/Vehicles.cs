@@ -280,6 +280,21 @@ public static class Vehicles
         return glb;
     }
 
+    /// <summary>Lays a picture on a part's model, or on a flat panel in its shape (<paramref name="of"/> null), and writes that to a glTF.</summary>
+    /// <param name="place">from the part's own place to where it is on the car: says which way is up on it</param>
+    /// <returns>whether the part has UVs of its own</returns>
+    public static async Task<bool> LayPictureAsync(PartSource? of, PartPicture picture, System.Numerics.Matrix4x4 place, string glb)
+    {
+        var args = new List<string> { "part-picture", "--game", S.GameFolder };
+        if (of != null) args.Add(of.From);
+        if (of is { Pieces.Count: > 0 }) args.AddRange(new[] { "--bones", string.Join(',', of.Pieces) });
+        args.AddRange(new[] { "--picture", picture.File, "--turn", picture.Turn.ToString(), "--matrix", string.Join(',', PartProject.Values(place).Select(v => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture))), "--out", glb });
+        if (of != null && picture.Flat) args.Add("--flat");
+        if (picture.Mirror) args.Add("--mirror");
+        if (picture.Lit) args.Add("--lit");
+        return ToolRunner.ParseJson(await ToolRunner.RunAsync(Core, args), $"Laying {Path.GetFileName(picture.File)} on the part")["ownUvs"]?.GetValue<bool>() == true;
+    }
+
     /// <summary>The game's cars, the ones shaped most like the model first.</summary>
     public static async Task<List<Donor>> DonorsAsync(string model)
     {

@@ -718,7 +718,7 @@ public sealed partial class PartsPage : Page
         var max = new Vector3(float.MinValue);
         foreach (var m in list)
         {
-            var b = m.Geometry.Bound;
+            var b = SceneBuilder.BoxOf(m.Geometry);
             min = Vector3.Min(min, new Vector3(b.Minimum.X, b.Minimum.Y, b.Minimum.Z));
             max = Vector3.Max(max, new Vector3(b.Maximum.X, b.Maximum.Y, b.Maximum.Z));
         }
@@ -833,7 +833,7 @@ public sealed partial class PartsPage : Page
     /// <summary>A plain colour near what a chosen finish looks like in the game; null: as the part's own model has it.</summary>
     private SDX.Color4? Plain(PartState p)
     {
-        if (p.IsStock || (p.Finish == null && p.Source!.FromGame)) return null;
+        if (p.IsStock || (p.Finish == null && p.Source!.FromGame) || PartPictures.Is(p.Finish)) return null;
         if (p.Finish == GaugesFinish) return new SDX.Color4(0.02f, 0.02f, 0.022f, 1);
         var finish = p.Option != null && p.Finish is null or LiveryFinish ? PaintFinish : p.Finish ?? p.Replaces.FirstOrDefault() ?? p.Bone;
         if (LampFinishes.FirstOrDefault(f => f.Ids[0] == finish) is { } lamp) return lamp.Colour;
@@ -958,7 +958,8 @@ public sealed partial class PartsPage : Page
             && (AddOnName is not { } addOn || Vehicles.AddOnProblem(addOn, _project.Vehicle) == null);
         HitboxButton.IsEnabled = !_busy && !_working;
         ModeBar.Visibility = _project != null && !OnPlates && !OnAnims ? Visibility.Visible : Visibility.Collapsed;
-        HintText.Text = _project == null ? "" : OnPlates ? "Drag: look around  ·  Shift+drag: pan" : OnLights ? "Drag a selected lamp or its arrows: move it, it snaps to the car's strips and bulbs  ·  Ctrl: don't snap  ·  Drag: look around  ·  Shift+drag: pan" : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: pan  ·  Ctrl while dragging an arrow: snap";
+        if (OnPlates || OnLights || OnUpgrades || OnAnims || OnWheels || _project == null) _placing = null;
+        HintText.Text = _project == null ? "" : _placing != null ? "Click a screen or any other place on the car: the picture goes there  ·  Ctrl+click: not in the screen's shape  ·  Drag: look around  ·  Escape: don't add it" : OnPlates ? "Drag: look around  ·  Shift+drag: pan" : OnLights ? "Drag a selected lamp or its arrows: move it, it snaps to the car's strips and bulbs  ·  Ctrl: don't snap  ·  Drag: look around  ·  Shift+drag: pan" : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: pan  ·  Ctrl while dragging an arrow: snap";
     }
 
     // ---------- list ----------
@@ -1080,6 +1081,11 @@ public sealed partial class PartsPage : Page
     private void Viewport_Clicked(Vector2 at, bool more)
     {
         if (_project == null || Held || OnPlates) return;
+        if (_placing != null && !OnLights && !OnUpgrades)
+        {
+            _ = PlaceAtAsync(at, more);
+            return;
+        }
         if (_pieces && ClickPiece(at, more)) return;
         if (OnLights)
         {
@@ -1284,6 +1290,7 @@ public sealed partial class PartsPage : Page
         // a converted car's livery parts: their own picture, only for parts that have one
         if (_project.Parts.Any(p => p.Finish == LiveryFinish)) finishes.Insert(1, new("The car's livery picture", LiveryFinish));
         if (_project.Parts.Any(p => p.Finish == GaugesFinish)) finishes.Add(new("Working gauges", GaugesFinish));
+        finishes.Insert(1, new("A picture of your own…", PartPictures.Look));
         FinishBox.ItemsSource = finishes;
         _syncing = false;
     }
@@ -1367,7 +1374,8 @@ public sealed partial class PartsPage : Page
         if (added.Count > 0)
         {
             var finishes = (List<Choice>)FinishBox.ItemsSource;
-            var finish = PartFinishes.Of(added[^1].Finish)?.Value ?? added[^1].Finish;
+            var finish = PartPictures.Is(added[^1].Finish) ? PartPictures.Look : PartFinishes.Of(added[^1].Finish)?.Value ?? added[^1].Finish;
+            ShowPicture(mixed ? null : added[^1].Picture);
             FinishBox.SelectedItem = mixed ? null : finishes.FirstOrDefault(c => c.Value == finish) ?? finishes[0];
             BoneBox.SelectedItem = ((List<Choice>)BoneBox.ItemsSource).FirstOrDefault(c => c.Value == p.Bone);
         }
@@ -1535,9 +1543,12 @@ public sealed partial class PartsPage : Page
         };
     });
 
-    private void FinishBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void FinishBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_syncing && FinishBox.SelectedItem is Choice c) Change(Selected.Where(p => !p.IsStock).Select(p => p.Id).ToList(), x => x with { Finish = c.Value });
+        if (_syncing || FinishBox.SelectedItem is not Choice c) return;
+        if (c.Value == PartPictures.Look) await PutPictureAsync();
+        else if (Selected.Any(p => p.Picture != null)) await RemakeAsync(p => Task.FromResult(PartPictures.With(p, c.Value)));
+        else Change(Selected.Where(p => !p.IsStock).Select(p => p.Id).ToList(), x => x with { Finish = c.Value });
     }
 
     private void BoneBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1728,6 +1739,7 @@ public sealed partial class PartsPage : Page
             case VirtualKey.F when !ctrl: FrameSelected(); break;
             case VirtualKey.H when !ctrl: ShowPanels(PanelsButton.IsChecked != true); break;
             case VirtualKey.P when !ctrl: SetPieces(!_pieces); break;
+            case VirtualKey.Escape when _placing != null: StopPlacing(); break;
             case VirtualKey.Escape: _picks.Clear(); Select(0); break;
             default: return;
         }

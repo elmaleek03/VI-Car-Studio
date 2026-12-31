@@ -64,7 +64,7 @@ public sealed partial class PartsPage : PageBase
     private readonly TextBlock _hint = Ui.Text(size: 11, muted: true);
     // ---- right ----
     private readonly TextBlock _nothing = Ui.Text(muted: true), _title = Ui.Text("", 17, bold: true), _detail = Ui.Text(size: 12, muted: true);
-    private readonly StackPanel _partPanel, _posePanel, _lampPanel, _tunePanel, _spotPanel, _spotButtons = Ui.Column(4), _newPanel, _upgradePanel, _piecePanel, _pieceButtons, _platePanel, _animPanel = Ui.Column(8), _sizeRow;
+    private readonly StackPanel _partPanel, _posePanel, _lampPanel, _tunePanel, _spotPanel, _spotButtons = Ui.Column(4), _newPanel, _picturePanel, _upgradePanel, _piecePanel, _pieceButtons, _platePanel, _animPanel = Ui.Column(8), _sizeRow;
     private readonly NumericUpDown[] _numbers = new NumericUpDown[9];
     private readonly CheckBox _keepShape = new() { Content = "Keep proportions", IsChecked = true }, _along = new() { IsChecked = true }, _both = new() { Content = "Both sides", IsChecked = true }, _strip = new() { Content = "All of this shape shines" }, _snap = new() { Content = "Snap to shapes while dragging", IsChecked = true }, _finer = new() { Content = "Smaller pieces" };
     private readonly Button _other, _flip, _copy, _remove, _reset, _replace, _putInto, _swap, _hides, _same, _pickPieces, _rename, _attach, _join, _apart;
@@ -126,7 +126,7 @@ public sealed partial class PartsPage : PageBase
         _search.TextChanged += (_, _) => FillList();
         _group.SelectionChanged += (_, _) => { if (!_syncing) FillList(); };
         _add = Ui.Button("Add part ▾", () => { });
-        _add.Flyout = MenuOf(("From a model file…", () => AddFileAsync(false)), ("From a vehicle of the game…", () => AddFromVehicleAsync(false)));
+        _add.Flyout = MenuOf(("From a model file…", () => AddFileAsync(false)), ("From a vehicle of the game…", () => AddFromVehicleAsync(false)), ("A picture (a screen, a badge)…", AddPictureAsync));
 
         // over the view
         _select = Toggle("Select", () => SetMode(GizmoMode.None), "Q");
@@ -169,9 +169,10 @@ public sealed partial class PartsPage : PageBase
         ToolTip.SetTip(_apart, "Each is a part of its own again, where it is now");
         ToolTip.SetTip(_attach, "Hangs it on a door, the hood, the trunk or another part: it opens and comes off with that. It stays where it is.");
         _posePanel = Ui.Column(8, Three("Moved, cm: right, up, back", 0), Three("Turned, degrees", 3), quarters, _sizeRow, _along);
-        _finish.SelectionChanged += (_, _) => { if (!_syncing && _finish.SelectedItem is Named n) _desk?.SetFinish(n.Value); };
+        _finish.SelectionChanged += (_, _) => { if (!_syncing && _finish.SelectedItem is Named n) _ = FinishAsync(n.Value); };
         _bone.SelectionChanged += (_, _) => { if (!_syncing && _bone.SelectedItem is Named { Value: { } b }) _desk?.SetBone(b); };
-        _newPanel = Ui.Column(8, Labelled("Finish", _finish), Labelled("Moves with", _bone));
+        _picturePanel = PicturePanel();
+        _newPanel = Ui.Column(8, Labelled("Finish", _finish), _picturePanel, Labelled("Moves with", _bone));
 
         // a lamp
         _same = Ui.Button("", () => Desk(d => d.Select(d.SameKind().Select(p => p.Id))));
@@ -501,7 +502,7 @@ public sealed partial class PartsPage : PageBase
             Key.Delete => () => { if (d.PickedCount > 0) _ = CutAsync(false); else d.Remove(); },
             _ when ctrl => null,
             Key.Q => () => SetMode(GizmoMode.None), Key.G or Key.W => () => SetMode(GizmoMode.Move), Key.R or Key.E => () => SetMode(GizmoMode.Turn),
-            Key.S when d.Tab != PartTab.Lights => () => SetMode(GizmoMode.Size), Key.F => Frame, Key.P => () => d.SetPieces(!d.Pieces), Key.F2 => () => _ = Ui.Try("Rename", RenameAsync), Key.Escape => d.PickNone, _ => null
+            Key.S when d.Tab != PartTab.Lights => () => SetMode(GizmoMode.Size), Key.F => Frame, Key.P => () => d.SetPieces(!d.Pieces), Key.F2 => () => _ = Ui.Try("Rename", RenameAsync), Key.Escape when d.Placing != null => d.StopPlacing, Key.Escape => d.PickNone, _ => null
         };
         if (act == null) return;
         act();
@@ -540,7 +541,7 @@ public sealed partial class PartsPage : PageBase
         _hitbox.IsChecked = d?.Hitbox != null;
         _nightBar.IsVisible = d?.Night == true;
         if (d != null) foreach (var b in _nightBar.Children.OfType<ToggleButton>()) (b.IsVisible, b.IsChecked) = (d.Has((string)b.Tag!), d.Switched.Contains((string)b.Tag!));
-        _hint.Text = d == null ? "" : tab == PartTab.Lights ? "Drag a selected lamp or its arrows: move it, it snaps to the car's strips and bulbs  ·  Ctrl: don't snap  ·  Drag: look around  ·  Shift+drag: pan" : pieces ? "Click: pick a piece  ·  Click again: the one behind it  ·  Ctrl+click: pick more  ·  Delete: remove"
+        _hint.Text = d == null ? "" : d.Placing != null && tab == PartTab.Parts ? "Click a screen or any other place on the car: the picture goes there  ·  Ctrl+click: not in the screen's shape  ·  Drag: look around  ·  Escape: don't add it" : tab == PartTab.Lights ? "Drag a selected lamp or its arrows: move it, it snaps to the car's strips and bulbs  ·  Ctrl: don't snap  ·  Drag: look around  ·  Shift+drag: pan" : pieces ? "Click: pick a piece  ·  Click again: the one behind it  ·  Ctrl+click: pick more  ·  Delete: remove"
             : tab is PartTab.Plates or PartTab.Animations or PartTab.Wheels ? "Drag: look around  ·  Shift+drag: move sideways  ·  Wheel: come closer"
             : "Click: select  ·  Ctrl+click: select more  ·  Drag: look around  ·  Shift+drag: move sideways  ·  Ctrl while dragging a handle: in steps";
         FillList();
@@ -770,7 +771,8 @@ public sealed partial class PartsPage : PageBase
         }
         bool mixed = added.Select(x => x.Finish).Distinct().Count() > 1;
         _finish.PlaceholderText = mixed ? "Several" : null;
-        var now = PartFinishes.Of(added[^1].Finish)?.Value ?? added[^1].Finish;
+        var now = PartPictures.Is(added[^1].Finish) ? PartPictures.Look : PartFinishes.Of(added[^1].Finish)?.Value ?? added[^1].Finish;
+        ShowPicture(mixed ? null : added[^1].Picture);
         _finish.SelectedItem = mixed ? null : ((List<Named>)_finish.ItemsSource!).FirstOrDefault(f => f.Value == now) ?? ((List<Named>)_finish.ItemsSource!)[0];
         _bone.SelectedItem = ((List<Named>)_bone.ItemsSource!).FirstOrDefault(b => b.Value == p!.Bone);
         ((Control)_bone.Parent!).IsVisible = all.All(x => x is { IsStock: false, OnCar: true });
