@@ -1,5 +1,5 @@
 name = "VICS - Car trainer"
-version = "0.1.1"
+version = "0.1.2"
 author = "VICS - VI Car Studio"
 description = "A menu for cars, on F2 or R1 + D-pad left: your wheel setups, new cars, every vehicle, repair, reset and an immune car."
 library = "libvice_city_studio_trainer.so"

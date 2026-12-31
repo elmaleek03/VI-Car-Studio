@@ -1994,6 +1994,46 @@ fn used_bones(x: &Model, geoms: &[(usize, u32)], meshes: &HashMap<usize, Mesh>) 
     geoms.iter().flat_map(|g| meshes[&g.0].idx.chunks_exact(3).map(|t| meshes[&g.0].triangle_bone(t))).collect::<HashSet<_>>().into_iter().map(|b| x.bone_name(b)).collect()
 }
 
+/// How many square metres one square of the livery's picture covers on the car: the game picks
+/// by it how sharp a copy of a picture it reads. A converted car keeps the donor's, which is of another layout.
+fn picture_density(parts: &[&Piece]) -> Option<f32> {
+    let (mut metres, mut squares) = (0.0_f64, 0.0_f64);
+    for p in parts {
+        let Some(uv) = &p.uv else { continue };
+        for t in p.idx.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| i as usize);
+            let (Some(u), Some(v), Some(w)) = (uv.get(a), uv.get(b), uv.get(c)) else { continue };
+            let side = |to: usize| -> [f64; 3] { std::array::from_fn(|k| f64::from(p.pos[to][k]) - f64::from(p.pos[a][k])) };
+            let (e, f) = (side(b), side(c));
+            let area: [f64; 3] = std::array::from_fn(|k| e[(k + 1) % 3] * f[(k + 2) % 3] - e[(k + 2) % 3] * f[(k + 1) % 3]);
+            metres += area.iter().map(|v| v * v).sum::<f64>().sqrt();
+            squares += (f64::from(v[0] - u[0]) * f64::from(w[1] - u[1]) - f64::from(v[1] - u[1]) * f64::from(w[0] - u[0])).abs();
+        }
+    }
+    (squares > 1e-6).then(|| (metres / squares).clamp(0.001, 4000.0) as f32)
+}
+
+/// Raises a drawable's numbers (the list at +0xB0) to at least `to`; none is lowered, so no
+/// other picture of the car gets blurrier. Says how many were raised.
+fn raise_density(d: &mut [u8], virt: usize, drawable: usize, to: f32) -> usize {
+    let at = |d: &[u8], o: usize| {
+        let v = u64::from_le_bytes(d.get(o..o + 8)?.try_into().ok()?);
+        (v >> 28 == 5).then_some((v & 0xFFF_FFFF) as usize).filter(|o| *o < virt)
+    };
+    let Some((list, n)) = at(d, drawable + 0xB0).and_then(|table| Some((at(d, table)?, usize::from(u16::from_le_bytes(d.get(table + 8..table + 10)?.try_into().ok()?))))) else { return 0 };
+    let mut raised = 0;
+    for k in 0..n {
+        let Some(place) = d.get_mut(list + 4 * k..list + 4 * k + 4).filter(|_| list + 4 * k + 4 <= virt) else { break };
+        // 0: a mesh without that set of UVs
+        let now = f32::from_le_bytes((&*place).try_into().unwrap());
+        if now > 0.0 && now < to {
+            place.copy_from_slice(&to.to_le_bytes());
+            raised += 1;
+        }
+    }
+    raised
+}
+
 /// Makes the plan's edits and writes every model it changes to `out`, at the model's entry path.
 pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Value> {
     crate::sounds::status("Reading the new parts...");
@@ -2021,6 +2061,7 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
     let livery_parts: Vec<&Piece> = plan.models.iter().flat_map(|m| &m.edits).flat_map(|e| &e.add).filter(|a| a.look.as_deref() == Some(LIVERY)).flat_map(|a| &sources[&(a.from.clone(), a.from_bones.clone())]).collect();
     let mut livery: Option<(u64, [f32; 2])> = None;
     let mut livery_notes = Vec::new();
+    let livery_density = picture_density(&livery_parts);
     if !livery_parts.is_empty() {
         let t = plan.livery.as_ref().context("parts printed with a livery picture need a texture for it (the plan's livery)")?;
         let hash = u64::from_str_radix(&t.texture, 16).context("the livery texture is 16 hex digits")?;
@@ -2275,6 +2316,12 @@ pub fn build(reader: &Reader, game: &Path, plan: &Plan, out: &Path) -> Result<Va
             x.dark(&lights).with_context(|| entry.to_owned())?;
             let l = ge::layout(&x.d, x.virt)?;
             ge::grow_bounds(&mut x.d, &l);
+
+            if let Some(to) = livery_density.filter(|_| !livery_shaders.is_empty()) {
+                for &o in &l.drawables {
+                    raise_density(&mut x.d, x.virt, o, to);
+                }
+            }
             r.grown = x.d.len() - before;
             let mut bytes = ms::finish(x.d, x.virt, before);
             let mut uses = emitter.map_or_else(Vec::new, |e| e.1);
@@ -4893,5 +4940,50 @@ mod research_many_bones {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod density_tests {
+    use super::*;
+
+    /// The list at +0xB0 has four numbers a mesh, one a set of UVs: the second against what the meshes' own second set says.
+    #[test]
+    #[ignore = "needs the game"]
+    fn what_the_numbers_are() {
+        let game = PathBuf::from(std::env::var("VCS_GAME").unwrap());
+        let reader = Reader::new(&game, std::env::var("VCS_NAMES").ok().map(PathBuf::from)).unwrap();
+        for v in vehicle::list(&reader, &game).unwrap().iter().filter(|v| v.high.is_some()).step_by(40).take(8) {
+            let x = Model::open(&reader, &game, v.high.as_ref().unwrap()).unwrap();
+            let at = |o: usize| (u64::from_le_bytes(x.d[o..o + 8].try_into().unwrap()) & 0xFFF_FFFF) as usize;
+            let o = x.l.drawables[0];
+            let table = at(o + 0xB0);
+            let n = usize::from(u16::from_le_bytes(x.d[table + 8..table + 10].try_into().unwrap()));
+            let list: Vec<f32> = (0..n).map(|k| f32::from_le_bytes(x.d[at(table) + 4 * k..at(table) + 4 * k + 4].try_into().unwrap())).collect();
+            let own: Vec<f32> = x.l.buffers.iter().filter_map(|b| {
+                let m = ms::read(&x.d, x.virt, b.g).ok()?;
+                let uv: Option<Vec<[f32; 2]>> = (0..m.pos.len()).map(|v| m.uv_at(v, 29)).collect();
+                let p = Piece { name: String::new(), pos: m.pos.clone(), nrm: Vec::new(), uv, idx: m.idx.clone(), shader: None, colours: None, picture: None, more: None };
+                picture_density(&[&p])
+            }).collect();
+let sorted = |mut l: Vec<f32>| { l.retain(|v| *v > 0.0); l.sort_by(f32::total_cmp); l };
+            let (told, own) = (sorted(list.iter().skip(1).step_by(4).copied().collect()), sorted(own));
+            println!("{}: {} meshes, {n} numbers\n  told {:.1?}\n   own {:.1?}", v.name, x.l.buffers.len(), &told[..told.len().min(14)], &own[..own.len().min(14)]);
+        }
+    }
+
+    #[test]
+    fn a_drawables_numbers_are_raised_and_never_lowered() {
+        // drawable at 0: +0xB0 -> table at 0x100 (its list at 0x120, 4 numbers)
+        let mut d = vec![0u8; 0x200];
+        d[0xB0..0xB8].copy_from_slice(&0x5000_0100u64.to_le_bytes());
+        d[0x100..0x108].copy_from_slice(&0x5000_0120u64.to_le_bytes());
+        d[0x108..0x10A].copy_from_slice(&4u16.to_le_bytes());
+        for (k, v) in [0.5f32, 0.0, 90.0, 2.0].iter().enumerate() {
+            d[0x120 + 4 * k..0x124 + 4 * k].copy_from_slice(&v.to_le_bytes());
+        }
+        assert_eq!(raise_density(&mut d, 0x200, 0, 12.0), 2);
+        let got: Vec<f32> = (0..4).map(|k| f32::from_le_bytes(d[0x120 + 4 * k..0x124 + 4 * k].try_into().unwrap())).collect();
+        assert_eq!(got, [12.0, 0.0, 90.0, 12.0]);
     }
 }

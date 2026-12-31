@@ -190,6 +190,105 @@ void parsers() {
     check(fired >= 9 && fired <= 12, "a held key repeats after a moment");
 }
 
+// ---- the game's devices, with an object of the test's own ----
+
+void* g_table[25];
+struct FakeReading { void** table = g_table; } g_reading;
+void* g_inputTable[22];
+struct FakeInput { void** table = g_inputTable; } g_input;
+int64_t g_mouseAt = 100;
+uint32_t g_fakeButtons = 0;
+struct FakePad { uint32_t buttons; float axes[6]; };
+struct FakeKey { uint32_t scan, code; uint8_t vk; bool dead; };
+struct FakeMouse { uint32_t buttons; int64_t at[4]; };
+ULONG WINAPI fakeRelease(void*) { return 1; }
+HRESULT WINAPI fakeCurrent(void*, uint32_t kind, void*, void** out) { *out = kind == 0x20 ? nullptr : &g_reading; return *out ? S_OK : E_FAIL; }
+uint32_t WINAPI fakeKeys(void*, uint32_t, FakeKey* k) { k[0] = {17, 0, 'W', false}; k[1] = {68, 0, VK_F10, false}; return 2; }
+bool WINAPI fakeMouse(void*, FakeMouse* s) { *s = {1, {g_mouseAt, 0, 0, 0}}; return true; }
+bool WINAPI fakePad(void*, FakePad* s) { *s = {g_fakeButtons, {0, 1, .5f, 0, 0, 0}}; return true; }
+
+FakePad readFakePad() { FakePad p{}; reinterpret_cast<bool(WINAPI*)(void*, FakePad*)>(g_table[22])(&g_reading, &p); return p; }
+FakeMouse readFakeMouse() { FakeMouse s{}; reinterpret_cast<bool(WINAPI*)(void*, FakeMouse*)>(g_table[16])(&g_reading, &s); return s; }
+uint32_t readFakeKeys(FakeKey* k) { return reinterpret_cast<uint32_t(WINAPI*)(void*, uint32_t, FakeKey*)>(g_table[15])(&g_reading, 8, k); }
+
+void devices() {
+    g_table[2] = reinterpret_cast<void*>(&fakeRelease), g_table[15] = reinterpret_cast<void*>(&fakeKeys), g_table[16] = reinterpret_cast<void*>(&fakeMouse), g_table[22] = reinterpret_cast<void*>(&fakePad);
+    g_inputTable[4] = reinterpret_cast<void*>(&fakeCurrent);
+    check(vcs::quietDevices(&g_input) && vcs::quietDevices(&g_input) && g_table[22] != reinterpret_cast<void*>(&fakePad), "the game's devices pass by the menu");
+    static uint8_t other[16];
+    check(!vcs::overlayDevices(other - 0x59258A0), "another build of the game is left alone");
+    FakeKey k[8];
+    g_fakeButtons = 0x40;
+    check(readFakePad().buttons == 0x40 && readFakePad().axes[2] == .5f && readFakeKeys(k) == 2 && readFakeMouse().at[0] == 100, "closed, the game gets them as they are");
+    vcs::g_kept[0] = ~0ull, vcs::g_kept[1] = 1ull << ('W' - 64);
+    FakePad p = readFakePad();
+    check(!p.buttons && !p.axes[1] && !p.axes[2], "open, the controller is at rest: no walking, no phone");
+    check(readFakeKeys(k) == 1 && k[0].vk == VK_F10, "W is not down, F10 is");
+    g_mouseAt = 175;
+    check(readFakeMouse().at[0] == 100 && !readFakeMouse().buttons, "the mouse stands still");
+    check(!k[1].scan && !k[1].vk, "and nothing of W is left behind F10");
+    vcs::g_kept[0] = 0, vcs::g_kept[1] = 0;
+    check(!readFakePad().buttons && readFakePad().axes[2] == .5f, "closed again, a button still held stays kept");
+    // another controller, read in turn, doesn't have it
+    g_fakeButtons = 0;
+    readFakePad();
+    g_fakeButtons = 0x40;
+    check(!readFakePad().buttons, "also with a second controller");
+    g_fakeButtons = 0;
+    Sleep(90);
+    readFakePad();
+    g_fakeButtons = 0x40;
+    check(readFakePad().buttons == 0x40, "until it was let go");
+    g_mouseAt = 180;
+    check(readFakeMouse().at[0] == 105, "and the camera doesn't jump");
+    g_fakeButtons = 0x900;
+    check(!readFakePad().buttons, "RB and left, which open the menu, never reach the game");
+    g_fakeButtons = 0;
+    Sleep(90);
+    readFakePad();
+}
+
+// The game's own code at its places, around the calls it makes.
+void source() {
+    constexpr size_t kSize = 0x5930000;
+    auto game = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSize, MEM_RESERVE, PAGE_NOACCESS));
+    auto put = [&](size_t at, std::vector<uint8_t> code) {
+        VirtualAlloc(game + at, code.size(), MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        memcpy(game + at, code.data(), code.size());
+    };
+    put(0x59258A0, {0x56, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0x05, 0x3C, 0xBD, 0x18, 0x04, 0x48, 0x85, 0xC0, 0x74});
+    const size_t pads[] = {0x7A4255, 0x6AEDA4, 0x6AEE59};
+    // sub rsp, 28h; mov rax, [rcx]; call [rax+B0h]; test al, al; add rsp, 28h; ret
+    for (size_t at : pads) put(at - 7, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x01, 0xFF, 0x90, 0xB0, 0, 0, 0, 0x84, 0xC0, 0x48, 0x83, 0xC4, 0x28, 0xC3});
+    // push rdi; push rbx; sub rsp, 28h; mov rdi, rcx; mov ebx, edx; the call; add rsp, 28h; pop rbx; pop rdi; ret
+    constexpr size_t kKeys = 0x43A1DCD;
+    put(kKeys - 11, {0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCF, 0x89, 0xD3, 0x48, 0x8B, 0x07, 0x48, 0x89, 0xF9, 0x89, 0xDA, 0xFF, 0x50, 0x78, 0x85, 0xC0,
+                     0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5F, 0xC3});
+    game[pads[2]] ^= 1;
+    check(vcs::overlayDevices(game) && !vcs::g_atSource && game[pads[0]] == 0xFF, "one place differs: none is touched");
+    game[pads[2]] ^= 1;
+    check(vcs::overlayDevices(game) && vcs::g_atSource && game[pads[0]] == 0xE8, "the game asks the menu at its own places");
+    // another launcher's reading, whose table nobody touched
+    static void* table[25];
+    table[15] = reinterpret_cast<void*>(&fakeKeys), table[22] = reinterpret_cast<void*>(&fakePad);
+    FakeReading other{table};
+    auto pad = [&](size_t at) { FakePad p{}; bool ok = reinterpret_cast<bool(WINAPI*)(void*, FakePad*)>(game + at - 7)(&other, &p); return ok ? p : FakePad{~0u, {}}; };
+    auto keys = [&](FakeKey* k) { return reinterpret_cast<uint32_t(WINAPI*)(void*, uint32_t, FakeKey*)>(game + kKeys - 11)(&other, 2, k); };
+    FakeKey k[8]{};
+    g_fakeButtons = 0x40;
+    bool through = true, rest = true;
+    for (size_t at : pads) through = through && pad(at).buttons == 0x40 && pad(at).axes[2] == .5f;
+    check(through && keys(k) == 2 && k[0].vk == 'W', "closed, they come through");
+    vcs::g_kept[0] = ~0ull, vcs::g_kept[1] = 1ull << ('W' - 64);
+    for (size_t at : pads) rest = rest && !pad(at).buttons && !pad(at).axes[1] && !pad(at).axes[2];
+    check(rest && keys(k) == 1 && k[0].vk == VK_F10 && !k[1].vk, "open, all of them are at rest");
+    vcs::g_kept[0] = 0, vcs::g_kept[1] = 0;
+    g_fakeButtons = 0;
+    Sleep(90);
+    pad(pads[0]);
+    vcs::g_devices = nullptr, vcs::g_atSource = false;
+}
+
 // ---- the whole thread, with keys of the test's own ----
 
 std::atomic<bool> g_down[256];
@@ -312,6 +411,8 @@ int wmain(int argc, wchar_t** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     MH_Initialize();
     parsers();
+    devices();
+    source();
     WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
     wc.lpszClassName = L"VicsOverlayTest";

@@ -100,6 +100,32 @@ impl<'g> Vehicle<'g> {
         Ok(unsafe { raw::call(&cmd::IS_VEHICLE_SEAT_FREE, &a, 1) }.bool())
     }
 
+    /// Opens its locks and lets anyone drive it: a vehicle made as the ones in the streets are may be locked, or have to be hotwired.
+    pub fn unlock(&self) -> Result<()> {
+        let car = self.handle_checked()?;
+        let mut open = Args::new();
+        open.handle(car).i32(1);
+        let mut no = Args::new();
+        no.handle(car).bool(false);
+        // SAFETY: (Handle, i32), then twice (Handle, bool).
+        unsafe {
+            raw::call(&cmd::SET_VEHICLE_DOORS_LOCKED, &open, 0);
+            raw::call(&cmd::SET_VEHICLE_NEEDS_KEYS, &no, 0);
+            raw::call(&cmd::SET_VEHICLE_NEVER_UNLOCKS, &no, 0);
+        }
+        Ok(())
+    }
+
+    /// Gives the player the game's task of being put in the driver's seat. It is done some ticks later, and the player drives then, as
+    /// after getting in; a ped only put there ([`Ped::put_in_vehicle`]) may sit in it without driving.
+    pub fn warp_player(&self, g: &crate::Game<'_>) -> Result<()> {
+        let mut a = Args::new();
+        a.handle(crate::commands::player_ped(g)).handle(self.handle_checked()?).i32(-1);
+        // SAFETY: (Handle, Handle, i32).
+        unsafe { raw::call(&cmd::TASK_WARP_PED_INTO_VEHICLE, &a, 0) };
+        Ok(())
+    }
+
     /// Starts (`true`) or stops the engine. `instantly` skips the starter; with `stay_off` a
     /// stopped engine stays off when a driver gets in or tries to drive.
     pub fn set_engine_on(&self, on: bool, instantly: bool, stay_off: bool) -> Result<()> {

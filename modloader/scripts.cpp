@@ -758,7 +758,10 @@ bool linkGame(uint8_t* base, const uint8_t* image, const std::wstring& mods) {
     // VCS_OVERLAY=0: the menu the game draws itself
     wchar_t off[4] = L"";
     bool wanted = GetEnvironmentVariableW(L"VCS_OVERLAY", off, 4) != 1 || off[0] != L'0';
-    if (wanted && ui.on && ui.toggle && ui.key && ui.pad && ui.version && ui.view) overlayStart(ui, chord);
+    if (wanted && ui.on && ui.toggle && ui.key && ui.pad && ui.version && ui.view) {
+        if (!overlayDevices(base)) vcsLog(L"overlay: the game's input object isn't where it was: only its controls are switched off");
+        overlayStart(ui, chord);
+    }
     return true;
 }
 

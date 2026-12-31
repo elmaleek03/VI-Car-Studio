@@ -540,6 +540,207 @@ LRESULT CALLBACK onMessage(int code, WPARAM w, LPARAM l) {
     return CallNextHookEx(nullptr, code, w, l);
 }
 
+// ---- the devices as the game reads them ----
+//
+// The game asks one GameInput object for its controllers, keys and mouse, whichever launcher answers it and however that one reads the
+// device: so here the menu can keep all of them. The functions are those of a reading's table (IGameInputReading).
+
+struct PadState {
+    uint32_t buttons;
+    float triggers[2], sticks[4];
+};
+struct KeyState {
+    uint32_t scan, code;
+    uint8_t vk;
+    bool dead;
+};
+struct MouseState {
+    uint32_t buttons;
+    int64_t place[2], wheel[2];
+};
+static_assert(sizeof(PadState) == 28 && sizeof(KeyState) == 12 && sizeof(MouseState) == 40);
+
+using ReadKeys = uint32_t(WINAPI*)(void*, uint32_t, KeyState*);
+using ReadMouse = bool(WINAPI*)(void*, MouseState*);
+using ReadPad = bool(WINAPI*)(void*, PadState*);
+constexpr int kKeysAt = 0x78 / 8, kMouseAt = 0x80 / 8, kPadAt = 0xB0 / 8;
+
+struct Table {
+    std::atomic<void**> at{nullptr};
+    ReadKeys keys;
+    ReadMouse mouse;
+    ReadPad pad;
+};
+Table g_tables[8];
+void* const* g_devices = nullptr;  // where the game has its object
+std::atomic<uint32_t> g_padHeld{0};
+std::atomic<ULONGLONG> g_padHeldAt{0};
+std::atomic<unsigned> g_padKeptReads{0}, g_keysKept{0};  // for the log
+bool g_atSource = false;  // the game's own code asks us (overlayDevices): the tables are left alone but for the mouse
+constexpr uint32_t kPadRB = 0x800, kPadLeft = 0x100;  // as GameInput numbers them: together they open the menu
+
+const Table* tableOf(void* reading) {
+    void** at = *static_cast<void***>(reading);
+    for (auto& t : g_tables)
+        if (t.at.load(std::memory_order_acquire) == at) return &t;
+    return nullptr;
+}
+
+uint32_t dropKeys(uint32_t n, uint32_t room, KeyState* keys) {
+    if (!keys) return n;
+    uint32_t left = 0, all = std::min(n, room);
+    for (uint32_t i = 0; i < all; i++)
+        if (!kept(keys[i].vk)) keys[left++] = keys[i];
+    // the game goes on to the number it asked for before, or to an empty one: what is behind must not be the old ones
+    for (uint32_t i = left; i < all; i++) keys[i] = {};
+    if (left < all) g_keysKept.fetch_add(1, std::memory_order_relaxed);
+    return left;
+}
+uint32_t WINAPI quietKeys(void* reading, uint32_t room, KeyState* keys) {
+    const Table* t = tableOf(reading);
+    return t ? dropKeys(t->keys(reading, room, keys), room, keys) : 0;
+}
+bool WINAPI quietMouse(void* reading, MouseState* s) {
+    const Table* t = tableOf(reading);
+    if (!t || !t->mouse(reading, s)) return false;
+    // its places add up from the start: what it did meanwhile is taken off for good, else the camera jumps when the menu closes
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static int64_t last[4], off[4];
+    int64_t* now[4] = {&s->place[0], &s->place[1], &s->wheel[0], &s->wheel[1]};
+    AcquireSRWLockExclusive(&lock);
+    bool ours = kept(kEverything);
+    for (int i = 0; i < 4; i++) {
+        if (ours) off[i] += *now[i] - last[i];
+        last[i] = *now[i];
+        *now[i] -= off[i];
+    }
+    ReleaseSRWLockExclusive(&lock);
+    if (ours) s->buttons = 0;
+    return true;
+}
+void restPad(PadState* s) {
+    ULONGLONG now = GetTickCount64();
+    if (kept(kEverything)) {
+        if (s->buttons) g_padKeptReads.fetch_add(1, std::memory_order_relaxed);
+        g_padHeld.fetch_or(s->buttons, std::memory_order_relaxed);
+        g_padHeldAt.store(now, std::memory_order_relaxed);
+        *s = {};
+        return;
+    }
+    // the two that open it are the menu's from the first moment
+    if ((s->buttons & (kPadRB | kPadLeft)) == (kPadRB | kPadLeft)) {
+        g_padHeld.fetch_or(kPadRB | kPadLeft, std::memory_order_relaxed);
+        g_padHeldAt.store(now, std::memory_order_relaxed);
+    }
+    // One that closed the menu stays the menu's until it is let go. Several controllers are read in turn, often the same one twice, so
+    // that one of them doesn't have it says nothing.
+    if (uint32_t held = g_padHeld.load(std::memory_order_relaxed)) {
+        if (s->buttons & held) g_padHeldAt.store(now, std::memory_order_relaxed);
+        else if (now > g_padHeldAt.load(std::memory_order_relaxed) + 60) g_padHeld.store(0, std::memory_order_relaxed);
+        s->buttons &= ~held;
+    }
+}
+bool WINAPI quietPad(void* reading, PadState* s) {
+    const Table* t = tableOf(reading);
+    if (!t || !t->pad(reading, s)) return false;
+    restPad(s);
+    return true;
+}
+
+// What the game's code calls in place of the reading's functions, whatever launcher made the reading.
+bool WINAPI askPad(void* reading, PadState* s) {
+    if (!reinterpret_cast<ReadPad>((*static_cast<void***>(reading))[kPadAt])(reading, s)) return false;
+    restPad(s);
+    return true;
+}
+uint32_t WINAPI askKeys(void* reading, uint32_t room, KeyState* keys) {
+    return dropKeys(reinterpret_cast<ReadKeys>((*static_cast<void***>(reading))[kKeysAt])(reading, room, keys), room, keys);
+}
+
+// The places in the game's code that read a controller's state or the keys. No game code runs yet.
+struct Site {
+    size_t at;
+    std::vector<uint8_t> was, now;
+    size_t call;  // where in `now` the call's distance is
+    void* to;
+    DWORD old = 0;
+};
+uint8_t* roomNear(uint8_t* base) {
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    size_t step = info.dwAllocationGranularity;
+    for (size_t away = step; away < 0x60000000; away += step) {
+        if (reinterpret_cast<size_t>(base) <= away) break;
+        auto at = reinterpret_cast<uint8_t*>((reinterpret_cast<size_t>(base) - away) / step * step);
+        MEMORY_BASIC_INFORMATION there{};
+        if (!VirtualQuery(at, &there, sizeof there)) break;
+        if (there.State == MEM_FREE)
+            if (void* p = VirtualAlloc(at, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) return static_cast<uint8_t*>(p);
+    }
+    return nullptr;
+}
+bool askAtSource(uint8_t* base) {
+    // call [rax+B0h]; test al, al
+    const std::vector<uint8_t> pad{0xFF, 0x90, 0xB0, 0, 0, 0, 0x84, 0xC0}, padNow{0xE8, 0, 0, 0, 0, 0x90, 0x84, 0xC0};
+    // mov rax, [rdi]; mov rcx, rdi; mov edx, ebx; call [rax+78h]; test eax, eax
+    const std::vector<uint8_t> keys{0x48, 0x8B, 0x07, 0x48, 0x89, 0xF9, 0x89, 0xDA, 0xFF, 0x50, 0x78, 0x85, 0xC0};
+    const std::vector<uint8_t> keysNow{0x48, 0x89, 0xF9, 0x89, 0xDA, 0xE8, 0, 0, 0, 0, 0x90, 0x85, 0xC0};
+    Site sites[] = {{0x7A4255, pad, padNow, 1, reinterpret_cast<void*>(&askPad)},    // each frame: all controllers into one
+                    {0x6AEDA4, pad, padNow, 1, reinterpret_cast<void*>(&askPad)},    // which controller is the player's
+                    {0x6AEE59, pad, padNow, 1, reinterpret_cast<void*>(&askPad)},    // the reading before that
+                    {0x43A1DCD, keys, keysNow, 6, reinterpret_cast<void*>(&askKeys)}};  // each frame: the keyboard
+    for (auto& s : sites) {
+        MEMORY_BASIC_INFORMATION there{};
+        if (!VirtualQuery(base + s.at, &there, sizeof there) || there.State != MEM_COMMIT || (there.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+        if (memcmp(base + s.at, s.was.data(), s.was.size()) != 0) return false;
+    }
+    uint8_t* near_ = roomNear(base);
+    if (!near_) return false;
+    DWORD before = 0, unused = 0;
+    uint8_t* stub = near_;
+    for (auto& s : sites) {
+        // jmp [rip+0]; the function
+        static const uint8_t jump[] = {0xFF, 0x25, 0, 0, 0, 0};
+        memcpy(stub, jump, 6);
+        memcpy(stub + 6, &s.to, 8);
+        int32_t far_ = static_cast<int32_t>(stub - (base + s.at + s.call + 4));
+        memcpy(&s.now[s.call], &far_, 4);
+        stub += 16;
+    }
+    if (!VirtualProtect(near_, 4096, PAGE_EXECUTE_READ, &before)) return false;
+    // all or none
+    for (auto& s : sites)
+        if (!VirtualProtect(base + s.at, s.was.size(), PAGE_EXECUTE_READWRITE, &s.old)) {
+            for (auto* o = sites; o != &s; o++) VirtualProtect(base + o->at, o->was.size(), o->old, &unused);
+            return false;
+        }
+    for (auto& s : sites) memcpy(base + s.at, s.now.data(), s.now.size());
+    for (size_t i = std::size(sites); i-- > 0;) VirtualProtect(base + sites[i].at, sites[i].was.size(), sites[i].old, &unused);
+    FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+    return true;
+}
+
+bool quietTable(void* reading) {
+    void** at = *static_cast<void***>(reading);
+    if (tableOf(reading)) return true;
+    for (auto& t : g_tables) {
+        if (t.at.load()) continue;
+        DWORD before = 0, unused = 0;
+        if (!VirtualProtect(at, (kPadAt + 1) * sizeof(void*), PAGE_READWRITE, &before)) return false;
+        t.keys = reinterpret_cast<ReadKeys>(at[kKeysAt]);
+        t.mouse = reinterpret_cast<ReadMouse>(at[kMouseAt]);
+        t.pad = reinterpret_cast<ReadPad>(at[kPadAt]);
+        t.at.store(at, std::memory_order_release);
+        if (!g_atSource) InterlockedExchangePointer(&at[kKeysAt], reinterpret_cast<void*>(&quietKeys));
+        InterlockedExchangePointer(&at[kMouseAt], reinterpret_cast<void*>(&quietMouse));
+        if (!g_atSource) InterlockedExchangePointer(&at[kPadAt], reinterpret_cast<void*>(&quietPad));
+        VirtualProtect(at, (kPadAt + 1) * sizeof(void*), before, &unused);
+        vcsLog(L"overlay: the game's devices pass by the menu (table %p)", at);
+        return true;
+    }
+    return false;
+}
+
 // While the game starts: each hook halts every thread for a moment. Until the menu opens they only pass everything on.
 void hookInput() {
     HMODULE user = GetModuleHandleW(L"user32.dll");
@@ -942,6 +1143,12 @@ public:
 
 // ---- the thread ----
 
+void tellKept() {
+    static int told = 0;
+    unsigned pads = g_padKeptReads.exchange(0), keys = g_keysKept.exchange(0);
+    if (told++ < 12) vcsLog(L"overlay: the menu closed; kept from the game meanwhile: %u readings of a controller with buttons down, %u of the keyboard", pads, keys);
+}
+
 constexpr uint16_t kPadOpens = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;
 const std::pair<int, int> kPadKeys[] = {{XINPUT_GAMEPAD_DPAD_UP, VK_UP},  {XINPUT_GAMEPAD_DPAD_DOWN, VK_DOWN},          {XINPUT_GAMEPAD_A, VK_RETURN},
                                              {XINPUT_GAMEPAD_B, VK_ESCAPE},    {XINPUT_GAMEPAD_LEFT_SHOULDER, VK_PRIOR},  {XINPUT_GAMEPAD_RIGHT_SHOULDER, VK_NEXT},
@@ -1029,6 +1236,7 @@ DWORD WINAPI overlayThread(void*) {
                 open = g_ui.toggle() != 0;
                 static int told = 0;
                 if (told++ < 6) vcsLog(L"overlay: the menu is %s with the %s", open ? L"opened" : was ? L"closed" : L"asked for, but the player isn't in the game,", pad ? L"controller" : L"keyboard");
+                if (!open && was) tellKept();
                 if (open && !was) {
                     g_ui.pad(pad);
                     // what is held now was not pressed for the menu
@@ -1051,9 +1259,33 @@ DWORD WINAPI overlayThread(void*) {
         }
         chordWas = chord;
         padChordWas = padChord;
+        // before anything is drawn, which may take long the first time
+        // what the game doesn't get: everything while the menu is open, and after that what is held until it is let go
+        bool any = false;
+        for (int part = 0; part < 4; part++) {
+            uint64_t bits = 0, old = g_kept[part].load(std::memory_order_relaxed);
+            for (int bit = 0; bit < 64 && (open || old); bit++) {
+                int vk = part * 64 + bit;
+                if ((open && !passes(vk)) || ((old >> bit & 1) && keyDown(vk))) bits |= 1ull << bit;
+            }
+            any = any || bits;
+            g_kept[part].store(bits, std::memory_order_relaxed);
+        }
+        padWas = open ? 0xFFFF : static_cast<uint16_t>(padWas & held);
+        g_padKept.store(padWas, std::memory_order_relaxed);
+        if (any && !messages && g_window.load()) {
+            DWORD thread = GetWindowThreadProcessId(g_window, nullptr);
+            HMODULE self = nullptr;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&onMessage), &self);
+            if (thread) messages = SetWindowsHookExW(WH_GETMESSAGE, onMessage, self, thread);
+        } else if (!any && messages) {
+            UnhookWindowsHookEx(messages);
+            messages = nullptr;
+        }
         unsigned version = g_ui.version();
         if (open && version != seen) {
             open = readView(&view);
+            if (!open) tellKept();
             painted = 0;
             // another page: the highlight is there at once
             if (open && view.title + std::to_wstring(view.tab) != page) page = view.title + std::to_wstring(view.tab), lit = static_cast<float>(view.lit - 1);
@@ -1076,27 +1308,11 @@ DWORD WINAPI overlayThread(void*) {
             if (height && (glides || painted != height) && painter.paint(view, lit, pad, height)) painted = height;
         }
         before = now;
-        // what the game doesn't get: everything while the menu is open, and after that what is held until it is let go
-        bool any = false;
-        for (int part = 0; part < 4; part++) {
-            uint64_t bits = 0, old = g_kept[part].load(std::memory_order_relaxed);
-            for (int bit = 0; bit < 64 && (open || old); bit++) {
-                int vk = part * 64 + bit;
-                if ((open && !passes(vk)) || ((old >> bit & 1) && keyDown(vk))) bits |= 1ull << bit;
-            }
-            any = any || bits;
-            g_kept[part].store(bits, std::memory_order_relaxed);
-        }
-        padWas = open ? 0xFFFF : static_cast<uint16_t>(padWas & held);
-        g_padKept.store(padWas, std::memory_order_relaxed);
-        if (any && !messages && g_window.load()) {
-            DWORD thread = GetWindowThreadProcessId(g_window, nullptr);
-            HMODULE self = nullptr;
-            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&onMessage), &self);
-            if (thread) messages = SetWindowsHookExW(WH_GETMESSAGE, onMessage, self, thread);
-        } else if (!any && messages) {
-            UnhookWindowsHookEx(messages);
-            messages = nullptr;
+        // a controller may come later, with a table of its own
+        static ULONGLONG look = 0;
+        if (g_devices && now >= look) {
+            look = now + 1000;
+            if (void* devices = *g_devices) quietDevices(devices);
         }
     }
 }
@@ -1173,6 +1389,32 @@ void quietRaw(void* report, size_t size, bool (*isKept)(int vk)) {
     // as if it were let go
     k.Flags |= RI_KEY_BREAK;
     k.Message = k.Message == WM_SYSKEYDOWN ? WM_SYSKEYUP : WM_KEYUP;
+}
+
+bool overlayDevices(uint8_t* base) {
+    // the function that makes the object when it is first asked for: push rsi; sub rsp, 30h; mov rax, [object]; test rax, rax; je
+    static const uint8_t code[] = {0x56, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0x05, 0x3C, 0xBD, 0x18, 0x04, 0x48, 0x85, 0xC0, 0x74};
+    constexpr size_t at = 0x59258A0;
+    MEMORY_BASIC_INFORMATION there{};
+    if (!VirtualQuery(base + at, &there, sizeof there) || there.State != MEM_COMMIT || (there.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+    if (memcmp(base + at, code, sizeof code) != 0) return false;
+    g_devices = reinterpret_cast<void* const*>(base + at + 12 + 0x418BD3C);
+    g_atSource = askAtSource(base);
+    vcsLog(g_atSource ? L"overlay: the game asks the menu for its controllers and keys" : L"overlay: the game reads its controllers and keys elsewhere: only the launcher's readings are kept");
+    return true;
+}
+
+bool quietDevices(void* gameInput) {
+    using Current = HRESULT(WINAPI*)(void*, uint32_t, void*, void**);
+    auto current = reinterpret_cast<Current>((*static_cast<void***>(gameInput))[4]);
+    bool any = false;
+    for (uint32_t kind : {0x40000u, 0x10u, 0x20u}) {  // controllers, keys, the mouse
+        void* reading = nullptr;
+        if (FAILED(current(gameInput, kind, nullptr, &reading)) || !reading) continue;
+        any |= quietTable(reading);
+        static_cast<IUnknown*>(reading)->Release();
+    }
+    return any;
 }
 
 void overlayStart(const TrainerUi& ui, const std::string& chord) {

@@ -1370,12 +1370,22 @@ test it, and release notes call it a beta build and say to expect bugs. Nothing 
   reads a root SRV buffer, which has no bounds, and helper pixels beside the panel read outside it. Since loader 12 the place is clamped and the picture is copied to a buffer on
   the card. An even left and top hid it, so the test goes through many sizes, on the fast card. Before the first tick the DLL has no locks or memory: its `vcs_ui_*` do nothing until then. Test: `modloader/build/Release/overlay.exe`.
   Input (loader 13, 2026-12-31): hooks can't keep a DualSense from the game (the launcher reads it), so `zrox::keep_all_controls` disables all 858 controls each tick, a frame's, while the menu is open and
-  250 ms more. `PLAYER::SET_PLAYER_CONTROL` (0x04507D60) is not used: its second number picks one of 9 lists that a script's id is put into, so another script's tick may not undo it. **[offline]**
+  250 ms more. `PLAYER::SET_PLAYER_CONTROL` (0x04507D60) is not used: its second number picks one of 9 lists that a script's id is put into, so another script's tick may not undo it. Not enough
+  (owner, 0.3.4: input still went through). Since loader 15 it is kept where the game reads it: the game has one IGameInput object at 0x09AB15E8 (made in 0x059258A0), whichever launcher answers it. `overlay.cpp` takes a reading
+  of each kind from it and replaces GetKeyState, GetMouseState and GetGamepadState (0x78, 0x80, 0xB0) in the readings' tables. That still leaked now and then (owner), so the game's own calls are replaced: GetGamepadState at 0x007A4255 (each frame,
+  all controllers into one), 0x006AEDA4 and 0x006AEE59 (whose controller it is), GetKeyState at 0x043A1DCD. The keyboard's loop goes on to the *count* it asked for before, or to an entry of zeros: keys taken out must be zeroed behind the
+  rest. Suspect does it in its poll (`gameinput/menu.rs`): pads at rest, keys cleared, before a reading is made. The tables are the fallback, and keep the mouse. **[offline]**
 - **The trainer in PengVIn** (`pengvin/trainer`; 2026-12-31): native PengVIn loads `.so` mods only, so the DLL and its D3D overlay could not be there. VISE's menu is seen on Linux only where
   PengVIn's Windows build runs through Proton (its own guide; its native bundle has no menu). `vcs_gamelink.dll` has no imports and no entry point: the `.so` carries it, maps and relocates it by hand and links it
   as `linkGame` does. What Z-ROX looked for through the PEB (`gs:[60h]`) comes from the host (`vcs_host`), and PengVIn hooks the input function and PLAYER_PED_ID (`vcs_script_tick`; only for calls from the
   game's code). All `vcs_ui_*` calls are made in PengVIn's tick, keys are queued for it. Test with the game's file: `VCS_GAME=<folder> cargo test --release` **[offline]**; the first game function it calls is
   the current script's (0x04F61F00). Not run in PengVIn yet.
+- **How sharp a picture is loaded** (0.3.5, from a patch for VCS 0.7.4): a drawable's +0xB0 leads to a table with a list of floats, four a mesh, one a set of UVs: the square metres one square of UV covers (0: no such set). Checked on 8
+  vehicles against their second set: futo 33.5 / 33.6, sovereign107 11.4 / 11.4 (`what_the_numbers_are`). A converted car kept the donor's; `raise_density` raises them to the livery's own, never lowers. **[offline]**
+- **Liveries held in memory** (`modloader/pins.cpp`, same patch, method from Czft's loader): 0x528F2E0 `(u32 entry, u32 kind, float in xmm2)` asks for an entry's textures; 0x2EAEB0 requests a list of names, 0x528F760 says how much is wanted
+  (0 to 8; an atomic exchange, so any thread may), which fades unless repeated. **[offline]**
+- **Into a spawned car** (0.3.5): `engine::seat_ped` left the owner in a car without driving it, stuck. As VISE does: unlocked and no keys needed (cars made from a recipe are street cars), `TASK_WARP_PED_INTO_VEHICLE`
+  (0x04BFA240, done some ticks later), engine on, and the old car goes after 0.4 s in the new one (`Seating`). **[offline]**
 - **The car trainer** (`gamelink/src/spawner.rs`, F2; 2026-12-31): Z-ROX has one menu for each mod, so the spawner's became it. A vehicle's recipes differ in
   wheels, so the menu asks which one; taking one by chance gave other wheels each time. Wheels are never fitted to a car that is there: it is made again
   from the recipe. Immune sets the damage-proof bits and the tyres' flag four times a second on the car the player is in. **[offline]**: not run in the game.

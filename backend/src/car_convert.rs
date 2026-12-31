@@ -24,6 +24,7 @@ use serde_json::{Value, json};
 
 use crate::shine::Shine;
 
+mod atlas;
 mod cut;
 mod driver;
 mod holes;
@@ -1149,8 +1150,11 @@ pub fn split(model: &Path, donor_glb: &Path, body: ([f32; 3], [f32; 3]), pieces:
         p.nrm.iter_mut().for_each(|n| *n = normalize(std::array::from_fn(|a| n[a] / f.fit.scale[a])));
     }
     let mut groups: std::collections::BTreeMap<(Option<Tag>, Option<String>, &str), Group> = Default::default();
+    // several materials with pictures share one sheet (atlas.rs)
+    let printed: Vec<&mut Part> = f.parts.iter_mut().chain(more.iter_mut()).filter(|p| p.kind != Kind::Wheel && opt.finish_of(p) == "livery" && p.uv.is_some() && p.picture.is_some()).collect();
+    atlas::pack(printed, &mut f.fit.warnings);
     // one picture for a car's livery: the game car's livery is one texture
-    let livery: Option<Picture> = f.parts.iter().filter(|p| opt.finish_of(p) == "livery").filter_map(|p| p.picture.clone()).next();
+    let livery: Option<Picture> = f.parts.iter().chain(more.iter()).filter(|p| p.kind != Kind::Wheel && opt.finish_of(p) == "livery" && p.uv.is_some()).find_map(|p| p.picture.clone());
     let own = bbox(f.parts.iter().flat_map(|p| &p.pos)).unwrap_or(body);
     for l in f.lights.iter_mut().filter(|l| l.kind == "plate") {
         let d = plate::out(&f.parts, l.at, l.to);

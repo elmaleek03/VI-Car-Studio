@@ -1,3 +1,15 @@
+## VICS 0.3.5 - 2026-12-31
+
+- **A spawned car is one you drive**: the car trainer unlocks the new car, has the game itself put you behind the wheel, and starts the engine. Before, you could end up in a car you didn't drive, and stuck. The car you had goes only once you sit in the new one
+- From a car, the new one comes 9 m ahead, no longer against the one you are in
+- **The open menu now blocks input as Suspect's F10 menu does**: the game gets a controller at rest and no keys, at the places in its own code that read them, so for every launcher and controller. The block is there before the menu is drawn, and RB + D-pad left, which opens it, doesn't reach the game either. In 0.3.4 input still got through at times
+- **Sharp liveries on converted cars**: the game chose how sharp a copy of the picture it loads by the donor car's layout. A converted car now says how large its own livery is. Convert or build the car again to get it
+- **A car whose livery is several materials keeps all their pictures**: they share one 2048 sheet. Before, only the first was used and the others were left out. One whose picture repeats is left plain, and you are told
+- The mod loader keeps the liveries of installed cars wholly loaded where the game lowers them for want of video memory, up to 384 MB. An empty file `vcs_pin.off` beside the loader turns that off
+- **Mod loader 15** is needed. **Install the mod loader** again in Game Setup
+
+Tested outside the game, not in the running game yet.
+
 ## VICS 0.3.4 - 2026-12-31
 
 - **The game gets no input while the car trainer is open**: no walking, driving, camera, phone or pause menu, from the keyboard, the mouse or any controller. Before, only the menu's own keys were kept from it, and a DualSense still reached the game. Alt+Tab, the Windows key and the F keys still work. The car you drive rolls on without gas while the menu is open

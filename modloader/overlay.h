@@ -19,6 +19,12 @@ struct TrainerUi {
 // Starts the overlay on a thread of its own. `chord`: the key that opens the menu, such as "F2", "Ctrl+F7" or "none".
 void overlayStart(const TrainerUi& ui, const std::string& chord);
 
+// Where the game keeps its GameInput object, from the game's start. False: another build.
+bool overlayDevices(uint8_t* base);
+
+// Has every reading of this object's devices pass by the menu. False while it has none.
+bool quietDevices(void* gameInput);
+
 struct Chord {
     int vk = 0;  // 0: none
     bool ctrl = false, shift = false, alt = false;

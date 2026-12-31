@@ -35,11 +35,12 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "pins.h"
 #include "scripts.h"
 #include "shared.h"
 #include "small.h"
 
-#define VCS_LOADER_VERSION L"13"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it, 10 has the car trainer whenever vcs_gamelink.dll is there, 11 draws its menu over the picture (overlay.cpp), 12 draws it without halting the graphics card, with categories, 13 keeps all input from the game while it is open
+#define VCS_LOADER_VERSION L"15"  // of this loader, for its log: 2 finds the title by its contents and runs scripts, 3 installs at once when it is mapped, 4 reads without waiting, 5 serves small files (small.cpp), 6 loads mods in one DLL (shared.cpp), 7 also works where the program is the title itself (the Native engines) and finds the game by the ports' variables, 8 lists the setups and new cars for the spawner, 9 knows the title when another mod or the port has turned the signature check off before it, 10 has the car trainer whenever vcs_gamelink.dll is there, 11 draws its menu over the picture (overlay.cpp), 12 draws it without halting the graphics card, with categories, 13 keeps all input from the game while it is open, 15 also where the game reads its devices (GameInput)
 
 namespace {
 
@@ -496,6 +497,7 @@ void hookHost() {
 void* hkEntry(void* a, void* b, void* c, void* d) {
     logf(L"the title's entry point runs");
     hookFiles();
+    vcs::startPins(g_base, g_dir);
     const std::wstring& exe = g_layout.load()->titleExe;
     if (!exe.empty()) vcs::start(g_base, exe, g_dir);
     return g_entry(a, b, c, d);

@@ -65,6 +65,10 @@ const GUARD: u64 = 250;
 
 /// How long a car may take to come, its model from the disk included (ms).
 const PATIENCE: u64 = 20_000;
+/// How long the player has sat in the new car before the one before goes, when they are put into it again, and how often (ms).
+const SEATED: u64 = 400;
+const AGAIN: u64 = 1_500;
+const TRIES: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Setup {
@@ -499,19 +503,59 @@ fn remove(g: &Game<'_>, car: ScriptHandle) -> zrox::Result<()> {
     }
 }
 
-/// Puts a car 6 m ahead of the player: from `recipe`, as the cars in the streets are made, or without one. It comes some ticks later.
+/// The way into a new car: the game's own task puts the player in it, some ticks later. The car before goes only when they really sit
+/// in this one: one taken away from under them left them stuck.
+#[derive(Default)]
+struct Seating {
+    tries: u32,
+    asked: u64,
+    since: Option<u64>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Step {
+    Wait,
+    Warp,
+    Seated,
+    GiveUp,
+}
+
+impl Seating {
+    fn next(&mut self, inside: bool, now: u64) -> Step {
+        if inside && self.tries > 0 {
+            let since = *self.since.get_or_insert(now);
+            return if now >= since + SEATED { Step::Seated } else { Step::Wait };
+        }
+        self.since = None;
+        if self.tries > 0 && now < self.asked + AGAIN {
+            return Step::Wait;
+        }
+        if self.tries == TRIES {
+            return Step::GiveUp;
+        }
+        self.tries += 1;
+        self.asked = now;
+        Step::Warp
+    }
+}
+
+/// Puts a car ahead of the player: from `recipe`, as the cars in the streets are made, or without one. It comes some ticks later.
 /// `instead`: the car the player sits in, which goes when they are in the new one.
 fn spawn(g: &Game<'_>, shared: &Rc<Shared>, label: String, model: Model, recipe: Option<u32>, instead: Option<ScriptHandle>) -> zrox::Result<()> {
     if shared.busy.get() {
         return g.notify("The last one is still on its way");
     }
     let me = g.player()?;
-    let (at, heading) = (me.ahead(6.0)?, me.heading()?);
+    // clear of the car they are in, and a little up: on a slope it would come into the ground
+    let mut at = me.ahead(if me.vehicle()?.is_some() { 9.0 } else { 6.0 })?;
+    at.z += 1.0;
+    let heading = me.heading()?;
     let shared = shared.clone();
     let until = g.now_ms() + PATIENCE;
     // those of the recipe that were there before: not the new one. None: not asked for yet
     let mut before: Option<Vec<[u64; 2]>> = None;
     let mut came: Option<ScriptHandle> = None;
+    let mut seat = Seating::default();
     shared.busy.set(true);
     let mut step: Box<dyn FnMut(&Game<'_>) -> Result<bool, String>> = {
         let (shared, label) = (shared.clone(), label.clone());
@@ -554,8 +598,25 @@ fn spawn(g: &Game<'_>, shared: &Rc<Shared>, label: String, model: Model, recipe:
                 return Ok(false);
             };
             let Some(it) = g.vehicle_from_handle(car) else { return Err("it is gone again".into()) };
-            if !g.vehicle_ready(&it) || g.player().map_err(say)?.enter(&it).is_err() {
+            if !g.vehicle_ready(&it) {
                 return Ok(false);
+            }
+            let inside = current(g).map_err(say)?.and_then(|c| c.entity().handle().ok()).is_some_and(|c| c.0 == car.0);
+            match seat.next(inside, g.now_ms()) {
+                Step::Wait => return Ok(false),
+                Step::Warp => {
+                    it.unlock().map_err(say)?;
+                    it.warp_player(g).map_err(say)?;
+                    it.set_engine_on(true, true, false).map_err(say)?;
+                    return Ok(false);
+                }
+                Step::GiveUp => {
+                    zrox::log!("car trainer: the player didn't get into {label}");
+                    // the car stays, and so does the one before
+                    shared.last.set(Some(car));
+                    return Err("it is there, but you could not be put in it".into());
+                }
+                Step::Seated => {}
             }
             if let Some(old) = instead {
                 remove(g, old).map_err(say)?;
@@ -608,6 +669,22 @@ mod tests {
         assert_eq!(named(&[5, 6]), [("Street".into(), Some(9)), ("Game version 1".into(), Some(5)), ("Game version 2".into(), Some(6)), ("Any game version".into(), None)]);
         assert_eq!(named(&[5]).len(), 2);
         assert!(choices(&setups, name64("comet7"), &[]).is_empty());
+    }
+
+    #[test]
+    fn the_player_sits_in_it_before_the_old_one_goes() {
+        let mut s = Seating::default();
+        assert_eq!(s.next(false, 1000), Step::Warp);
+        assert_eq!(s.next(false, 1025), Step::Wait);
+        assert_eq!(s.next(true, 1050), Step::Wait);
+        // thrown out again: it starts anew
+        assert_eq!(s.next(false, 1075), Step::Wait);
+        assert_eq!(s.next(false, 1000 + AGAIN), Step::Warp);
+        assert_eq!(s.next(true, 3000), Step::Wait);
+        assert_eq!(s.next(true, 3000 + SEATED), Step::Seated);
+        let mut never = Seating::default();
+        let warps = (0..100).map(|k| never.next(false, k * 100)).take_while(|s| *s != Step::GiveUp).filter(|s| *s == Step::Warp).count();
+        assert_eq!(warps, TRIES as usize);
     }
 
     #[test]

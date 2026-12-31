@@ -24,7 +24,7 @@ list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|onelua|ltests)[.]c$")
 add_library(lua STATIC ${LUA_SOURCES})
 target_include_directories(lua PUBLIC ${lua_SOURCE_DIR})
 
-add_library(vicerpf_mods SHARED vicerpf_mods.cpp scripts.cpp small.cpp shared.cpp overlay.cpp)
+add_library(vicerpf_mods SHARED vicerpf_mods.cpp scripts.cpp small.cpp shared.cpp overlay.cpp pins.cpp)
 target_link_libraries(vicerpf_mods PRIVATE minhook lua shell32 ole32 user32)
 target_compile_options(vicerpf_mods PRIVATE /W4 /EHsc)
 # the car trainer's menu over the picture (overlay.cpp). What it draws with is loaded when it starts, not with the loader: the port

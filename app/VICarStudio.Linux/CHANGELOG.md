@@ -1,5 +1,11 @@
 # VICS - VI Car Studio for Linux
 
+## 0.3.5-linux.1 (2026-12-31)
+
+- **A spawned car is one you drive**: the car trainer unlocks it, has the game itself put you behind the wheel, and starts the engine. The car you had goes only once you sit in the new one. Press **Install mod loader** in Game Setup to get it.
+- **Sharp liveries on converted cars**, and a car whose livery is several materials keeps all their pictures. Build the car again to get it.
+- Not tried in the running game yet.
+
 ## 0.3.4-linux.1 (2026-12-31)
 
 - **The game gets no input while the car trainer is open**: no walking, driving, camera or phone, from the keyboard, the mouse or a controller. Press **Install mod loader** in Game Setup to get it.

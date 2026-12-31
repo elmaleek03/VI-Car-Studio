@@ -2584,6 +2584,20 @@ command!(
 /// Reasons [`SET_PED_AMMO_BY_TYPE`] accepts for removing ammo (any reason adds).
 pub const AMMO_SET_REASONS: [u32; 4] = [0x518E_5C1C, 0x3B8F_078A, 0x8C64_6009, 0x9311_19C0];
 
+// Getting into a vehicle
+command!(
+    /// `(Handle vehicle, bool)`: whether the vehicle has to be hotwired by who has no key.
+    SET_VEHICLE_NEEDS_KEYS, 0xE0EF4FFB6A7C23C7, 0x04A93EA0, [0x56 0x57 0x48 0x83 0xec 0x38 0x83 0x79 0x10 0x00 0x48 0x89 0xce 0x78 0x39 0x48], 0x04A93EEB, [0x48 0xb9 0xc7 0x23 0x7c 0x6a 0xfb 0x4f 0xef 0xe0]);
+command!(
+    /// `(Handle vehicle, bool)`: whether the vehicle stays locked whatever is tried.
+    SET_VEHICLE_NEVER_UNLOCKS, 0xEF7185CF3B34C7C6, 0x04A93F00, [0x56 0x57 0x48 0x83 0xec 0x38 0x83 0x79 0x10 0x00 0x48 0x89 0xce 0x78 0x39 0x48], 0x04A93F4B, [0x48 0xb9 0xc6 0xc7 0x34 0x3b 0xcf 0x85 0x71 0xef]);
+command!(
+    /// `(Handle vehicle, i32 state)`: the doors' lock; 1 is unlocked.
+    SET_VEHICLE_DOORS_LOCKED, 0xF8A2AA2669087595, 0x04A92FE0, [0x56 0x57 0x48 0x83 0xec 0x38 0x83 0x79 0x10 0x00 0x48 0x89 0xce 0x78 0x35 0x48], 0x04A93027, [0x48 0xb9 0x95 0x75 0x08 0x69 0x26 0xaa 0xa2 0xf8]);
+command!(
+    /// `(Handle ped, Handle vehicle, i32 seat)`: the task that puts the ped in the seat (-1: the driver's) without the way there. It is done some ticks later.
+    TASK_WARP_PED_INTO_VEHICLE, 0xEE3A097B6582F6EB, 0x04BFA240, [0x56 0x57 0x48 0x83 0xec 0x48 0x83 0x79 0x10 0x00 0x48 0x89 0xce 0x78 0x44 0x48], 0x04BFA296, [0x48 0xb9 0xeb 0xf6 0x82 0x65 0x7b 0x09 0x3a 0xee]);
+
 // Control actions (`joaat("INPUT_...")`, pad 0)
 command!(
     /// `(i32 pad, u32 control) -> bool`: whether a control action is held. Controls are `joaat("INPUT_...")`; pad 0 is the player's controls.
@@ -3171,6 +3185,10 @@ pub const COMMANDS: &[Command] = &[
     GET_CONTROL_VALUE,
     DISABLE_CONTROL_ACTION,
     ENABLE_CONTROL_ACTION,
+    SET_VEHICLE_NEEDS_KEYS,
+    SET_VEHICLE_NEVER_UNLOCKS,
+    SET_VEHICLE_DOORS_LOCKED,
+    TASK_WARP_PED_INTO_VEHICLE,
     CHANGE_PLAYER_PED,
     SET_PED_CAN_RAGDOLL,
     MODIFY_VEHICLE_TOP_SPEED,
@@ -3717,6 +3735,14 @@ pub const SUPPORTED: Build = Build {
         DISABLE_CONTROL_ACTION.id,
         ENABLE_CONTROL_ACTION.handler,
         ENABLE_CONTROL_ACTION.id,
+        SET_VEHICLE_NEEDS_KEYS.handler,
+        SET_VEHICLE_NEEDS_KEYS.id,
+        SET_VEHICLE_NEVER_UNLOCKS.handler,
+        SET_VEHICLE_NEVER_UNLOCKS.id,
+        SET_VEHICLE_DOORS_LOCKED.handler,
+        SET_VEHICLE_DOORS_LOCKED.id,
+        TASK_WARP_PED_INTO_VEHICLE.handler,
+        TASK_WARP_PED_INTO_VEHICLE.id,
         CHANGE_PLAYER_PED.handler,
         CHANGE_PLAYER_PED.id,
         SET_PED_CAN_RAGDOLL.handler,
